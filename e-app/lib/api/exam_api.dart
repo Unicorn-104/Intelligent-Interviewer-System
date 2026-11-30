@@ -325,7 +325,7 @@ List<Map<String, dynamic>> _rows(Map<String, dynamic> response) {
 /// 监控监考：进行中的考试列表（AjaxResult 解包 data）。
 /// 保留自旧实现，exam_proctor_page.dart 依赖。
 Future<List<Map<String, dynamic>>> listOngoingExams() async {
-  final response = await EnterpriseApiClient().get('/enterprise/exam/ongoing');
+  final response = await EnterpriseApiClient().get('/enterprise/exam/monitor/ongoing');
   final data = response['data'];
   if (data is List) {
     return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();
