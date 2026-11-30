@@ -584,6 +584,7 @@ async function doSendNotify() {
 
 /* ==================== 成绩报告 ==================== */
 const PASS_META = { 0: ['未通过', 'red'], 1: ['通过', 'green'], 2: ['待主观题评分', 'orange'] }
+const VIOLATION_LABEL = { far: '距离过远', near: '距离过近', none: '未检测到人脸' }
 const rFilter = reactive({ positionId: initPositionId, passStatus: '' })
 const rList = ref([])
 const rTotal = ref(0)
@@ -830,7 +831,7 @@ onMounted(async () => {
       </div>
       <div class="tbl-area">
       <table class="tbl">
-        <thead><tr><th>候选人</th><th>岗位</th><th class="wide">试卷</th><th>交卷时间</th><th>客观分</th><th>主观分</th><th>总分</th><th>阈值</th><th>结果</th><th>操作</th></tr></thead>
+        <thead><tr><th>候选人</th><th>岗位</th><th class="wide">试卷</th><th>交卷时间</th><th>客观分</th><th>主观分</th><th>总分</th><th>阈值</th><th>结果</th><th>违规</th><th>操作</th></tr></thead>
         <tbody>
           <tr v-for="row in rList" :key="row.recordId">
             <td>{{ row.candidateName || '—' }}</td>
@@ -842,11 +843,12 @@ onMounted(async () => {
             <td><b>{{ row.totalScore == null ? '—' : row.totalScore }}</b><span class="muted tiny"> / {{ row.paperTotalScore }}</span></td>
             <td>{{ row.passThreshold }}</td>
             <td><span v-if="PASS_META[row.passStatus]" class="pill" :class="PASS_META[row.passStatus][1]">{{ PASS_META[row.passStatus][0] }}</span><span v-else class="muted">未判分</span></td>
+            <td><span v-if="Number(row.violationCount) > 0" class="viol-count">{{ row.violationCount }} 次</span><span v-else class="muted">0</span></td>
             <td class="ops">
               <button class="btn sm" @click="openReport(row)"><Eye :size="14"/>查看答题</button>
             </td>
           </tr>
-          <tr v-if="!rList.length"><td colspan="10"><div class="empty">暂无已交卷的笔试记录</div></td></tr>
+          <tr v-if="!rList.length"><td colspan="11"><div class="empty">暂无已交卷的笔试记录</div></td></tr>
         </tbody>
       </table>
       </div>
@@ -1332,6 +1334,18 @@ onMounted(async () => {
                 <span v-else class="muted">未判分</span>
               </div>
             </div>
+            <div v-if="(reportModal.data.violations || []).length" class="sub-block">
+              <div class="sub-head"><b>违规记录（{{ reportModal.data.violations.length }} 次）</b><span class="muted tiny">主机位姿态异常超过 10 秒未恢复</span></div>
+              <div class="qa-list">
+                <div v-for="v in reportModal.data.violations" :key="v.id" class="qa-item">
+                  <div class="qa-head">
+                    <span class="qa-no">{{ v.createdAt }}</span>
+                    <span class="pill sm red">{{ VIOLATION_LABEL[v.type] || v.type }}</span>
+                    <span class="muted tiny">持续 {{ v.seconds }} 秒</span>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div class="sub-block">
               <div class="sub-head"><b>逐题作答与判分（{{ (reportModal.data.answers || []).length }} 题）</b></div>
               <div class="qa-list">
@@ -1463,6 +1477,7 @@ onMounted(async () => {
 .ch-on{color:var(--primary);font-weight:600}
 .report-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:11px 14px;background:#f7faff;border:1px solid var(--line);border-radius:11px;padding:13px 15px}
 .rm-item{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
+.viol-count{color:#E5484D;font-weight:700}
 .rm-item b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qa-list{display:flex;flex-direction:column;gap:10px;max-height:44vh;overflow:auto}
 .qa-item{border:1px solid var(--line);border-radius:11px;padding:12px 14px}

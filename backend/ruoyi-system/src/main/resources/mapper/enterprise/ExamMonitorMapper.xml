@@ -92,7 +92,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    s.esd_end_at), '%Y-%m-%d %H:%i:%s') as deadlineAt,
                s.esd_force_dual_camera as forceDualCamera,
                m.emt_sub_status as subStatus,
-               date_format(m.emt_last_heartbeat_at, '%Y-%m-%d %H:%i:%s') as subHeartbeatAt
+               date_format(m.emt_last_heartbeat_at, '%Y-%m-%d %H:%i:%s') as subHeartbeatAt,
+               (select count(*) from t_exam_violation v where v.evl_record_id = r.erc_id) as violationCount
         from t_exam_record r
         join t_exam_schedule s on s.esd_id = r.erc_schedule_id
         join t_exam_paper p on p.epa_id = s.esd_paper_id
