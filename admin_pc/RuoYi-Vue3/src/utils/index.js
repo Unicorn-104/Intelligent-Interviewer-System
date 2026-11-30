@@ -1,4 +1,4 @@
-import { parseTime } from './ruoyi'
+import { parseTime } from './ruoyi.js'
 
 /**
  * 表格时间格式化
