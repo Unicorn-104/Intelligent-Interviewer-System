@@ -263,7 +263,7 @@ import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
 import { appStatusInfo, isTerminalAppStatus } from '@/views/enterprise/components/appStatus'
 import { listTalents, listApplications } from '@/api/talent'
 import { getSendContext, inviteInterviewStages } from '@/api/send'
-import { listPapers, listSchedules, createSchedule, sendExamNotify } from '@/api/exam'
+import { listPapers, listSchedules, createSchedule, assignExamCandidates, sendExamNotify } from '@/api/exam'
 import { listInterviewers, createRoomLink } from '@/api/system/conference'
 import ScheduleConfigFields from '../exam/components/ScheduleConfigFields.vue'
 import { schedulePayload } from '../exam/scheduleForm'
@@ -481,6 +481,10 @@ async function sendExam() {
       scheduleId = res.data
       exam.scheduleId = scheduleId
     }
+    // 通知对象来自场次已加入的候选人，先加入再发送，否则会发送 0 条
+    const assignRes = await assignExamCandidates(scheduleId, { candidateIds: [current.value.talentId], source: 'send_center' })
+    const rejected = assignRes?.data?.rejected || []
+    if (rejected.length) return notify(rejected[0].reason || '候选人无法加入该笔试场次')
     const res = await sendExamNotify(scheduleId, {
       channels: exam.channels,
       title: exam.title || undefined,

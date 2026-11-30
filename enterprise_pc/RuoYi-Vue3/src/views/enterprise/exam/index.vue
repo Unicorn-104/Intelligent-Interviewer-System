@@ -7,10 +7,12 @@ import {
   listQuestions, createQuestion, updateQuestion, deleteQuestion, aiExamAnalysis, fillQuestionAnalysis,
   getExamAnalysisSettings,
   listPapers, getPaper, createPaper, updatePaper, updatePaperStatus, deletePaper, drawPreview, aiPlanPaper, aiPreviewPaper, aiSavePaper,
-  listSchedules, createSchedule, updateSchedule, cancelSchedule,
+  listSchedules, createSchedule, updateSchedule, cancelSchedule, assignExamCandidates,
   saveNotifyConfig, listNotifyTargets, sendExamNotify,
   listExamResults, getExamResult, gradeSubjective
 } from '@/api/exam'
+import { listApplications } from '@/api/talent'
+import { appStatusInfo } from '@/views/enterprise/components/appStatus'
 import { listJobs, getWorkflow } from '@/api/system/job'
 import { listInterviewers } from '@/api/system/conference'
 import { candidateAppUrl } from '@/utils/appLink'
@@ -495,6 +497,40 @@ async function cancelSched(row) {
   try { await cancelSchedule(row.scheduleId); notify('考试安排已取消'); loadSchedules() } catch (e) { /* 拦截器已提示 */ }
 }
 
+/* ==================== 加入笔试候选人 ==================== */
+// 笔试通知对象来自 t_exam_schedule_candidate（已加入场次的人），
+// 未加入场次的通知只会发送 0 条，因此必须先在这里把候选人加入场次。
+const assignModal = reactive({
+  open: false, row: null, loading: false, saving: false,
+  candidates: [], selected: [], result: null
+})
+async function openAssign(row) {
+  Object.assign(assignModal, { open: true, row, loading: true, saving: false, candidates: [], selected: [], result: null })
+  try {
+    const [apps, assigned] = await Promise.all([
+      listApplications({ pageNum: 1, pageSize: 200, positionId: row.positionId }).catch(() => null),
+      listNotifyTargets(row.scheduleId).catch(() => null)
+    ])
+    const assignedIds = new Set((assigned?.data || []).map(t => Number(t.talId)))
+    assignModal.candidates = (apps?.rows || []).map(a => ({ ...a, assigned: assignedIds.has(Number(a.talentId)) }))
+    assignModal.selected = assignModal.candidates.filter(a => a.assigned).map(a => a.talentId)
+  } finally { assignModal.loading = false }
+}
+async function doAssign() {
+  if (!assignModal.selected.length) return notify('请选择要加入笔试的候选人')
+  assignModal.saving = true
+  try {
+    const res = await assignExamCandidates(assignModal.row.scheduleId, {
+      candidateIds: [...assignModal.selected], source: 'manual'
+    })
+    assignModal.result = res?.data || null
+    // 已加入状态回写，避免重复勾选产生困惑
+    const joined = new Set(assignModal.selected.map(Number))
+    assignModal.candidates.forEach(c => { if (joined.has(Number(c.talentId))) c.assigned = true })
+    notify(`已加入 ${assignModal.result?.assigned ?? 0} 位候选人`)
+  } catch (e) { /* 拦截器已提示 */ } finally { assignModal.saving = false }
+}
+
 /* ==================== 笔试通知 ==================== */
 const notifyModal = reactive({
   open: false, row: null, saving: false, sending: false,
@@ -759,6 +795,7 @@ onMounted(async () => {
             <td><span class="pill" :class="row.forceDualCamera ? 'purple' : 'gray'">{{ row.forceDualCamera ? '强制' : '不启用' }}</span></td>
             <td><span class="pill" :class="STATUS_META[row.status][1]"><i class="dot"/>{{ STATUS_META[row.status][0] }}</span></td>
             <td class="ops">
+              <button class="icon-btn" title="加入候选人" :disabled="row.status >= 2" @click="openAssign(row)"><Send :size="14"/></button>
               <button class="icon-btn" title="笔试通知" :disabled="row.status >= 2" @click="openNotify(row)"><Bell :size="14"/></button>
               <button class="icon-btn" title="编辑" :disabled="row.status >= 2" @click="openEditSched(row)"><Pencil :size="14"/></button>
               <button class="icon-btn danger" title="取消" :disabled="row.status >= 2" @click="cancelSched(row)"><X :size="14"/></button>
@@ -1172,6 +1209,48 @@ onMounted(async () => {
           </div>
         </div>
         <footer><button class="btn" @click="schedModal.open = false">取消</button><button class="btn primary" :disabled="schedModal.saving" @click="saveSchedule"><Save :size="15"/>保存安排</button></footer>
+      </div>
+    </div>
+
+    <!-- ============ 加入候选人弹层 ============ -->
+    <div v-if="assignModal.open" class="mask" @click.self="assignModal.open = false">
+      <div class="modal wide">
+        <header><h3>加入候选人 · 安排 #{{ assignModal.row?.scheduleId }}（{{ assignModal.row?.positionTitle }}）</h3><button class="icon-btn" @click="assignModal.open = false"><X :size="15"/></button></header>
+        <div class="body">
+          <div class="sub-block">
+            <div class="sub-head"><b>该岗位投递候选人（{{ assignModal.candidates.length }} 人，勾选后加入本场次才能收到笔试通知）</b></div>
+            <div v-if="assignModal.loading" class="empty">候选人加载中…</div>
+            <table v-else-if="assignModal.candidates.length" class="tbl inner">
+              <thead><tr><th style="width:36px"></th><th>候选人</th><th>手机号</th><th>投递状态</th><th>本场次</th></tr></thead>
+              <tbody>
+                <tr v-for="c in assignModal.candidates" :key="c.talentId">
+                  <td><input type="checkbox" :value="c.talentId" v-model="assignModal.selected"/></td>
+                  <td>{{ c.name || '未知候选人' }}</td>
+                  <td><span v-if="c.phone">{{ c.phone }}</span><span v-else class="muted">—</span></td>
+                  <td><span class="pill" :class="appStatusInfo(c.appStatus)[1]">{{ appStatusInfo(c.appStatus)[0] }}</span></td>
+                  <td><span v-if="c.assigned" class="pill green">已加入</span><span v-else class="muted">—</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-else class="empty">该岗位暂无投递候选人</div>
+          </div>
+          <div v-if="assignModal.result" class="sub-block">
+            <div class="sub-head"><b>加入结果（成功 {{ assignModal.result.assigned }} 人）</b></div>
+            <div v-if="!assignModal.result.rejected?.length" class="muted tiny">所选候选人已全部加入本场次</div>
+            <table v-else class="tbl inner">
+              <thead><tr><th>候选人ID</th><th>未加入原因</th></tr></thead>
+              <tbody>
+                <tr v-for="r in assignModal.result.rejected" :key="r.candidateId">
+                  <td>{{ r.candidateId }}</td><td>{{ r.reason }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <footer>
+          <button class="btn" @click="assignModal.open = false">关闭</button>
+          <button class="btn primary" :disabled="assignModal.saving || !assignModal.selected.length" @click="doAssign"><Send :size="15"/>加入场次</button>
+        </footer>
       </div>
     </div>
 
