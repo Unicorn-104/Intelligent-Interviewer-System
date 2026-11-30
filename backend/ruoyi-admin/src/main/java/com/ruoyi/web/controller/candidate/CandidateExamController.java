@@ -78,6 +78,17 @@ public class CandidateExamController extends BaseController
         return success(candidateExamService.submit(getUserId(), recordId, answersOf(body)));
     }
 
+    /** 上报主机位姿态违规：body {type:far|near|none, seconds}，10 秒未恢复由前端触发 */
+    @PostMapping("/record/{recordId}/violation")
+    public AjaxResult violation(@PathVariable("recordId") Long recordId,
+            @RequestBody(required = false) Map<String, Object> body)
+    {
+        String type = body == null || body.get("type") == null ? null : String.valueOf(body.get("type"));
+        Integer seconds = body == null || body.get("seconds") == null ? null
+                : Integer.valueOf(String.valueOf(body.get("seconds")));
+        return success(candidateExamService.reportViolation(getUserId(), recordId, type, seconds));
+    }
+
     /** 双机位监考信息：主机位入会令牌 + 副机位接入码与二维码地址 + 副机位状态 */
     @GetMapping("/record/{recordId}/monitor")
     public AjaxResult monitor(@PathVariable("recordId") Long recordId, HttpServletRequest request)

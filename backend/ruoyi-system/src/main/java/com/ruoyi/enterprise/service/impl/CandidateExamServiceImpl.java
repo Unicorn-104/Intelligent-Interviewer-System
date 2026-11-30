@@ -301,6 +301,24 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         return submittedResult(fresh, false);
     }
 
+    @Override
+    public Map<String, Object> reportViolation(Long userId, Long recordId, String type, Integer seconds)
+    {
+        // 仅本人且处于进行中的考试记录可上报
+        requireActiveRecord(userId, recordId);
+        String kind = type == null ? "" : type.trim();
+        if (!"far".equals(kind) && !"near".equals(kind) && !"none".equals(kind))
+        {
+            throw new ServiceException("违规类型无效");
+        }
+        int duration = seconds == null ? 10 : Math.max(1, Math.min(seconds, 600));
+        candidateExamMapper.insertViolation(recordId, kind, duration);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("recordId", recordId);
+        result.put("violationCount", candidateExamMapper.countViolations(recordId));
+        return result;
+    }
+
     /** 逐题落库作答内容，返回实际更新行数（无答案行时返回 0） */
     private int persistAnswers(Long recordId, List<Map<String, Object>> answers)
     {
