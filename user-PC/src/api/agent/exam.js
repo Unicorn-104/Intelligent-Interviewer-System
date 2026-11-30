@@ -35,6 +35,11 @@ export function getExamMonitor(recordId) {
   return request({ url: '/candidate/exam/record/' + recordId + '/monitor', method: 'get' })
 }
 
+// 上报主机位姿态违规（10 秒未恢复），type: far|near|none
+export function reportExamViolation(recordId, type, seconds) {
+  return request({ url: '/candidate/exam/record/' + recordId + '/violation', method: 'post', data: { type, seconds }, headers: { repeatSubmit: false } })
+}
+
 // 副机位H5（匿名）：凭接入码换取入会令牌
 // 换令牌是幂等操作，允许重试，跳过前端 1s 防重复提交拦截
 export function subJoin(data) {
