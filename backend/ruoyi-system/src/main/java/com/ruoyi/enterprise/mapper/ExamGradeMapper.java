@@ -46,4 +46,7 @@ public interface ExamGradeMapper
 
     /** 报告明细的作答清单 */
     public List<Map<String, Object>> selectResultAnswers(@Param("recordId") Long recordId);
+
+    /** 报告明细的违规记录（主机位姿态异常） */
+    public List<Map<String, Object>> selectViolations(@Param("recordId") Long recordId);
 }

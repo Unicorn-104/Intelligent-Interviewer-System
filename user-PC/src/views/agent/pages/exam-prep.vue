@@ -37,7 +37,6 @@
             <div class="cam-title"><span>副机位（手机扫码）</span><i class="dot" :class="subOnline ? 'ok' : 'gray'"></i></div>
             <div class="cam-frame">
               <video v-show="subVideoLive" ref="subVideo" class="cam-video" autoplay muted playsinline></video>
-              <FaceGuideOverlay :video-el="subVideo" :active="subVideoLive" model="blaze_face_full_range" :min-ratio="0.1" :max-ratio="0.45" />
               <div v-if="!subVideoLive" class="cam-mask">
                 <canvas v-show="subUrl" ref="subQr"></canvas>
                 <span v-if="subUrl">手机扫码后，画面会实时显示在这里</span>

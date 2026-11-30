@@ -160,4 +160,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where r.erc_status = 0 and s.esd_end_at is not null and s.esd_end_at &lt; now()
     </select>
 
+    <!-- 违规上报：安排与候选人从考试记录读取，避免客户端伪造 -->
+    <insert id="insertViolation">
+        insert into t_exam_violation (evl_record_id, evl_schedule_id, evl_candidate_id, evl_type, evl_duration_seconds)
+        select r.erc_id, r.erc_schedule_id, r.erc_candidate_id, #{type}, #{seconds}
+        from t_exam_record r
+        where r.erc_id = #{recordId}
+    </insert>
+
+    <select id="countViolations" resultType="int">
+        select count(*) from t_exam_violation where evl_record_id = #{recordId}
+    </select>
+
 </mapper>

@@ -96,7 +96,8 @@
                r.erc_total_score as totalScore,
                res.ers_objective_score as objectiveScore,
                res.ers_subjective_score as subjectiveScore,
-               res.ers_comment as comment
+               res.ers_comment as comment,
+               (select count(*) from t_exam_violation v where v.evl_record_id = r.erc_id) as violationCount
         from t_exam_record r
         join t_exam_schedule s on s.esd_id = r.erc_schedule_id
         join t_exam_paper p on p.epa_id = s.esd_paper_id
@@ -124,6 +125,14 @@
         join t_exam_question q on q.eqs_id = a.ean_question_id
         where a.ean_record_id = #{recordId}
         order by a.ean_id
+    </select>
+
+    <select id="selectViolations" resultType="java.util.LinkedHashMap">
+        select evl_id as id, evl_type as type, evl_duration_seconds as seconds,
+               date_format(evl_created_at, '%Y-%m-%d %H:%i:%s') as createdAt
+        from t_exam_violation
+        where evl_record_id = #{recordId}
+        order by evl_id desc
     </select>
 
 </mapper>
