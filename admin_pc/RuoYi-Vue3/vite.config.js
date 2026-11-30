@@ -77,7 +77,7 @@ export default defineConfig(({ mode, command }) => {
             });
           }
         },
-        '^/v3/api-docs/(.*)': {
+        '^/v3/api-docs': {
           target: proxyTarget,
           changeOrigin: true
         }
