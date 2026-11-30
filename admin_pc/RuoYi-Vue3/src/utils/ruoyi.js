@@ -119,7 +119,7 @@ export function selectDictLabels(datas, value, separator) {
 // 字符串格式化(%s )
 export function sprintf(str, ...args) {
   let flag = true,
-    i = 1
+    i = 0
   str = str.replace(/%s/g, function () {
     const arg = args[i++]
     if (typeof arg === 'undefined') {

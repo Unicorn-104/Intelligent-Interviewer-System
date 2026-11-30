@@ -10,6 +10,7 @@
     "build:prod": "vite build",
     "build:stage": "vite build --mode staging",
     "preview": "vite preview",
+    "test:unit": "node --test \"tests/*.test.js\"",
     "lint": "eslint . --ext .js,.vue --max-warnings 0",
     "lint:fix": "eslint . --ext .js,.vue --fix",
     "format": "prettier --write \"src/**/*.{js,vue,scss,css,json}\""
