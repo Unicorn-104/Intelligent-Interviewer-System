@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../features/auth/domain/auth_session.dart';
+import '../theme/app_theme.dart';
 import 'home_screen.dart';
 import 'messages_screen.dart';
 import 'profile_screen.dart';
@@ -70,6 +72,19 @@ class _MainShellState extends State<MainShell> {
     if (login == true && mounted) widget.onLogin();
   }
 
+  Widget _informationIcon({required bool selected}) {
+    final icon = Icon(
+      selected
+          ? CupertinoIcons.ellipses_bubble_fill
+          : CupertinoIcons.ellipses_bubble,
+    );
+    if (_messageUnreadCount == 0) return icon;
+    return Badge(
+      label: Text(_messageUnreadCount > 99 ? '99+' : '$_messageUnreadCount'),
+      child: icon,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
@@ -101,42 +116,74 @@ class _MainShellState extends State<MainShell> {
     ];
     final visibleIndex = _index < pages.length ? _index : 0;
     return Scaffold(
+      backgroundColor: visibleIndex == 1 ? Colors.white : null,
       body: SafeArea(
         bottom: false,
         child: IndexedStack(index: visibleIndex, children: pages),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: visibleIndex,
-        onDestinationSelected: _selectTab,
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: '首页',
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppColors.canvas,
+          border: Border(
+            top: BorderSide(color: AppColors.hairline, width: 0.5),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.description_outlined),
-            selectedIcon: Icon(Icons.description),
-            label: '简历',
+        ),
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            height: 60,
+            elevation: 0,
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            indicatorColor: Colors.transparent,
+            labelPadding: const EdgeInsets.only(top: 4),
+            iconTheme: WidgetStateProperty.resolveWith(
+              (states) => IconThemeData(
+                color: states.contains(WidgetState.selected)
+                    ? AppColors.interactive
+                    : AppColors.muted,
+                size: 24,
+              ),
+            ),
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => TextStyle(
+                color: states.contains(WidgetState.selected)
+                    ? AppColors.interactive
+                    : AppColors.muted,
+                fontSize: 11,
+                fontWeight: states.contains(WidgetState.selected)
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+              ),
+            ),
           ),
-          NavigationDestination(
-            icon: _messageUnreadCount > 0
-                ? Badge(
-                    label: Text(
-                      _messageUnreadCount > 99 ? '99+' : '$_messageUnreadCount',
-                    ),
-                    child: const Icon(Icons.chat_bubble_outline),
-                  )
-                : const Icon(Icons.chat_bubble_outline),
-            selectedIcon: const Icon(Icons.chat_bubble),
-            label: '消息',
+          child: NavigationBar(
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            selectedIndex: visibleIndex,
+            onDestinationSelected: _selectTab,
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(CupertinoIcons.house),
+                selectedIcon: Icon(CupertinoIcons.house_fill),
+                label: '首页',
+              ),
+              const NavigationDestination(
+                icon: Icon(CupertinoIcons.doc_text),
+                selectedIcon: Icon(CupertinoIcons.doc_text_fill),
+                label: '简历',
+              ),
+              NavigationDestination(
+                icon: _informationIcon(selected: false),
+                selectedIcon: _informationIcon(selected: true),
+                label: '信息',
+              ),
+              const NavigationDestination(
+                icon: Icon(CupertinoIcons.person),
+                selectedIcon: Icon(CupertinoIcons.person_fill),
+                label: '我的',
+              ),
+            ],
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: '我的',
-          ),
-        ],
+        ),
       ),
     );
   }
