@@ -437,6 +437,12 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         {
             picked.addAll(examMapper.selectPaperQuestions(paperId));
         }
+        // AI 组卷等规则（如 {"type":"ai"}）不含抽题数量配置，会抽到 0 题；
+        // 此时回退为按试卷已选题目生成快照，避免开考后无题目
+        if (picked.isEmpty())
+        {
+            picked.addAll(examMapper.selectPaperQuestions(paperId));
+        }
         for (Map<String, Object> q : picked)
         {
             candidateExamMapper.insertAnswerSnapshot(recordId, asLong(q.get("questionId")),
@@ -526,12 +532,17 @@ public class CandidateExamServiceImpl implements ICandidateExamService
                 continue;
             }
             // 已开考未交卷：自动交卷，保留最后一次作答，等待笔试成绩；节点已在开考时 start，终判时 complete
+            Long recordId = asLong(row.get("recordId"));
+            // 先原子认领（updateRecordSubmitted 带 erc_status=1 守卫），多实例并发下仅一个生效，避免重复交卷与重复状态流转
+            if (candidateExamMapper.updateRecordSubmitted(recordId) != 1)
+            {
+                continue;
+            }
             Long talId = asLong(row.get("talId"));
             Long positionId = asLong(row.get("positionId"));
             talStatusService.change(talId, TalStatusService.TAL_EXAM_TAKING,
                     List.of(0, 1, 2, 5, 6, 7, 8, 9), positionId, null, "笔试到期自动交卷", 0L);
-            candidateExamMapper.updateRecordSubmitted(asLong(row.get("recordId")));
-            tryGrade(asLong(row.get("recordId")));
+            tryGrade(recordId);
             settled++;
         }
         for (Map<String, Object> row : candidateExamMapper.selectExpiredUnstartedRecords())
