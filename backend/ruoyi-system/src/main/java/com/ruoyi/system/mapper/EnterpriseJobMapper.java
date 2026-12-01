@@ -129,6 +129,28 @@ public interface EnterpriseJobMapper
     public Long selectFirstStageIdByPosition(@Param("positionId") Long positionId);
 
     /**
+     * 岗位模板首个阶段的完整信息（id/name/type/order），无阶段返回 null
+     */
+    public Map<String, Object> selectFirstStageByPosition(@Param("positionId") Long positionId);
+
+    /**
+     * 统计岗位下指定阶段的流程节点数；completedOnly=true 时只统计已完成节点
+     */
+    public int countStageNodes(@Param("positionId") Long positionId,
+                               @Param("stageId") Long stageId,
+                               @Param("stageType") Integer stageType,
+                               @Param("completedOnly") boolean completedOnly);
+
+    /**
+     * 将岗位下停留在旧首阶段的流程实例迁移到新模板首阶段
+     */
+    public int remapStageInstances(@Param("positionId") Long positionId,
+                                   @Param("oldStageId") Long oldStageId,
+                                   @Param("newStageId") Long newStageId,
+                                   @Param("templateId") Long templateId,
+                                   @Param("templateVersion") String templateVersion);
+
+    /**
      * 插入投递流程实例；回填自增 pinId 到入参 map
      */
     public int insertProcessInstance(Map<String, Object> instance);
@@ -142,6 +164,22 @@ public interface EnterpriseJobMapper
      * 候选人主档回填流程实例 id（已有实例时保持不变）
      */
     public int updateTalentInstanceIfAbsent(@Param("talentId") Long talentId, @Param("instanceId") Long instanceId);
+
+    /**
+     * 将岗位下当前阶段为空的历史实例补到指定模板的首个阶段
+     */
+    public int repairNullStageInstances(@Param("positionId") Long positionId,
+                                        @Param("templateId") Long templateId,
+                                        @Param("templateVersion") String templateVersion,
+                                        @Param("stageId") Long stageId);
+
+    /**
+     * 将岗位下停留在旧模板阶段、且没有任何节点活动的实例迁移到当前模板首阶段
+     */
+    public int repairStaleStageInstances(@Param("positionId") Long positionId,
+                                         @Param("templateId") Long templateId,
+                                         @Param("templateVersion") String templateVersion,
+                                         @Param("stageId") Long stageId);
 
     /**
      * 删除岗位前清理无外键约束的 AI 分析结果（按岗位）
