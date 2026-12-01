@@ -2,6 +2,7 @@ package com.ruoyi.web.controller.enterprise;
 
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,7 @@ import com.ruoyi.enterprise.service.IEnterpriseJdService;
  *
  * @author enterprise
  */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/jd")
 public class EnterpriseJdController extends BaseController

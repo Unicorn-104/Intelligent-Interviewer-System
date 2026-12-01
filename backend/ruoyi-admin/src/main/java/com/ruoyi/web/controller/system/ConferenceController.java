@@ -2,7 +2,9 @@ package com.ruoyi.web.controller.system;
 
 import java.util.HashMap;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +29,10 @@ public class ConferenceController extends BaseController
 {
     @Autowired
     private IConferenceService conferenceService;
+
+    /** LiveKit 事件回调共享密钥；未配置时拒绝匿名回调，防止伪造录制元数据 */
+    @Value("${livekit.webhook-token:}")
+    private String livekitWebhookToken;
 
     /**
      * 当前求职者在指定日期范围内的面试日程
@@ -488,8 +494,14 @@ public class ConferenceController extends BaseController
      */
     @Anonymous
     @PostMapping("/webhook/livekit")
-    public AjaxResult livekitWebhook(@RequestBody Map<String, Object> payload)
+    public AjaxResult livekitWebhook(@RequestBody Map<String, Object> payload, HttpServletRequest request)
     {
+        String provided = request.getHeader("X-Webhook-Token");
+        if (livekitWebhookToken == null || livekitWebhookToken.isBlank()
+                || !livekitWebhookToken.equals(provided))
+        {
+            return AjaxResult.error(401, "webhook 校验失败");
+        }
         conferenceService.handleLiveKitWebhook(payload);
         return success();
     }

@@ -59,11 +59,17 @@ public class OfferExpireRemindScheduler {
             String content = name + "您好：您收到的岗位「" + position + "」Offer 接受将于 "
                     + deadline + " 截止，请尽快确认接受，逾期视为放弃。";
 
+            // 原子认领，避免多实例或重试窗口内重复发送
+            int claimed = jdbcTemplate.update(
+                    "UPDATE t_off_offer SET ofr_notified = 1 WHERE ofr_id = ? AND ofr_notified = 0", offerId);
+            if (claimed == 0) {
+                continue;
+            }
             boolean ok = emailService.sendSimpleMail(email, subject, content);
             if (ok) {
-                jdbcTemplate.update("UPDATE t_off_offer SET ofr_notified = 1 WHERE ofr_id = ?", offerId);
                 writeRecord(row, "0", null);
             } else {
+                jdbcTemplate.update("UPDATE t_off_offer SET ofr_notified = 0 WHERE ofr_id = ?", offerId);
                 writeRecord(row, "1", "邮件投递失败（SMTP认证或网络异常）");
             }
         }
