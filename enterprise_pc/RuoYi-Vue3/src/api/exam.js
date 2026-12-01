@@ -248,6 +248,15 @@ export function getExamProctorToken(recordId) {
   })
 }
 
+// 笔试通知卡片：按考试安排+候选人查询最新考试记录状态（无记录=待开始）
+export function getScheduleExamStatus(scheduleId, candidateUserId) {
+  return request({
+    url: `/enterprise/exam/monitor/schedule/${scheduleId}`,
+    method: 'get',
+    params: { candidateUserId }
+  })
+}
+
 // ==================== 成绩报告与判分 ====================
 
 export function listExamResults(query) {

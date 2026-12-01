@@ -161,6 +161,33 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
     }
 
     @Override
+    public Map<String, Object> scheduleStatus(Long userId, Long scheduleId, Long candidateUserId)
+    {
+        if (scheduleId == null)
+        {
+            return null;
+        }
+        Long companyId = resolveCompanyId(userId);
+        Map<String, Object> info = examMonitorMapper.selectScheduleInfo(companyId, scheduleId);
+        if (info == null)
+        {
+            return null;
+        }
+        Map<String, Object> row = new LinkedHashMap<>(info);
+        if (candidateUserId != null)
+        {
+            Map<String, Object> record = examMonitorMapper.selectLatestRecordBySchedule(
+                    companyId, scheduleId, candidateUserId);
+            if (record != null)
+            {
+                row.putAll(record);
+                row.put("subOnline", isSubOnline(asInt(record.get("subStatus")), asTime(record.get("subHeartbeatAt"))));
+            }
+        }
+        return row;
+    }
+
+    @Override
     public Map<String, Object> proctorToken(Long userId, Long recordId)
     {
         Map<String, Object> record = examMonitorMapper.selectRecordForMonitor(recordId);

@@ -309,6 +309,14 @@ public class ExamController extends BaseController
         return success(examMonitorService.proctorToken(getUserId(), recordId));
     }
 
+    /** 指定考试安排下某候选人的最新考试记录状态（笔试通知卡片使用；无记录返回 null，表示待开始） */
+    @GetMapping("/monitor/schedule/{scheduleId}")
+    public AjaxResult monitorSchedule(@PathVariable("scheduleId") Long scheduleId,
+            @RequestParam("candidateUserId") Long candidateUserId)
+    {
+        return success(examMonitorService.scheduleStatus(getUserId(), scheduleId, candidateUserId));
+    }
+
     // ==================== 成绩报告与判分 ====================
 
     /** 成绩报告列表（岗位/通过状态过滤，分页；含客观/主观/总分与流转评语） */

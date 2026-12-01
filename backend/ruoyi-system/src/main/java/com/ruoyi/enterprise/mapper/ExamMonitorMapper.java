@@ -43,4 +43,12 @@ public interface ExamMonitorMapper
 
     /** 企业正在进行中的考试记录（status=1），含副机位状态与心跳 */
     public List<Map<String, Object>> selectOngoingRecords(@Param("companyId") Long companyId);
+
+    /** 指定考试安排下某候选人的最新考试记录（供笔试通知卡片展示待开始/笔试中状态） */
+    public Map<String, Object> selectLatestRecordBySchedule(@Param("companyId") Long companyId,
+            @Param("scheduleId") Long scheduleId, @Param("candidateUserId") Long candidateUserId);
+
+    /** 考试安排基础信息（岗位/试卷/开放时间/时长），用于笔试通知卡片在未开考时也能展示 */
+    public Map<String, Object> selectScheduleInfo(@Param("companyId") Long companyId,
+            @Param("scheduleId") Long scheduleId);
 }
