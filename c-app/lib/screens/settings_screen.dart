@@ -6,7 +6,10 @@ import '../core/network/api_exception.dart';
 import '../features/auth/domain/auth_session.dart';
 import '../features/ai/data/ai_api.dart';
 import '../features/ai/presentation/ai_long_term_memories_sheet.dart';
+import '../features/profile/domain/user_profile.dart';
+import '../features/profile/presentation/profile_avatar.dart';
 import '../theme/app_theme.dart';
+import '../widgets/settings_header_artwork.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -14,11 +17,13 @@ class SettingsScreen extends StatefulWidget {
     required this.session,
     required this.onLogout,
     this.memoryApi,
+    this.profile,
   });
 
   final AuthSession session;
   final Future<void> Function() onLogout;
   final AiApi? memoryApi;
+  final UserProfile? profile;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -106,11 +111,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      backgroundColor: const Color(0xFFF6F9FF),
+      appBar: AppBar(
+        toolbarHeight: 64,
+        backgroundColor: const Color(0xFFF6F9FF),
+        surfaceTintColor: Colors.transparent,
+        iconTheme: const IconThemeData(color: Color(0xFF142D5B)),
+        title: const Text(
+          '设置',
+          style: TextStyle(
+            color: Color(0xFF101D3C),
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        flexibleSpace: const Stack(
+          children: [
+            Positioned(
+              right: 0,
+              bottom: 0,
+              width: 205,
+              height: 74,
+              child: SettingsHeaderArtwork(),
+            ),
+          ],
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
-          _AccountHeader(session: widget.session),
+          _AccountHeader(session: widget.session, profile: widget.profile),
           const SizedBox(height: 24),
           const _SectionTitle('账号与安全'),
           const SizedBox(height: 10),
@@ -119,7 +149,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingsTile(
                 icon: Icons.lock_outline,
                 title: '修改登录密码',
-                subtitle: '定期修改密码可提升账号安全性',
                 onTap: _openPasswordEditor,
               ),
               _SettingsTile(
@@ -178,7 +207,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _PreferenceSwitch(
                 icon: Icons.auto_awesome_outlined,
                 title: '个性化职位推荐',
-                subtitle: '根据求职意向优化推荐结果',
                 value: _personalizedRecommendations,
                 enabled: !_loading,
                 onChanged: (value) => _setPreference(
@@ -226,6 +254,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: _confirmLogout,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF234674),
+                side: const BorderSide(color: Color(0xFFE4EBF5)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
               icon: const Icon(Icons.logout, size: 18),
               label: const Text('退出登录'),
             ),
@@ -464,47 +500,61 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 }
 
 class _AccountHeader extends StatelessWidget {
-  const _AccountHeader({required this.session});
+  const _AccountHeader({required this.session, this.profile});
 
   final AuthSession session;
+  final UserProfile? profile;
 
   @override
   Widget build(BuildContext context) {
-    final name = session.nickName.isEmpty ? session.userName : session.nickName;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: AppColors.primarySoft,
-              child: Text(
-                name.isEmpty ? '用' : name.substring(0, 1),
-                style: const TextStyle(
-                  color: AppColors.brand,
-                  fontWeight: FontWeight.w600,
+    final nickName = profile?.nickName ?? session.nickName;
+    final name = nickName.isEmpty ? session.userName : nickName;
+    return _SettingsCard(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              ProfileAvatar(
+                avatar: profile == null ? session.avatar : profile!.avatar,
+                name: name,
+                radius: 25,
+                backgroundColor: const Color(0xFFE7F0FF),
+                foregroundColor: const Color(0xFF133A7A),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        color: Color(0xFF101D3C),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '账号：${session.userName}',
+                      style: const TextStyle(
+                        color: Color(0xFF8291AA),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    '账号：${session.userName}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+              const Icon(
+                Icons.verified_user_outlined,
+                color: AppColors.green,
+                size: 25,
               ),
-            ),
-            const Icon(Icons.verified_user_outlined, color: AppColors.green),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -516,7 +566,27 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(title, style: Theme.of(context).textTheme.titleLarge);
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 15,
+          decoration: BoxDecoration(
+            color: const Color(0xFF2B7FFF),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Text(
+          title,
+          style: const TextStyle(
+            color: Color(0xFF101D3C),
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -527,16 +597,36 @@ class _SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return Container(
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var index = 0; index < children.length; index++) ...[
-            children[index],
-            if (index < children.length - 1)
-              const Divider(height: 1, indent: 56),
-          ],
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x087AA5ED),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
         ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          children: [
+            for (var index = 0; index < children.length; index++) ...[
+              children[index],
+              if (index < children.length - 1)
+                const Divider(
+                  height: 1,
+                  thickness: 0.7,
+                  indent: 58,
+                  endIndent: 16,
+                  color: Color(0xFFDCE4F1),
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -547,32 +637,71 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.onTap,
-    this.subtitle,
     this.trailingText,
   });
 
   final IconData icon;
   final String title;
-  final String? subtitle;
   final String? trailingText;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      leading: Icon(icon, color: AppColors.brand),
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (trailingText != null)
-            Text(trailingText!, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right, color: AppColors.muted),
-        ],
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            constraints.maxWidth < 310 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18;
+        final details = compact ? trailingText : null;
+        return ListTile(
+          onTap: onTap,
+          minTileHeight: 50,
+          minLeadingWidth: 24,
+          horizontalTitleGap: 12,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 2,
+          ),
+          leading: Icon(icon, color: const Color(0xFF2561AA), size: 22),
+          title: Text(
+            title,
+            style: const TextStyle(
+              color: Color(0xFF101D3C),
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          subtitle: details == null
+              ? null
+              : Text(
+                  details,
+                  style: const TextStyle(
+                    color: Color(0xFF8291AA),
+                    fontSize: 11.5,
+                    height: 1.4,
+                  ),
+                ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (trailingText != null && !compact)
+                Text(
+                  trailingText!,
+                  style: const TextStyle(
+                    color: Color(0xFF8291AA),
+                    fontSize: 12,
+                  ),
+                ),
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.chevron_right,
+                color: Color(0xFF234674),
+                size: 21,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -584,12 +713,10 @@ class _PreferenceSwitch extends StatelessWidget {
     required this.value,
     required this.enabled,
     required this.onChanged,
-    this.subtitle,
   });
 
   final IconData icon;
   final String title;
-  final String? subtitle;
   final bool value;
   final bool enabled;
   final ValueChanged<bool> onChanged;
@@ -597,11 +724,24 @@ class _PreferenceSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SwitchListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      activeTrackColor: const Color(0xFF2B7FFF),
+      activeThumbColor: Colors.white,
+      inactiveTrackColor: const Color(0xFFDCE4F1),
+      inactiveThumbColor: Colors.white,
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       value: value,
       onChanged: enabled ? onChanged : null,
-      secondary: Icon(icon, color: AppColors.brand),
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
+      secondary: Icon(icon, color: const Color(0xFF2561AA), size: 22),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: Color(0xFF101D3C),
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
     );
   }
 }
