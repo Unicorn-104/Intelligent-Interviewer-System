@@ -116,9 +116,12 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
   Future<void> _save() async {
     if (_saving) return;
     if (_name.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(duration: const Duration(milliseconds: 1500), content: Text('企业名称不能为空')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(milliseconds: 1500),
+          content: Text('企业名称不能为空'),
+        ),
+      );
       return;
     }
     setState(() => _saving = true);
@@ -136,15 +139,21 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
       await (widget.save ?? updateCompanyInfo)(body);
       if (!mounted) return;
       setState(() => _editing = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(duration: const Duration(milliseconds: 1500), content: Text('企业信息已更新')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(milliseconds: 1500),
+          content: Text('企业信息已更新'),
+        ),
+      );
       await reload();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(duration: const Duration(milliseconds: 1500), content: Text(_friendlyError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(milliseconds: 1500),
+            content: Text(_friendlyError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -157,8 +166,35 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
     appBar: AppBar(
       title: const Text('企业信息'),
       backgroundColor: AppColors.canvas,
+      leading: IconButton(
+        key: Key(_editing ? 'company-info-cancel' : 'company-info-back'),
+        tooltip: _editing ? '取消' : '返回',
+        onPressed: _saving
+            ? null
+            : () {
+                if (_editing) {
+                  _cancelEdit();
+                } else {
+                  Navigator.maybePop(context);
+                }
+              },
+        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 21),
+      ),
       actions: [
-        if (!_editing && !_loading && _info != null)
+        if (_editing)
+          TextButton(
+            key: const Key('company-info-save'),
+            onPressed: _saving ? null : _save,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.interactive,
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            child: Text(_saving ? '保存中…' : '完成'),
+          )
+        else if (!_loading && _info != null)
           TextButton.icon(
             key: const Key('company-info-edit'),
             onPressed: _saving ? null : _startEdit,
@@ -290,7 +326,7 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
 
   Widget _editBody() => ListView(
     key: const PageStorageKey('company-info-edit-scroll'),
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.only(top: 8, bottom: 24),
     children: [
       _field(
         key: const Key('company-info-field-name'),
@@ -346,28 +382,6 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
         maxLines: 5,
         maxLength: 4000,
       ),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              key: const Key('company-info-cancel'),
-              onPressed: _saving ? null : _cancelEdit,
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-              child: const Text('取消'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: FilledButton(
-              key: const Key('company-info-save'),
-              onPressed: _saving ? null : _save,
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-              child: Text(_saving ? '保存中…' : '保存'),
-            ),
-          ),
-        ],
-      ),
     ],
   );
 
@@ -411,19 +425,55 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
     String? hint,
     int maxLines = 1,
     int? maxLength,
-  }) => Padding(
+  }) => Container(
     key: key,
-    padding: const EdgeInsets.only(bottom: 16),
-    child: TextField(
-      controller: controller,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        counterText: maxLength == null ? '' : null,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
-      ),
+    margin: const EdgeInsets.only(bottom: 8),
+    color: AppColors.canvas,
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+            const Spacer(),
+            if (maxLength != null)
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (_, value, _) => Text(
+                  '${value.text.characters.length}/$maxLength',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        TextField(
+          controller: controller,
+          maxLines: maxLines,
+          maxLength: maxLength,
+          style: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
+          decoration: InputDecoration(
+            hintText: hint,
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            errorBorder: InputBorder.none,
+            focusedErrorBorder: InputBorder.none,
+            isDense: true,
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(vertical: 6),
+          ),
+        ),
+      ],
     ),
   );
 }

@@ -242,7 +242,8 @@ class _EnterpriseModuleShellState extends State<EnterpriseModuleShell>
         _visited.add(index);
       });
     }
-    if (index == 3) _accountKey.currentState?.reload();
+    // 我的页只在首次进入时加载，Tab 切换不主动 reload，避免每次都闪骨架/
+    // 企业管理入口重新请求；需要刷新时由页面下拉或资料变更触发。
     if (index == 2) _refreshMessageUnread();
     // 同步底部栏显隐（根页面应显示底部栏）
     _syncBarVisibility();

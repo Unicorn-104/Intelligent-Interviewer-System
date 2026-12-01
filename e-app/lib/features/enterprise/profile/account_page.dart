@@ -91,7 +91,7 @@ class AccountPageState extends State<AccountPage> {
     );
   }
 
-  /// 每次进入“我的”重新读取服务端资料，保持企业壳原有刷新入口。
+  /// 首次进入、下拉刷新或资料变更后读取服务端资料。
   Future<void> reload() async {
     if (_actionOpen) return;
     _loadReschedulePending();
@@ -317,85 +317,119 @@ class AccountPageState extends State<AccountPage> {
           children: [
             for (final (label, icon, page, demo)
                 in const <(String, IconData, Widget, bool)>[
-                  ('人才库', Icons.people_outline, TalentPage(discovery: true), false),
+                  (
+                    '人才库',
+                    Icons.people_outline,
+                    TalentPage(discovery: true),
+                    false,
+                  ),
                   ('录播', Icons.video_library_outlined, RecordingPage(), false),
-                  ('改期审批', Icons.edit_calendar_outlined, RescheduleReviewPage(), false),
-                  ('笔试管理', Icons.assignment_outlined, ExamManagementPage(), false),
+                  (
+                    '改期审批',
+                    Icons.edit_calendar_outlined,
+                    RescheduleReviewPage(),
+                    false,
+                  ),
+                  (
+                    '笔试管理',
+                    Icons.assignment_outlined,
+                    ExamManagementPage(),
+                    false,
+                  ),
                   ('监控监考', Icons.shield_outlined, ExamProctorPage(), false),
                 ])
               InkWell(
-                  key: ValueKey('profile-tool-$label'),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: _actionOpen ? null : () => _openTool(page),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 4,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.topCenter,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.primarySoft,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Icon(icon, color: AppColors.interactive, size: 26),
-                                if (page is RescheduleReviewPage && _reschedulePending > 0)
-                                  Positioned(
-                                    right: -16,
-                                    top: -16,
-                                    child: Container(
-                                      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                                      alignment: Alignment.center,
-                                      decoration: const BoxDecoration(color: AppColors.red, shape: BoxShape.circle),
-                                      child: Text(
-                                        _reschedulePending > 99 ? '99+' : '$_reschedulePending',
-                                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                key: ValueKey('profile-tool-$label'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: _actionOpen ? null : () => _openTool(page),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 4,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                icon,
+                                color: AppColors.interactive,
+                                size: 26,
+                              ),
+                              if (page is RescheduleReviewPage &&
+                                  _reschedulePending > 0)
+                                Positioned(
+                                  right: -16,
+                                  top: -16,
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 18,
+                                      minHeight: 18,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    alignment: Alignment.center,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.red,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      _reschedulePending > 99
+                                          ? '99+'
+                                          : '$_reschedulePending',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.body,
-                            ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.body,
                           ),
-                          const SizedBox(height: 4),
-                          // 固定高度占位：有无「演示数据」标签都保留同等空间，
-                          // 避免个别格子内容超出 GridView 单元格高度导致 BOTTOM OVERFLOWED。
-                          SizedBox(
-                            height: 14,
-                            child: demo
-                                ? const Text(
-                                    '演示数据',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: AppColors.orange,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 4),
+                        // 固定高度占位：有无「演示数据」标签都保留同等空间，
+                        // 避免个别格子内容超出 GridView 单元格高度导致 BOTTOM OVERFLOWED。
+                        SizedBox(
+                          height: 14,
+                          child: demo
+                              ? const Text(
+                                  '演示数据',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.orange,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ],
                     ),
                   ),
                 ),
+              ),
           ],
         ),
       ],
@@ -487,44 +521,6 @@ class AccountPageState extends State<AccountPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  '${profile.position} · ${profile.department}',
-                  style: const TextStyle(
-                    color: AppColors.bodySoft,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    profile.role,
-                    style: const TextStyle(
-                      color: AppColors.interactive,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-                if (profileText(profile.user['remark'], '').isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    profileText(profile.user['remark']),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.bodySoft,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
