@@ -68,10 +68,12 @@ abstract class ConferenceRoomEngine extends ChangeNotifier {
   ConferenceRoomState get state;
 
   /// 连接 LiveKit 房间；[canPublish] 为 false 时只订阅不发布（观察者）。
+  /// [video] 为 false 时只开麦克风，用于聊天语音通话。
   Future<void> connect({
     required String url,
     required String token,
     required bool canPublish,
+    bool video = true,
   });
 
   Future<void> setMicrophoneEnabled(bool enabled);
@@ -107,6 +109,7 @@ class LiveKitConferenceEngine extends ConferenceRoomEngine {
     required String url,
     required String token,
     required bool canPublish,
+    bool video = true,
   }) async {
     _canPublish = canPublish;
     _stage = ConferenceRoomStage.connecting;
@@ -153,7 +156,7 @@ class LiveKitConferenceEngine extends ConferenceRoomEngine {
     _rebuild();
 
     if (canPublish) {
-      await _openMedia();
+      await _openMedia(video);
     }
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       // 面试场景默认扬声器外放；失败不影响会议本身。
@@ -166,17 +169,19 @@ class LiveKitConferenceEngine extends ConferenceRoomEngine {
   }
 
   /// 分别开启麦克风与摄像头：任一失败不影响另一项，原因汇总后提示。
-  Future<void> _openMedia() async {
+  Future<void> _openMedia(bool video) async {
     final notices = <String>[];
     try {
       await _room.localParticipant?.setMicrophoneEnabled(true);
     } catch (error) {
       notices.add('麦克风不可用：$error');
     }
-    try {
-      await _room.localParticipant?.setCameraEnabled(true);
-    } catch (error) {
-      notices.add('摄像头不可用：$error');
+    if (video) {
+      try {
+        await _room.localParticipant?.setCameraEnabled(true);
+      } catch (error) {
+        notices.add('摄像头不可用：$error');
+      }
     }
     _mediaNotice = notices.isEmpty ? null : notices.join('；');
     _rebuild();

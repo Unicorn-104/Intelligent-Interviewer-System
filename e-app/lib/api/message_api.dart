@@ -31,6 +31,26 @@ Future<List<Map<String, dynamic>>> listImMessages(int sessionId) async {
       const <Map<String, dynamic>>[];
 }
 
+/// IM：分页读取会话消息，返回原始 data（items + hasMore）。
+/// 已对接：GET /system/im/sessions/{sessionId}/messages/page
+Future<Map<String, dynamic>> listImMessagesPage(
+  int sessionId, {
+  int? beforeId,
+  int? afterId,
+  int size = 30,
+}) async {
+  final query = <String, Object>{'size': size};
+  if (beforeId != null) query['beforeId'] = beforeId;
+  if (afterId != null) query['afterId'] = afterId;
+  final response = await EnterpriseApiClient().get(
+    '/system/im/sessions/$sessionId/messages/page',
+    query: query,
+  );
+  final data = response['data'];
+  if (data is! Map) throw const FormatException('消息分页返回格式不正确');
+  return Map<String, dynamic>.from(data);
+}
+
 /// IM：发送消息。
 /// 已对接：POST /system/im/messages
 Future<void> sendImMessage(Map<String, Object?> body) async {
