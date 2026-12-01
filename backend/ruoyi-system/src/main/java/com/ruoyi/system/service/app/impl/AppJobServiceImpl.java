@@ -45,6 +45,14 @@ public class AppJobServiceImpl implements IAppJobService
         return jobMapper.selectJobs(userId, keyword == null ? null : keyword.trim(), filter, safeLimit);
     }
 
+    /** 求职者查看岗位详情时记一次「看过」，同人同岗位只保留一条。 */
+    @Override
+    public void recordView(Long userId, Long positionId)
+    {
+        if (userId == null || positionId == null) return;
+        jobMapper.insertPositionView(positionId, userId);
+    }
+
     @Override
     @Transactional
     public void apply(Long userId, Long positionId)

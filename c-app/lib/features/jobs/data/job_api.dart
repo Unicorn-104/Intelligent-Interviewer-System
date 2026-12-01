@@ -98,6 +98,12 @@ class JobApi {
     );
   }
 
+  /// 求职者看过岗位：服务端按岗位+用户去重，重复调用不会增加计数。
+  Future<void> recordView(String token, int positionId) async {
+    if (token.isEmpty) return;
+    await _client.post('/app/jobs/$positionId/view', token: token);
+  }
+
   Future<List<Job>> recommendJobs(
     String token, {
     required int resumeId,

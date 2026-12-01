@@ -176,4 +176,15 @@
         select app_id from t_app_record
         where app_candidate_id = #{candidateId} and app_position_id = #{positionId}
     </select>
+
+    <!-- 看过：仅求职者角色（biz_4）记录；同一岗位同一人唯一键去重，重复浏览不增加 -->
+    <insert id="insertPositionView">
+        insert ignore into t_pos_view (pvw_pos_id, pvw_user_id)
+        select p.pos_id, #{userId}
+        from t_pos p
+        where p.pos_id = #{positionId}
+          and exists (select 1 from sys_user_role ur
+                      join sys_role r on r.role_id = ur.role_id
+                      where ur.user_id = #{userId} and r.role_key = 'biz_4')
+    </insert>
 </mapper>
