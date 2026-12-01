@@ -1,5 +1,36 @@
 # Project Memory
 
+## E-App 岗位浏览量（2026-11-30）
+
+- 求职者打开岗位详情即上报 `POST /app/jobs/{positionId}/view`，服务端仅记录 `biz_4` 求职者角色，按岗位+用户唯一键去重；重复浏览不增加。
+- 企业端岗位详情展示「看过」数量，数据来自 `t_pos_view` 统计；求职者共享岗位详情页同样上报，失败不影响查看与投递。
+- 迁移脚本 `backend/doc/migration_job_view_20261130.sql`、回滚脚本 `backend/doc/rollback_job_view_20261130.sql` 已生成，未由 Agent 执行；部署前必须先迁移。
+- 已验证：后端编译与 `AppJobControllerTest` 通过；c-app、e-app 定向静态检查与相关测试通过。
+
+## E-App 设置页子页化（2026-11-30）
+
+- 设置首页改为微信式纵向菜单：`账号与安全中心`、`通知与提醒`、`隐私保护`、`通用设置`、`消息设置`、`关于智能面试官`均通过 `Navigator.push` 打开独立页面，不再使用页签或修改类弹窗；`无障碍使用`、`个人信息清单`、`第三方共享清单`已按用户要求删除。
+- 新增 `e-app/lib/features/enterprise/profile/settings/settings_pages.dart`：`AccountSecurityPage` 仅保留修改密码、登录过的设备、绑定微信、登录验证四项，后三项进入占位页；另含 `ChangePasswordPage`、`PreferencesSettingsPage`、`AboutSettingsPage`、`PlaceholderSettingsPage`。
+- 修改密码由 `ProfilePasswordDialog` 改为独立 `ChangePasswordPage`，沿用原字段 key（`profile-password-old/new/confirm`、`profile-password-save`）；手机号与邮箱编辑只保留在个人资料页，不再从账号与安全进入。
+- `account_settings_page.dart` 不再加载偏好或渲染页签，只承载菜单与退出登录；偏好由通知/通用设置子页各自读取与保存。
+- 「我的」名片不再显示“职位 · 部门”和角色标签，仅保留头像、姓名、个人资料与箭头；职务、部门、角色仍在个人资料只读分组中展示。「企业管理」标题下说明文案已删除。
+- 「企业信息」编辑态移除底部取消/保存按钮，改为右上角「完成」保存；返回箭头即取消编辑并回到查看态，未保存修改丢弃。编辑字段改为微信式白底无边框行，标签在左上、字数限制在右上同框内显示，输入即更新计数。
+- `通知与提醒`子页为无边框纯列表：无「通知设置」标题/说明、无恢复与保存按钮，开关切换即写入；写入失败回滚开关并提示「保存失败，请重试」。
+- `通用设置`子页同步改为微信式无卡片纯行列表：仅保留偏好面试时长、日历同步偏好、通知频率偏好、语言、时区五项，显示当前值+右箭头，无标题/说明/底部按钮；改动即保存，失败回滚并提示。偏好面试时长由下拉改为独立输入页（5–240 分钟，key：`profile-pref-duration`、`profile-duration-input`、`profile-duration-done`），页面按微信「设置名字」样式：浅灰底、无边框白色输入行、右上角「完成」文字按钮，取消底部大按钮；非法/空值时「完成」置灰且不显示错误文案，输入 5–240 后恢复可点；日历/频率进入选择页（`profile-pref-calendar`、`profile-pref-frequency`、`profile-pref-option-*`）。
+- 已验证：`flutter analyze` 对本轮文件无 error/warning；`profile_page_test.dart` 25 项全过（已按新页面导航、时长输入与即时保存更新）；Debug APK 构建、安装到 `emulator-5554`，实机确认设置菜单、账号与安全四项、修改密码、通知与提醒、通用设置行列表、时长输入 60 分钟并重进保持、日历改「仅导入日程」即时生效及返回链路。
+- 全量 `flutter test` 仍有 52 项历史失败（聊天回执、人才库、CA 资源等），与本轮设置页改动无关；本轮以定向测试与实机验收为准。
+
+## E-App 一对一语音/视频通话交付（2026-11-27）
+
+- 本轮仅为 E-App 聊天补齐独立的一对一语音/视频通话，与岗位、面试场次、招聘流程完全解耦；复用 LiveKit 媒体能力，不复用 `ConferenceRoomPage` 的面试场次逻辑。
+- 后端新增 `t_im_call`、`/system/im/calls` REST 接口和通用 `issueCallToken`；通话房间 `CALL-{timestamp}-{callerId}-{calleeId}`，双方 identity 为 `u{userId}`，均可发布音视频。
+- E-App 聊天附件面板与标题栏均可发起视频/语音通话；全应用顶部 `IncomingCallHost` 来电横幅支持接听/拒绝；接通页视频显示远端全屏与本地小窗，语音显示头像和时长。
+- 通话结束写一条 `type=6` 的 IM 记录，内容用 `kind=im_call` 与既有岗位卡片类 type=6 隔离；聊天页展示通话记录卡片，视频与语音均记录时长。
+- 忙线由后端统一判定：主叫忙返回“您正在通话中”，被叫忙返回“该用户正在忙线”；忙线不产生 active 通话，但仍写聊天记录。同一用户同一时间只允许一个 active/ringing 通话。
+- 迁移脚本 `backend/doc/migration_im_call_20261127.sql` 已在联调库执行；回滚脚本 `backend/doc/rollback_im_call_20261127.sql` 已生成但未执行。必须先迁移再部署新后端。
+- 已验证：后端编译通过；本地后端 + LiveKit + 模拟器双端/浏览器联调通过，覆盖发起、来电横幅、接听、拒绝、视频远端画面、语音/视频时长、挂断记录、忙线记录；`flutter analyze` 无问题，`chat_composer_test.dart`、`message_data_source_test.dart`、`conference_room_page_test.dart` 通过，Debug APK 已构建。
+- 联调测试通话与消息记录已清理；生产 `https://192.168.100.3:1269/prod-api` 仍为旧后端且服务器部署端口不可达，尚未部署新后端，生产 App 验证不能以本地联调替代。
+
 ## 最近增量分功能交付（2026-11-24）
 
 - 用户指定缩写 `MZR`；固定采用 `feature/* -> dev -> main`。远端已有 dev/main，本轮各 feature 均从同步后的 `origin/dev` 创建，保留原始脏工作区，使用独立 worktree。
