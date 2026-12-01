@@ -62,4 +62,11 @@ public interface CandidateExamMapper
 
     /** 定时结算：考试安排已结束但未开考的记录 */
     public List<Map<String, Object>> selectExpiredUnstartedRecords();
+
+    /** 上报违规：写入 t_exam_violation（安排/候选人取自考试记录，防篡改） */
+    public int insertViolation(@Param("recordId") Long recordId, @Param("type") String type,
+            @Param("seconds") Integer seconds);
+
+    /** 该考试记录的违规次数 */
+    public int countViolations(@Param("recordId") Long recordId);
 }

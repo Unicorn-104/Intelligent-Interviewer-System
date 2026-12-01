@@ -198,6 +198,15 @@ export function cancelSchedule(scheduleId) {
   })
 }
 
+/** 将候选人加入笔试场次（重复加入幂等；返回 assigned/skipped/rejected） */
+export function assignExamCandidates(scheduleId, data) {
+  return request({
+    url: `/enterprise/exam/schedules/${scheduleId}/candidates`,
+    method: 'post',
+    data
+  })
+}
+
 // ==================== 笔试通知 ====================
 
 export function saveNotifyConfig(scheduleId, data) {

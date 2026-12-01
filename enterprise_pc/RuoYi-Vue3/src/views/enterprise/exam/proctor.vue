@@ -55,7 +55,7 @@ onBeforeUnmount(() => {
 
     <section class="card table-card">
       <div class="table-head">
-        <span>考生</span><span>应聘岗位</span><span>考试试卷</span><span>开考时间</span><span>截止时间</span><span>双机位要求</span><span>副机位</span><span class="ta-r">操作</span>
+        <span>考生</span><span>应聘岗位</span><span>考试试卷</span><span>开考时间</span><span>截止时间</span><span>双机位要求</span><span>副机位</span><span>违规</span><span class="ta-r">操作</span>
       </div>
       <div v-if="loading && !list.length" class="empty">正在加载...</div>
       <div v-else-if="!list.length" class="empty">
@@ -70,6 +70,7 @@ onBeforeUnmount(() => {
         <span>{{ fmt(row.deadlineAt) }}</span>
         <span><em v-if="Number(row.forceDualCamera) === 1" class="force">强制开启</em><em v-else class="noforce">不强制</em></span>
         <span><i :class="['dot', row.subOnline ? 'on' : '']"></i>{{ row.subOnline ? '在线' : '未接入' }}</span>
+        <span><em v-if="Number(row.violationCount) > 0" class="viol">{{ row.violationCount }} 次</em><em v-else class="noforce">0</em></span>
         <span class="ta-r"><button class="btn enter" @click="openProctor(row)"><ShieldCheck :size="13" />进入监考</button></span>
       </div>
     </section>
@@ -85,7 +86,7 @@ onBeforeUnmount(() => {
 .page-heading p{font-size:12px;color:var(--muted);margin-top:5px}
 .head-ops{display:flex;gap:8px}
 .table-card{padding:6px 20px 14px}
-.table-head,.table-row{display:grid;grid-template-columns:1.1fr 1.2fr 1.4fr .9fr .9fr .9fr .8fr .9fr;align-items:center;gap:10px}
+.table-head,.table-row{display:grid;grid-template-columns:1.1fr 1.2fr 1.4fr .9fr .9fr .9fr .8fr .7fr .9fr;align-items:center;gap:10px}
 .table-head{height:44px;font-size:11px;color:var(--subtle);font-weight:600;border-bottom:1px solid var(--line)}
 .table-row{min-height:58px;font-size:12.5px;color:#33415c;border-bottom:1px solid #f0f4f9}
 .table-row:last-child{border-bottom:none}
@@ -94,6 +95,7 @@ onBeforeUnmount(() => {
 .ta-r{text-align:right}
 .force{font-style:normal;color:var(--red);font-size:11px;font-weight:600}
 .noforce{font-style:normal;color:var(--subtle);font-size:11px}
+.viol{font-style:normal;color:#E5484D;font-size:11.5px;font-weight:700}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#b3c0d4;margin-right:6px}
 .dot.on{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.15)}
 .enter{height:30px;padding:0 13px;font-size:12px;display:inline-flex;align-items:center;gap:5px;border-color:var(--primary);color:var(--primary);background:#fff}

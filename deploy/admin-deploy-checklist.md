@@ -60,6 +60,14 @@ Nginx 需满足：
 - `location /admin/` 回退 `try_files $uri $uri/ /admin/index.html;`（history 模式刷新不 404）
 - `location /prod-api/` 反代到 `127.0.0.1:8080`，结尾 `/` 剥前缀
 - `client_max_body_size 20m;`
+- 若需「系统接口」页可用：把 `/v3/api-docs`、`/swagger-ui/` 也反代到后端（页面内 iframe 会直接请求这两个根路径）
+
+```nginx
+location /v3/api-docs { proxy_pass http://127.0.0.1:8080/v3/api-docs; }
+location /swagger-ui/ { proxy_pass http://127.0.0.1:8080/swagger-ui/; }
+```
+
+Druid 监控默认未开启，`/monitor/data` 显示开启说明；如需启用，在后端配置 `spring.datasource.druid.stat-view-servlet` 并放行 `/druid/`。
 
 ## 4. 后端（仅当 dev 比线上 jar 新时重打）
 

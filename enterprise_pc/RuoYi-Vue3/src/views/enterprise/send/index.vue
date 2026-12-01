@@ -90,6 +90,14 @@
             </label>
 
             <template v-if="!exam.scheduleId">
+              <label v-if="examStages.length > 1" class="sc-field">
+                <span>笔试阶段</span>
+                <select v-model="exam.stageId" class="sc-input">
+                  <option :value="null">请选择笔试阶段</option>
+                  <option v-for="s in examStages" :key="s.stageId" :value="s.stageId">{{ s.name }}</option>
+                </select>
+              </label>
+              <div v-if="!examStages.length" class="sc-note warn">该岗位无可用笔试阶段</div>
               <label class="sc-field">
                 <span>试卷</span>
                 <select v-model="exam.paperId" class="sc-input">
@@ -255,7 +263,7 @@ import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
 import { appStatusInfo, isTerminalAppStatus } from '@/views/enterprise/components/appStatus'
 import { listTalents, listApplications } from '@/api/talent'
 import { getSendContext, inviteInterviewStages } from '@/api/send'
-import { listPapers, listSchedules, createSchedule, sendExamNotify } from '@/api/exam'
+import { listPapers, listSchedules, createSchedule, assignExamCandidates, sendExamNotify } from '@/api/exam'
 import { listInterviewers, createRoomLink } from '@/api/system/conference'
 import ScheduleConfigFields from '../exam/components/ScheduleConfigFields.vue'
 import { schedulePayload } from '../exam/scheduleForm'
@@ -287,7 +295,7 @@ const schedules = ref([])
 const interviewers = ref([])
 
 const exam = reactive({
-  scheduleId: null, paperId: null, startAt: '', endAt: '',
+  scheduleId: null, stageId: null, paperId: null, startAt: '', endAt: '',
   maxAttempts: 1, passThreshold: 60,
   forceDualCamera: 0, dualAngle: '侧后方 45°，须拍到桌面与双手', dualNote: '',
   autoSubmit: true, allowEarly: true, autosaveInterval: 30,
@@ -308,6 +316,7 @@ const terminal = computed(() => current.value
   ? (context.value ? context.value.terminal : isTerminalAppStatus(current.value.appStatus))
   : false)
 const passedStages = computed(() => (context.value?.stages || []).filter(s => s.passed))
+const examStages = computed(() => (context.value?.stages || []).filter(s => Number(s.type) === 1 && !s.passed))
 const interviewStages = computed(() => (context.value?.stages || [])
   .filter(s => !s.passed && Number(s.type) !== 1))
 const currentStageName = computed(() => interviewStages.value[0]?.name || '—')
@@ -373,6 +382,8 @@ async function pickApplication(row) {
 async function loadContext(row) {
   const res = await getSendContext({ candidateId: row.talentId, positionId: row.positionId }).catch(() => null)
   context.value = res?.data || null
+  exam.stageId = null
+  if (examStages.value.length === 1) exam.stageId = examStages.value[0].stageId
   buildMultiStages()
 }
 
@@ -394,6 +405,7 @@ async function loadInterviewers() {
 
 function resetExam() {
   exam.scheduleId = null
+  exam.stageId = null
   exam.paperId = null
   exam.startAt = futureTime(24)
   exam.endAt = futureTime(26)
@@ -455,6 +467,7 @@ async function sendExam() {
   if (terminal.value) return notify('该投递已进入终态，无法发送')
   if (exam.sending) return
   if (!exam.scheduleId) {
+    if (!exam.stageId) return notify('该岗位无可用笔试阶段')
     if (!exam.paperId) return notify('请选择试卷')
     if (!exam.startAt || !exam.endAt) return notify('请选择笔试开始与截止时间')
     if (new Date(exam.endAt) <= new Date(exam.startAt)) return notify('截止时间必须晚于开始时间')
@@ -464,10 +477,14 @@ async function sendExam() {
   try {
     let scheduleId = exam.scheduleId
     if (!scheduleId) {
-      const res = await createSchedule(schedulePayload(exam, { positionId: current.value.positionId }))
+      const res = await createSchedule(schedulePayload(exam, { positionId: current.value.positionId, stageId: exam.stageId }))
       scheduleId = res.data
       exam.scheduleId = scheduleId
     }
+    // 通知对象来自场次已加入的候选人，先加入再发送，否则会发送 0 条
+    const assignRes = await assignExamCandidates(scheduleId, { candidateIds: [current.value.talentId], source: 'send_center' })
+    const rejected = assignRes?.data?.rejected || []
+    if (rejected.length) return notify(rejected[0].reason || '候选人无法加入该笔试场次')
     const res = await sendExamNotify(scheduleId, {
       channels: exam.channels,
       title: exam.title || undefined,

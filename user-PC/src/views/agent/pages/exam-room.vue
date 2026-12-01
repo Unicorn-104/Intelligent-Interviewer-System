@@ -84,7 +84,7 @@
             </div>
             <div v-show="mainStatus === 'live'" class="mon-video-wrap">
               <video ref="mainVideo" class="mon-video" autoplay muted playsinline></video>
-              <FaceGuideOverlay :video-el="mainVideo" :active="mainStatus === 'live'" />
+              <FaceGuideOverlay :video-el="mainVideo" :active="mainStatus === 'live'" mode="detect" @state-change="onFaceState" />
             </div>
             <div v-if="mainStatus === 'connecting'" class="mon-note">主机位连接中...</div>
             <div v-else-if="mainStatus === 'error'" class="mon-note err">{{ mainError || '主机位连接失败，不影响作答' }}</div>
@@ -93,12 +93,26 @@
               <span class="mon-label"><i class="dot-state" :class="subStateClass"></i>副机位（手机扫码）</span>
               <span class="mon-sub-state">{{ subStateText }}</span>
             </div>
-            <div v-if="subUrl" class="mon-qr"><canvas ref="subQr"></canvas><div class="mon-qr-tip">手机扫码加入副机位</div></div>
+            <div v-if="subVideoLive" class="mon-qr"><video ref="subVideo" class="mon-sub-video" autoplay muted playsinline></video></div>
+            <div v-else-if="subUrl" class="mon-qr"><canvas ref="subQr"></canvas><div class="mon-qr-tip">手机扫码加入副机位</div></div>
             <div v-else class="mon-note">二维码生成中...</div>
             <button v-if="mainStatus !== 'live'" class="mon-btn" type="button" @click="startMainCamera">开启主机位摄像头</button>
           </div>
         </aside>
       </main>
+
+      <!-- 主机位姿态提醒：异常 10 秒未恢复记为违规 -->
+      <div v-if="faceAlert" class="mask">
+        <div class="dialog face-dialog">
+          <h3>{{ faceAlert.title }}</h3>
+          <p>{{ faceAlert.message }}</p>
+          <div v-if="!faceAlert.cheat" class="face-count" :class="{ danger: faceAlert.sec <= 3 }">{{ faceAlert.sec }}s</div>
+          <p class="face-hint">{{ faceAlert.cheat ? '本次考试已记录疑似作弊行为。' : '请在倒计时结束前回到画面并保持合适距离，否则视为作弊。' }}</p>
+          <div class="dialog-actions">
+            <button v-if="faceAlert.cheat" type="button" class="solid" @click="dismissFaceAlert">知道了</button>
+          </div>
+        </div>
+      </div>
 
       <!-- 交卷确认 -->
       <div v-if="confirmOpen" class="mask" @click.self="confirmOpen = false">
@@ -137,9 +151,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Room, Track } from 'livekit-client'
+import { Room, Track, RoomEvent } from 'livekit-client'
 import QRCode from 'qrcode'
-import { getExamEntry, getExamMonitor, saveExamAnswers, startExam, submitExam } from '@/api/agent/exam'
+import { getExamEntry, getExamMonitor, reportExamViolation, saveExamAnswers, startExam, submitExam } from '@/api/agent/exam'
 import { appHref } from '@/utils/agentNavigation'
 import FaceGuideOverlay from '@/views/agent/components/FaceGuideOverlay.vue'
 import { userAppUrl } from '@/utils/appLink'
@@ -168,6 +182,8 @@ const allowEarly = ref(true)
 // 双机位监考
 const mainVideo = ref(null)
 const subQr = ref(null)
+const subVideo = ref(null)
+const subVideoLive = ref(false)
 const mainStatus = ref('idle') // idle | connecting | live | error
 const mainError = ref('')
 const subInfo = ref({ subStatus: 0, subOnline: false })
@@ -305,6 +321,61 @@ function stopTimers() {
 }
 
 let monitorInfo = null
+// 主机位姿态异常提醒：异常持续 10 秒未恢复记为违规
+const FACE_ALERT_SECONDS = 10
+const FACE_MSG = { far: '距离过远，请靠近镜头', near: '距离过近，请后退一些', none: '未检测到人脸，请回到画面中' }
+const faceAlert = ref(null)
+let faceCountTimer = null
+
+function clearFaceCountdown() {
+  if (faceCountTimer) {
+    clearInterval(faceCountTimer)
+    faceCountTimer = null
+  }
+}
+
+function onFaceState(next) {
+  if (stage.value !== 'doing') return
+  if (next === 'ok') {
+    if (faceAlert.value && !faceAlert.value.cheat) {
+      clearFaceCountdown()
+      faceAlert.value = null
+    }
+    return
+  }
+  if (faceAlert.value?.cheat) return
+  if (faceAlert.value) {
+    faceAlert.value.message = FACE_MSG[next] || faceAlert.value.message
+    return
+  }
+  faceAlert.value = { title: '请回到画面', message: FACE_MSG[next] || '', sec: FACE_ALERT_SECONDS, cheat: false, type: next }
+  faceCountTimer = setInterval(() => {
+    if (!faceAlert.value) {
+      clearFaceCountdown()
+      return
+    }
+    faceAlert.value.sec -= 1
+    if (faceAlert.value.sec <= 0) {
+      const type = faceAlert.value.type
+      clearFaceCountdown()
+      faceAlert.value = { title: '已记录违规行为', message: '连续 10 秒未回到画面或调整距离，本次考试已记录疑似作弊行为。', sec: 0, cheat: true, type }
+      // 违规落库，企业端监考与成绩报告可见
+      reportExamViolation(recordId.value, type, FACE_ALERT_SECONDS)
+        .then((res) => {
+          const count = res?.data?.violationCount
+          if (count != null && faceAlert.value?.cheat) {
+            faceAlert.value.message = `连续 10 秒未回到画面或调整距离，已记录疑似作弊行为（累计 ${count} 次）。`
+          }
+        })
+        .catch(() => { /* 上报失败不阻断作答，下次违规重试 */ })
+    }
+  }, 1000)
+}
+
+function dismissFaceAlert() {
+  faceAlert.value = null
+}
+
 function applySubInfo(sub) {
   subInfo.value = sub || { subStatus: 0, subOnline: false }
   if (subInfo.value.subOnline) {
@@ -352,7 +423,16 @@ async function startMainCamera() {
   mainStatus.value = 'connecting'
   mainError.value = ''
   try {
-    if (!lkRoom) lkRoom = new Room()
+    if (!lkRoom) {
+      lkRoom = new Room()
+      // 订阅副机位（手机）视频，接入右侧预览
+      lkRoom.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind !== Track.Kind.Video) return
+        subVideoLive.value = true
+        nextTick(() => { if (subVideo.value) track.attach(subVideo.value) })
+      })
+      lkRoom.on(RoomEvent.TrackUnsubscribed, () => { subVideoLive.value = false })
+    }
     await lkRoom.connect(resolveLivekitUrl(monitorInfo.url), monitorInfo.token)
     await lkRoom.localParticipant.setCameraEnabled(true)
     const track = lkRoom.localParticipant.getTrackPublication(Track.Source.Camera)?.track
@@ -365,6 +445,7 @@ async function startMainCamera() {
 }
 
 function teardownMonitor() {
+  subVideoLive.value = false
   if (lkRoom) {
     try { lkRoom.localParticipant.setCameraEnabled(false) } catch (e) { /* ignore */ }
     try { lkRoom.disconnect() } catch (e) { /* ignore */ }
@@ -438,6 +519,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopTimers()
   teardownMonitor()
+  clearFaceCountdown()
   window.removeEventListener('online', onlineHandler)
   if (stage.value === 'doing' && dirty.value) flushSave()
 })
@@ -512,6 +594,7 @@ onBeforeUnmount(() => {
 .mon-note{margin-top:8px;color:#96A3B5;font-size:10px}
 .mon-note.err{color:#D94B55}
 .mon-qr{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:10px;padding:10px;border:1px solid #E6EBF2;border-radius:10px;background:#FBFCFE}
+.mon-sub-video{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;background:#0B1220}
 .mon-qr canvas{width:150px;height:150px}
 .mon-qr-tip{color:#96A3B5;font-size:10px}
 .mon-btn{width:100%;height:32px;margin-top:10px;border:1px solid #C8D9F0;border-radius:7px;color:#2B7FFF;background:#fff;font-size:11px;font-weight:700;cursor:pointer}
@@ -522,6 +605,10 @@ onBeforeUnmount(() => {
 .dialog p strong{color:#D88725}
 .warn{color:#D94B55 !important}
 .dialog-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:20px}
+.face-dialog{text-align:center}
+.face-count{margin:10px 0 4px;font-size:42px;font-weight:800;line-height:1;color:#2B7FFF}
+.face-count.danger{color:#E5484D}
+.face-hint{color:#96A3B5 !important;font-size:12px !important}
 .ghost{height:36px;padding:0 18px;border:1px solid #D8E1ED;border-radius:8px;color:#647894;background:#fff;font-size:12px;cursor:pointer}
 .solid{height:36px;padding:0 18px;border:0;border-radius:8px;color:#fff;background:#2B7FFF;font-size:12px;font-weight:700;cursor:pointer}
 .solid:disabled{background:#C3CEDD;cursor:not-allowed}

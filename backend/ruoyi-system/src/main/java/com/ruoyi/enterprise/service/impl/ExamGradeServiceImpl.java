@@ -174,6 +174,7 @@ public class ExamGradeServiceImpl implements IExamGradeService
         }
         Map<String, Object> result = new LinkedHashMap<>(ctx);
         result.put("answers", answers);
+        result.put("violations", gradeMapper.selectViolations(recordId));
         return result;
     }
 
