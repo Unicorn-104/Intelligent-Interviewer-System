@@ -198,6 +198,33 @@ class EnterpriseMemoryServiceTest
         assertEquals(0,((Number)((Map<?,?>)result.get("index")).get("active")).intValue());
     }
 
+    @Test void chatFactIsStoredAndRecallableInNextSession() throws Exception
+    {
+        String fact="招聘复盘固定在每周三 15:00";
+        var chats=mock(EnterpriseAssistantMapper.class);
+        when(chats.messages(anyLong(),isNull(),anyInt())).thenReturn(List.<Map<String,Object>>of(
+            Map.of("id",2L,"role","user","content","新增长期记忆测试："+fact),
+            Map.of("id",1L,"role","assistant","content","好的","state","C")));
+        var model=mock(EnterpriseAgentModelClient.class);
+        var reply=new EnterpriseAgentModelClient.Reply(new ObjectMapper().createObjectNode().put("content",
+            "{\"items\":[{\"memoryType\":\"process_preference\",\"content\":\""+fact+"\",\"evidence\":\""+fact+"\"}]}"),0);
+        when(model.complete(any(),any(),any(),any(),anyLong(),anyInt())).thenReturn(reply);
+        service=new EnterpriseMemoryService(db,chats,model,true,tx);
+        service.enqueueCompleted(81L,7L,9L,new ModelProvider());
+        String stored=null;
+        for(int i=0;i<50&&stored==null;i++)
+        {
+            Thread.sleep(100);
+            try { stored=db.queryForObject("select content from t_enterprise_ai_memory_fact where company_id=81 and user_id=7 and status='ACTIVE'",String.class); }
+            catch(org.springframework.dao.EmptyResultDataAccessException ignored) { }
+        }
+        assertEquals(fact,stored);
+        EnterpriseMemoryService.Context context=service.prepare(81L,7L,10L,"招聘复盘怎么安排");
+        assertTrue(context.data().contains(fact));
+        assertTrue(context.data().contains("relevantMemories"));
+        service.close();
+    }
+
     @Test void completedAnswerExtractsMultipleEvidenceBackedFacts() throws Exception
     {
         var chats=mock(EnterpriseAssistantMapper.class);
