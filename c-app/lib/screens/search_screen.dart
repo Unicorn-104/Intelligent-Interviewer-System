@@ -7,6 +7,7 @@ import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../features/auth/domain/auth_session.dart';
 import '../features/jobs/data/job_api.dart';
+import '../features/jobs/data/job_favorite_api.dart';
 import '../features/jobs/data/job_search_api.dart';
 import '../features/jobs/domain/job_search.dart';
 import '../features/jobs/presentation/job_filter_sheet.dart';
@@ -21,12 +22,16 @@ class SearchScreen extends StatefulWidget {
     super.key,
     required this.session,
     this.initialKeyword,
+    this.initialSort,
     this.searchApi,
+    this.favoriteApi,
     this.openFilters = false,
   });
   final AuthSession session;
   final String? initialKeyword;
+  final String? initialSort;
   final JobSearchApi? searchApi;
+  final JobFavoriteApi? favoriteApi;
   final bool openFilters;
 
   @override
@@ -37,6 +42,7 @@ class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _controller;
   late final ApiClient _client;
   late final JobApi _api;
+  late final JobFavoriteApi _favoriteApi;
   late final JobSearchController _search;
   final _scroll = ScrollController();
   Timer? _debounce;
@@ -48,14 +54,20 @@ class _SearchScreenState extends State<SearchScreen> {
     _controller = TextEditingController(text: widget.initialKeyword ?? '');
     _client = ApiClient();
     _api = JobApi(_client);
+    _favoriteApi = widget.favoriteApi ?? JobFavoriteApi(_client);
     _search = JobSearchController(
       widget.searchApi ?? JobSearchApi(_client),
       widget.session.token,
-      query: JobSearchQuery(keyword: _controller.text),
+      query: JobSearchQuery(
+        keyword: _controller.text,
+        sort: widget.initialSort ?? 'match',
+      ),
     );
     _scroll.addListener(_loadNearEnd);
     unawaited(_search.refresh());
-    unawaited(_search.loadOptions());
+    if (widget.session.token.isNotEmpty) {
+      unawaited(_search.loadOptions());
+    }
     if (widget.openFilters) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_openFilter(JobFilterPanel.more));
@@ -105,7 +117,8 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _openFilter(JobFilterPanel panel) async {
     FocusScope.of(context).unfocus();
     if (_debounce?.isActive == true) unawaited(_refresh());
-    if (panel != JobFilterPanel.sort &&
+    if (widget.session.token.isNotEmpty &&
+        panel != JobFilterPanel.sort &&
         _search.options == null &&
         !_search.optionsLoading) {
       unawaited(_search.loadOptions());
@@ -199,6 +212,8 @@ class _SearchScreenState extends State<SearchScreen> {
                         job: job,
                         onApply: _apply,
                         applying: _applyingPositionId == job.positionId,
+                        homeStyle: true,
+                        favoriteApi: _favoriteApi,
                       ),
                     );
                   }
