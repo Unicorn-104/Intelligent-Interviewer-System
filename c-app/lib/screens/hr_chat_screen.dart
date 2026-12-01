@@ -13,6 +13,8 @@ import '../features/messages/data/message_api.dart';
 import '../features/messages/domain/app_message.dart';
 import '../features/messages/presentation/reschedule_message_card.dart';
 import '../features/messages/presentation/interview_invitation_card.dart';
+import '../features/messages/presentation/exam_invitation_card.dart';
+import '../features/exams/presentation/exam_screen.dart';
 import '../features/interviews/presentation/conference_screen.dart';
 import '../features/messages/presentation/shared_job_card_view.dart';
 import '../features/messages/presentation/shared_job_detail_screen.dart';
@@ -568,6 +570,21 @@ class _ChatBubble extends StatelessWidget {
                             ),
                           ),
                         ),
+                      )
+                    : message.examInvitation != null
+                    ? ExamInvitationCard(
+                        invitation: message.examInvitation!,
+                        onTap: () {
+                          if (ModalRoute.of(context)?.isCurrent != true) return;
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => ExamScreen(
+                                session: session,
+                                scheduleId: message.examInvitation!.scheduleId,
+                              ),
+                            ),
+                          );
+                        },
                       )
                     : message.jobCard != null
                     ? SharedJobCardView(

@@ -534,7 +534,7 @@ void main() {
       );
       expect(find.textContaining('https://'), findsNothing);
       expect(find.textContaining(token), findsNothing);
-      await tester.tap(find.text('查看安排 · 进入面试'));
+      await tester.tap(find.text('进入面试'));
       expect(tapped, true);
       expect(tester.takeException(), isNull);
     },
