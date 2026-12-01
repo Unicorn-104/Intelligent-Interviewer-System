@@ -61,6 +61,7 @@ app:
 livekit:
   api-key: ""
   api-secret: ""
+  webhook-token: ""
   url: ws://localhost:7880
   token-ttl-seconds: 7200
   egress-url: http://localhost:8089
