@@ -400,9 +400,13 @@ public class OfferServiceImpl implements IOfferService
             throw new ServiceException("岗位不存在或无权访问");
         }
         Map<String, Object> candidate = offerMapper.selectCandidateBase(candidateId);
-        if (candidate == null)
+        if (candidate == null || !companyId.equals(toLong(candidate.get("companyId"))))
         {
-            throw new ServiceException("候选人不存在");
+            throw new ServiceException("候选人不存在或无权访问");
+        }
+        if (offerMapper.countApplication(candidateId, positionId) == 0)
+        {
+            throw new ServiceException("候选人尚未投递该岗位");
         }
         String salaryOffer = str(body.get("salaryOffer"));
         if (StringUtils.isEmpty(salaryOffer))
