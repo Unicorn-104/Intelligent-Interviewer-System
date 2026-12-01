@@ -4,9 +4,11 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.enterprise.ai.knowledge.EnterpriseKnowledgeService;
 import com.ruoyi.system.mapper.DashboardMapper;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /** CRUD for text knowledge owned by the authenticated enterprise. */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/assistant/knowledge")
 public class EnterpriseKnowledgeController extends BaseController

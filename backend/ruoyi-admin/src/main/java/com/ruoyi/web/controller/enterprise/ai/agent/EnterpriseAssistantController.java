@@ -1,5 +1,6 @@
 package com.ruoyi.web.controller.enterprise.ai.agent;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -8,6 +9,7 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.enterprise.ai.agent.EnterpriseAssistantService;
 
 /** All identities come from authentication; never accept user/company IDs in a request body. */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/assistant")
 public class EnterpriseAssistantController extends BaseController

@@ -2,6 +2,7 @@ package com.ruoyi.web.controller.enterprise;
 
 import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -27,6 +28,7 @@ import com.ruoyi.system.mapper.DashboardMapper;
  *
  * @author enterprise
  */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/applications")
 public class ApplicationResumeController extends BaseController
