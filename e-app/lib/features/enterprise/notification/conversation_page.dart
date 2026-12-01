@@ -10,6 +10,8 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/skeleton_list.dart';
 import '../conference/conference_room_page.dart';
 import '../conference/interview_modes.dart';
+import '../call/call_page.dart';
+import '../call/data/call_data_source.dart';
 import '../jobs/job_detail_page.dart';
 import '../talent/talent_detail_page.dart';
 import '../talent/talent_discovery_profile.dart';
@@ -35,6 +37,7 @@ class ChatPage extends StatefulWidget {
     this.source = const MessageDataSource(),
     this.pollInterval = const Duration(seconds: 8),
     this.rescheduleSource,
+    this.callSource = const CallDataSource(),
     this.joinInterviewInvite = room.joinRoomToken,
     this.conferenceRoomBuilder = _buildConferenceRoom,
   });
@@ -42,6 +45,7 @@ class ChatPage extends StatefulWidget {
   final MessageDataSource source;
   final Duration pollInterval;
   final RescheduleReviewDataSource? rescheduleSource;
+  final CallDataSource callSource;
 
   /// 按邀请链接中的 token 换回精确场次（可注入以隔离网络，测试用）。
   final Future<Map<String, dynamic>> Function(String token) joinInterviewInvite;
@@ -81,6 +85,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _uncertain = false,
       _active = true,
       _ready = false;
+  bool _hasMore = false, _loadingOlder = false;
+  bool _startingCall = false;
+  static const _pageSize = 30;
+  static const _loadOlderThreshold = 80.0;
   String? _error, _quickError;
   bool _quickLoading = false,
       _composerExpanded = false,
@@ -97,7 +105,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _scroll.addListener(_acknowledgeVisible);
+    _scroll.addListener(_onScroll);
     _id = messageId(widget.session['sessionId']);
     _load();
     _loadQuick();
@@ -355,8 +363,23 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _scroll.jumpTo(_scroll.position.maxScrollExtent);
     }
   });
+
+  void _onScroll() {
+    _acknowledgeVisible();
+    if (!_hasMore ||
+        _loadingOlder ||
+        _fetching ||
+        !_ready ||
+        _messages.isEmpty ||
+        !_scroll.hasClients ||
+        _scroll.position.pixels > _loadOlderThreshold) {
+      return;
+    }
+    unawaited(_loadOlder());
+  }
+
   Future<void> _load({bool silent = false}) async {
-    if (_fetching || (_sending && silent)) return;
+    if (_fetching || _loadingOlder || (_sending && silent)) return;
     if (_id == null && _peerId == null) {
       setState(() {
         _loading = false;
@@ -367,6 +390,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final follow =
         !_scroll.hasClients ||
         _scroll.position.maxScrollExtent - _scroll.offset < 100;
+    final incremental = silent && _ready && _messages.isNotEmpty && _id != null;
     setState(() => _fetching = true);
     try {
       if (_id == null) {
@@ -378,21 +402,33 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         // 没有历史会话也可编辑首条消息，不创建虚假会话或占位聊天记录。
         setState(() {
           _messages = [];
+          _hasMore = false;
           _ready = true;
           _error = _uncertain ? '未查到会话，请确认上一条消息是否送达后再继续编辑' : null;
         });
         return;
       }
-      final rows = await widget.source.loadMessages(_id!);
-      if (!mounted) return;
-      await widget.source.readSession(_id!);
-      if (!mounted) return;
-      setState(() {
-        _messages = rows;
-        _error = _uncertain ? '请核对聊天记录后再继续编辑，避免重复发送' : null;
-        _ready = true;
-      });
-      if (follow) _bottom();
+      if (incremental) {
+        final page = await widget.source.loadMessagePage(_id!, size: _pageSize);
+        if (!mounted) return;
+        await widget.source.readSession(_id!);
+        if (!mounted) return;
+        final merged = _mergeLatest(page.items);
+        setState(() => _messages = merged);
+        if (follow) _bottom();
+      } else {
+        final page = await widget.source.loadMessagePage(_id!, size: _pageSize);
+        if (!mounted) return;
+        await widget.source.readSession(_id!);
+        if (!mounted) return;
+        setState(() {
+          _messages = page.items;
+          _hasMore = page.hasMore;
+          _error = _uncertain ? '请核对聊天记录后再继续编辑，避免重复发送' : null;
+          _ready = true;
+        });
+        if (follow) _bottom();
+      }
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _acknowledgeVisible(),
       );
@@ -402,6 +438,70 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _fetching = false;
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  List<ConversationMessage> _mergeLatest(List<ConversationMessage> latest) {
+    final byId = {for (final row in _messages) row.id: row};
+    for (final row in latest) {
+      byId[row.id] = row;
+    }
+    return byId.values.toList();
+  }
+
+  Future<void> _loadOlder() async {
+    if (_loadingOlder ||
+        _fetching ||
+        !_hasMore ||
+        !_ready ||
+        _messages.isEmpty ||
+        _id == null) {
+      return;
+    }
+    final beforeId = _messages.first.id;
+    final oldMax = _scroll.hasClients ? _scroll.position.maxScrollExtent : 0.0;
+    final oldOffset = _scroll.hasClients ? _scroll.offset : 0.0;
+    setState(() => _loadingOlder = true);
+    try {
+      final page = await widget.source.loadMessagePage(
+        _id!,
+        beforeId: beforeId,
+        size: _pageSize,
+      );
+      if (!mounted) return;
+      final known = _messages.map((row) => row.id).toSet();
+      final older = page.items
+          .where((row) => row.id < beforeId && known.add(row.id))
+          .toList();
+      setState(() {
+        _messages = [...older, ..._messages];
+        _hasMore = page.hasMore;
+      });
+      _restoreScrollPosition(oldMax, oldOffset);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(milliseconds: 1800),
+              content: const Text('更早消息加载失败，请继续上滑重试'),
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
+  void _restoreScrollPosition(double oldMax, double oldOffset) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final nextMax = _scroll.position.maxScrollExtent;
+      final nextOffset = (oldOffset + nextMax - oldMax)
+          .clamp(0.0, nextMax)
+          .toDouble();
+      _scroll.jumpTo(nextOffset);
+    });
   }
 
   Future<void> _send() async => _sendText(_input.text.trim(), clearDraft: true);
@@ -606,8 +706,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     backgroundColor: const Color(0xFFEDEDED),
     appBar: AppBar(
       toolbarHeight: MediaQuery.textScalerOf(context)
-          .scale(40)
-          .clamp(56.0, 112.0)
+          .scale(24)
+          .clamp(56.0, 88.0)
           .toDouble(),
       title: Row(
         children: [
@@ -618,27 +718,22 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _peerName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 17),
-                ),
-                const Text(
-                  '求职者 · 点击头像查看资料',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-                ),
-              ],
+            child: Text(
+              _peerName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17),
             ),
           ),
         ],
       ),
       actions: [
+        IconButton(
+          key: const Key('chat-call'),
+          tooltip: '发起通话',
+          onPressed: _peerId == null || _startingCall ? null : _openCallMenu,
+          icon: const Icon(Icons.videocam_outlined),
+        ),
         IconButton(
           key: const Key('chat-refresh'),
           tooltip: '刷新聊天记录',
@@ -730,34 +825,46 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               Expanded(
                 child: _loading
                     ? const SkeletonList(rows: 4)
-                    : RefreshIndicator(
-                        onRefresh: () => _load(),
-                        child: ListView(
-                          controller: _scroll,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(16),
-                          children: [
-                            if (_messages.isEmpty && _ready)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 40,
+                    : Stack(
+                        children: [
+                          ListView(
+                            controller: _scroll,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              if (_messages.isEmpty && _ready)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 40,
+                                  ),
+                                  child: Text(
+                                    _fromDiscovery && _id == null
+                                        ? '发送第一条消息，开始与$_peerName沟通'
+                                        : '暂无聊天记录',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
                                 ),
-                                child: Text(
-                                  _fromDiscovery && _id == null
-                                      ? '发送第一条消息，开始与$_peerName沟通'
-                                      : '暂无聊天记录',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: AppColors.textMuted),
+                              if (_messages.isEmpty && !_ready)
+                                TextButton(
+                                  onPressed: () => _load(),
+                                  child: const Text('重试加载聊天记录'),
                                 ),
+                              ..._messageTimeline(),
+                            ],
+                          ),
+                          if (_loadingOlder)
+                            const Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: IgnorePointer(
+                                child: LinearProgressIndicator(minHeight: 2),
                               ),
-                            if (_messages.isEmpty && !_ready)
-                              TextButton(
-                                onPressed: () => _load(),
-                                child: const Text('重试加载聊天记录'),
-                              ),
-                            ..._messageTimeline(),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
               ),
               ChatComposer(
@@ -776,6 +883,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 onSaveQuick: _saveQuickReply,
                 onAttachment: _sendAttachment,
                 onSendJob: _sendJob,
+                onCall: _peerId == null ? null : () => _openCallMenu(),
                 onPanelChanged: (expanded) {
                   if (_composerExpanded != expanded) {
                     setState(() => _composerExpanded = expanded);
@@ -788,6 +896,142 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       ),
     ),
   );
+  Future<void> _openCallMenu() async {
+    final video = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: const Color(0xfff7f7f7),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              key: const Key('chat-call-video'),
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('视频通话'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            const Divider(height: 1, indent: 56, color: AppColors.hairline),
+            ListTile(
+              key: const Key('chat-call-voice'),
+              leading: const Icon(Icons.call_outlined),
+              title: const Text('语音通话'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            const Divider(height: 8, color: Color(0xffe4e4e4)),
+            ListTile(
+              key: const Key('chat-call-cancel'),
+              title: const Text(
+                '取消',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16),
+              ),
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (video != null && mounted) await _startCall(video);
+  }
+
+  Future<void> _startCall(bool video) async {
+    final peerId = _peerId;
+    if (peerId == null || _startingCall) return;
+    setState(() => _startingCall = true);
+    try {
+      final call = await widget.callSource.startCall(
+        peerId: peerId,
+        video: video,
+      );
+      if (!mounted) return;
+      if (call.busy || call.status == 'busy') {
+        _showChatNotice(
+          call.message?.isNotEmpty == true ? call.message! : '该用户正在忙线',
+        );
+        await _load(silent: true);
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              CallPage(call: call, outgoing: true, source: widget.callSource),
+        ),
+      );
+      if (mounted) await _load(silent: true);
+    } catch (error) {
+      if (mounted) _showChatNotice('发起通话失败：$error');
+    } finally {
+      if (mounted) setState(() => _startingCall = false);
+    }
+  }
+
+  void _showChatNotice(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  Widget _callRecordCard(CallRecord record, {required bool mine}) {
+    final failed = !['ended'].contains(record.status);
+    return Container(
+      key: ValueKey('chat-call-record-${record.callId}'),
+      width: 232,
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+      decoration: BoxDecoration(
+        color: mine ? const Color(0xfff4fbf1) : Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: failed ? const Color(0xfff2f2f2) : const Color(0xffe8f5ee),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              record.video ? Icons.videocam_rounded : Icons.call_rounded,
+              size: 19,
+              color: failed ? AppColors.textMuted : const Color(0xff2b9d63),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  record.title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  record.detail,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _messageContent(ConversationMessage item) {
     const color = _bubbleText;
     if (item.type == 2) {
@@ -841,6 +1085,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final card = item.jobCard;
     if (card != null) {
       return SharedJobCardView(card: card);
+    }
+    final callRecord = item.callRecord;
+    if (callRecord != null) {
+      return _callRecordCard(callRecord, mine: item.mine);
     }
     final exam = item.examInvitation;
     if (exam != null) {
@@ -1345,6 +1593,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               final richContent =
                   item.jobCard != null ||
                   item.examInvitation != null ||
+                  item.callRecord != null ||
                   item.reschedule != null ||
                   (item.type == 2 &&
                       widget.source.attachmentUrl(item.attachment) != null);

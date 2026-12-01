@@ -126,8 +126,12 @@ class MessageCenterPageState extends State<MessageCenterPage>
     setState(() => _action = false);
     await _load();
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(duration: const Duration(milliseconds: 1500), content: Text(failure ?? '消息已全部标为已读')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1500),
+          content: Text(failure ?? '消息已全部标为已读'),
+        ),
+      );
     }
   }
 
@@ -239,22 +243,7 @@ class MessageCenterPageState extends State<MessageCenterPage>
       onPressed: _openAssistant,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: AppColors.canvas,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  '候选人沟通与系统通知统一管理',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          Expanded(child: _list()),
-        ],
+        children: [Expanded(child: _list())],
       ),
     ),
   );

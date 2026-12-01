@@ -54,6 +54,7 @@ class FakeConferenceEngine extends ConferenceRoomEngine {
     required String url,
     required String token,
     required bool canPublish,
+    bool video = true,
   }) async {
     connects++;
     connectUrl = url;

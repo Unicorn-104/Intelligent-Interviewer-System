@@ -17,6 +17,8 @@ Map<String, dynamic> jobDetailJson({List<Map<String, dynamic>>? candidates}) =>
         'jobType': 1,
         'status': 1,
         'date': '2026-10-16',
+        'interestCount': 3,
+        'viewCount': 7,
         'jdJson': '{"responsibilities":["开发接口"],"requirements":["熟悉Java"]}',
       },
       'funnel': {'total': 2, 'passed': 1},

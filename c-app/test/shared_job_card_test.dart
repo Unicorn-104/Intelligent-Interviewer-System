@@ -178,7 +178,8 @@ void main() {
       '求职者实时岗位',
     );
     expect(client.gets, contains('/agent/v1/jobs/7'));
-    expect(client.posts, isEmpty);
+    // 打开详情即上报一次「看过」，不影响投递动作
+    expect(client.posts, ['/app/jobs/7/view']);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -190,10 +191,10 @@ void main() {
     expect(find.text('求职者实时岗位'), findsWidgets);
     await tester.tap(find.text('立即投递'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(client.posts, isEmpty);
+    expect(client.posts, ['/app/jobs/7/view']);
     await tester.tap(find.widgetWithText(FilledButton, '确认投递'));
     await tester.pumpAndSettle();
-    expect(client.posts, ['/app/jobs/7/apply']);
+    expect(client.posts, ['/app/jobs/7/view', '/app/jobs/7/apply']);
     expect(find.text('已投递'), findsOneWidget);
     expect(client.gets.every((path) => !path.contains('/enterprise/')), isTrue);
     await tester.pumpWidget(const SizedBox());
@@ -206,7 +207,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('暂不投递'));
     await tester.pumpAndSettle();
-    expect(client.posts, isEmpty);
+    expect(client.posts.where((path) => path.endsWith('/apply')), isEmpty);
     await tester.pumpWidget(const SizedBox());
     client.detail['statusCode'] = 2;
     await mount(tester, client);
@@ -220,7 +221,7 @@ void main() {
     client.detail['appliedFlag'] = 1;
     await mount(tester, client);
     expect(find.text('已投递'), findsOneWidget);
-    expect(client.posts, isEmpty);
+    expect(client.posts.where((path) => path.endsWith('/apply')), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('投递超时结果不明时禁止重发，不伪造成功', (tester) async {
@@ -233,7 +234,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '确认投递'));
     await tester.pumpAndSettle();
     expect(find.textContaining('投递结果待核对'), findsOneWidget);
-    expect(client.posts.length, 1);
+    expect(client.posts.where((path) => path.endsWith('/apply')).length, 1);
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,

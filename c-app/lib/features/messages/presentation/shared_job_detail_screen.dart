@@ -33,6 +33,16 @@ class _SharedJobDetailScreenState extends State<SharedJobDetailScreen> {
   void initState() {
     super.initState();
     detail = api.fetchSharedJob(widget.session.token, widget.positionId);
+    if (widget.session.token.isNotEmpty) _recordView();
+  }
+
+  /// 记录「看过」：仅登录求职者，服务端去重；失败不影响详情展示。
+  Future<void> _recordView() async {
+    try {
+      await api.recordView(widget.session.token, widget.positionId);
+    } catch (_) {
+      // 统计失败不阻断岗位查看。
+    }
   }
 
   @override

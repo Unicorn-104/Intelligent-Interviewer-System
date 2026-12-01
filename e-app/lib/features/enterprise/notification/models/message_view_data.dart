@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../call/data/call_data_source.dart';
 import 'exam_invitation.dart';
 import 'shared_job_card.dart';
 
@@ -95,6 +96,7 @@ class ConversationMessage {
   final DateTime? time;
   SharedJobCard? get jobCard => SharedJobCard.parse(type, content);
   ExamInvitation? get examInvitation => ExamInvitation.parse(content);
+  CallRecord? get callRecord => type == 6 ? CallRecord.parse(content) : null;
 
   Map<String, dynamic>? get reschedule {
     if (type != 5) return null;
@@ -114,7 +116,12 @@ class ConversationMessage {
   String get display => switch (type) {
     2 => '[图片]${content.isEmpty ? '' : ' $content'}',
     3 => '[文件]${content.isEmpty ? '' : ' $content'}',
-    6 => jobCard == null ? '[岗位卡片暂不可用]' : '[岗位] ${jobCard!.title}',
+    6 =>
+      callRecord != null
+          ? '${callRecord!.title} ${callRecord!.detail}'
+          : jobCard == null
+          ? '[岗位卡片暂不可用]'
+          : '[岗位] ${jobCard!.title}',
     _ => content.isEmpty ? '消息内容为空' : content,
   };
 }
@@ -171,6 +178,13 @@ class NotificationSlice {
   const NotificationSlice(this.items, this.unreadCount, this.hasMore);
   final List<SystemMessage> items;
   final int unreadCount;
+  final bool hasMore;
+}
+
+/// 聊天记录的一页，按时间升序；hasMore 表示还有更早的消息。
+class ConversationPage {
+  const ConversationPage({required this.items, required this.hasMore});
+  final List<ConversationMessage> items;
   final bool hasMore;
 }
 

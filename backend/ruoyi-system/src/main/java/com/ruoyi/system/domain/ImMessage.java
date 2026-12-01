@@ -22,7 +22,7 @@ public class ImMessage extends BaseEntity
     /** 发送者认证ID */
     private Long senderId;
 
-    /** 类型：1-文本，2-图片，3-文件，4-表情，5-系统，6-岗位卡片（业务服务生成） */
+    /** 类型：1-文本，2-图片，3-文件，4-表情，5-系统，6-岗位卡片/通话记录（业务服务生成） */
     private Integer type;
 
     /** 消息内容 */

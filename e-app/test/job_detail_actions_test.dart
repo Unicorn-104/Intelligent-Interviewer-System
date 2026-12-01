@@ -38,10 +38,17 @@ Future<void> pumpDetail(WidgetTester tester, DetailFakeSource source) async {
   await tester.pumpAndSettle();
 }
 
+/// 打开标题栏「岗位操作」菜单，预览与删除入口位于菜单内。
+Future<void> openActionMenu(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('job-action-menu')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('预览按钮打开求职者视角预览页，不触发真实投递', (tester) async {
     final source = DetailFakeSource();
     await pumpDetail(tester, source);
+    await openActionMenu(tester);
     await tester.tap(find.byKey(const Key('job-preview-entry')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('job-preview-banner')), findsOneWidget);
@@ -67,6 +74,7 @@ void main() {
   testWidgets('删除岗位经确认后调用接口并返回列表，取消不删除', (tester) async {
     final source = DetailFakeSource();
     await pumpDetail(tester, source);
+    await openActionMenu(tester);
     await tester.tap(find.byKey(const Key('job-delete-entry')));
     await tester.pumpAndSettle();
     expect(find.textContaining('已有 2 人投递'), findsOneWidget);
@@ -76,6 +84,7 @@ void main() {
     expect(source.deletedJobs, isEmpty);
     expect(find.byType(JobDetailPage), findsOneWidget);
 
+    await openActionMenu(tester);
     await tester.tap(find.byKey(const Key('job-delete-entry')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('job-delete-confirm')));
@@ -88,6 +97,7 @@ void main() {
   testWidgets('删除被后端拒绝时留在详情页并提示原因', (tester) async {
     final source = DetailFakeSource()..deleteFailure = true;
     await pumpDetail(tester, source);
+    await openActionMenu(tester);
     await tester.tap(find.byKey(const Key('job-delete-entry')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('job-delete-confirm')));
@@ -104,5 +114,7 @@ void main() {
     expect(find.text('发布日期：2026-10-16'), findsOneWidget);
     expect(find.byKey(const Key('job-basic-applicants')), findsOneWidget);
     expect(find.text('投递人数：2'), findsOneWidget);
+    expect(find.byKey(const Key('job-basic-views')), findsOneWidget);
+    expect(find.text('看过：7'), findsOneWidget);
   });
 }

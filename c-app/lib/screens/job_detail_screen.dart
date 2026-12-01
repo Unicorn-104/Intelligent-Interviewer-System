@@ -4,6 +4,7 @@ import '../models/job.dart';
 import '../core/network/api_client.dart';
 import '../features/auth/domain/auth_session.dart';
 import '../features/companies/presentation/company_screen.dart';
+import '../features/jobs/data/job_api.dart';
 import '../features/jobs/data/job_favorite_api.dart';
 import '../features/jobs/presentation/job_favorite_controller.dart';
 import '../theme/app_theme.dart';
@@ -45,6 +46,16 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       job.positionId,
     );
     if (widget.session.token.isNotEmpty) _favorite.load();
+    if (widget.session.token.isNotEmpty) _recordView();
+  }
+
+  /// 记录「看过」：仅登录求职者，服务端去重；失败不影响详情展示。
+  Future<void> _recordView() async {
+    try {
+      await JobApi(_client).recordView(widget.session.token, job.positionId);
+    } catch (_) {
+      // 统计失败不阻断岗位查看。
+    }
   }
 
   @override

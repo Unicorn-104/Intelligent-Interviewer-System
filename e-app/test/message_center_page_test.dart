@@ -109,6 +109,36 @@ class FakeMessageSource extends MessageDataSource {
   }
 
   @override
+  Future<ConversationPage> loadMessagePage(
+    int id, {
+    int? beforeId,
+    int? afterId,
+    int size = 30,
+  }) async {
+    historyCalls++;
+    if (historyFail) throw const ApiException('合成历史失败');
+    if (beforeId != null) {
+      final older = messages.where((row) => row.id < beforeId).toList();
+      return ConversationPage(
+        items: older.length > size ? older.sublist(older.length - size) : older,
+        hasMore: older.length > size,
+      );
+    }
+    if (afterId != null) {
+      return ConversationPage(
+        items: messages.where((row) => row.id > afterId).take(size).toList(),
+        hasMore: false,
+      );
+    }
+    return ConversationPage(
+      items: messages.length > size
+          ? messages.sublist(messages.length - size)
+          : messages,
+      hasMore: messages.length > size,
+    );
+  }
+
+  @override
   Future<void> readSession(int id) async {
     readCalls++;
     if (readFail) throw const ApiException('合成已读失败');
@@ -224,7 +254,7 @@ void main() {
     const Size(430, 900),
     const Size(900, 420),
   ]) {
-    testWidgets('双方长气泡在$size均不越过对方头像列，自己的箭头指向本人头像', (tester) async {
+    testWidgets('双方长气泡在$size均不越过对方头像列', (tester) async {
       final source = FakeMessageSource();
       source.messages = [
         ConversationMessage.fromJson({
@@ -248,32 +278,22 @@ void main() {
       final ownBubble = tester.getRect(
         find.byKey(const ValueKey('chat-bubble-2')),
       );
-      final tail = tester.getRect(
-        find.byKey(const ValueKey('chat-bubble-tail-2')),
-      );
       expect(ownBubble.left, greaterThanOrEqualTo(peerAvatar.right + 8));
       expect(peerBubble.right, lessThanOrEqualTo(recruiterAvatar.left - 8));
-      expect(tail.left, closeTo(ownBubble.right, .01));
-      expect(tail.right, closeTo(recruiterAvatar.left - 8, .01));
-      expect(tail.center.dy, closeTo(recruiterAvatar.center.dy, .01));
-      expect(find.byKey(const ValueKey('chat-bubble-tail-1')), findsOneWidget);
+      expect(ownBubble.right, lessThanOrEqualTo(recruiterAvatar.left - 8));
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('短消息保持收窄并贴近本人头像，箭头不撑满气泡', (tester) async {
+  testWidgets('短消息保持收窄且不越过本人头像列', (tester) async {
     final source = FakeMessageSource()..messages.add(ownMessage('好'));
     await mountMessages(tester, source, chat: true);
     final bubble = tester.getRect(find.byKey(const ValueKey('chat-bubble-2')));
-    final tail = tester.getRect(
-      find.byKey(const ValueKey('chat-bubble-tail-2')),
-    );
     final avatar = tester.getRect(
       find.byKey(const ValueKey('chat-recruiter-avatar-2')),
     );
     expect(bubble.width, lessThan(200));
-    expect(tail.left, closeTo(bubble.right, .01));
-    expect(tail.right, closeTo(avatar.left - 8, .01));
+    expect(bubble.right, lessThanOrEqualTo(avatar.left - 8));
     expect(tester.takeException(), isNull);
   });
 
@@ -621,4 +641,45 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+  testWidgets('聊天分页首次只加载30条，滑到顶部每次再加载30条更早记录', (tester) async {
+    final source = FakeMessageSource()
+      ..messages = List.generate(
+        65,
+        (index) => ConversationMessage.fromJson({
+          'messageId': index + 1,
+          'type': 1,
+          'content': '分页消息${index + 1}',
+          'isMine': false,
+          'sendTime':
+              '2026-10-18 ${(9 + index ~/ 60).toString().padLeft(2, '0')}:'
+              '${(index % 60).toString().padLeft(2, '0')}',
+        }),
+      );
+    await mountMessages(tester, source, chat: true);
+    expect(find.byKey(const ValueKey('chat-message-65')), findsOneWidget);
+    int childCount() =>
+        tester
+            .widget<ListView>(find.byType(ListView))
+            .childrenDelegate
+            .estimatedChildCount ??
+        0;
+    expect(childCount(), 30);
+
+    final scrollable = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(childCount(), 60);
+    expect(find.byKey(const ValueKey('chat-message-36')), findsOneWidget);
+    expect(position.pixels, greaterThan(0));
+
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(childCount(), 65);
+    expect(source.historyCalls, 3);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -74,10 +74,19 @@ void main() {
     await tester.tap(find.byKey(const Key('company-info-edit')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('company-info-field-name')), findsOneWidget);
+    expect(find.text('完成'), findsOneWidget);
+    expect(find.text('保存'), findsNothing);
+    final nameFieldRect = tester.getRect(
+      find.byKey(const Key('company-info-field-name')),
+    );
+    final counterRect = tester.getRect(find.text('4/100'));
+    expect(nameFieldRect.contains(counterRect.center), isTrue);
     await tester.enterText(
       find.byKey(const Key('company-info-field-name')),
       ' 测试企业科技 ',
     );
+    await tester.pump();
+    expect(find.text('8/100'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('company-info-field-industry')),
       '人工智能',
@@ -129,6 +138,8 @@ void main() {
     await tester.tap(find.byKey(const Key('company-info-cancel')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('company-info-field-name')), findsNothing);
+    expect(find.text('完成'), findsNothing);
+    expect(find.text('测试企业'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('company-info-edit')));
     await tester.pumpAndSettle();

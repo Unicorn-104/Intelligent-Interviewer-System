@@ -25,6 +25,7 @@ class ChatComposer extends StatefulWidget {
     required this.onSaveQuick,
     required this.onAttachment,
     this.onSendJob,
+    this.onCall,
     required this.onPanelChanged,
   });
 
@@ -36,6 +37,7 @@ class ChatComposer extends StatefulWidget {
   final int maxInputLines;
   final VoidCallback onSend, onReloadQuick;
   final VoidCallback? onSendJob;
+  final VoidCallback? onCall;
   final ValueChanged<String> onSendQuick;
   final Future<void> Function(ChatQuickReply? reply, String text) onSaveQuick;
   final ValueChanged<bool> onAttachment, onPanelChanged;
@@ -354,16 +356,25 @@ class _ChatComposerState extends State<ChatComposer> {
               ),
             ),
             if (_panel != ChatComposerPanel.none)
-              SizedBox(
-                key: const Key('chat-composer-panel'),
-                height: widget.maxPanelHeight.clamp(0.0, 280.0),
-                child: switch (_panel) {
-                  ChatComposerPanel.quickReplies => _quickPanel(),
-                  ChatComposerPanel.emoji => _emojiPanel(),
-                  ChatComposerPanel.attachments => _attachmentPanel(),
-                  ChatComposerPanel.none => const SizedBox.shrink(),
-                },
-              ),
+              _panel == ChatComposerPanel.attachments
+                  ? ConstrainedBox(
+                      key: const Key('chat-composer-panel'),
+                      constraints: BoxConstraints(
+                        maxHeight: widget.maxPanelHeight.clamp(0.0, 280.0),
+                      ),
+                      child: _attachmentPanel(),
+                    )
+                  : SizedBox(
+                      key: const Key('chat-composer-panel'),
+                      height: widget.maxPanelHeight.clamp(0.0, 280.0),
+                      child: switch (_panel) {
+                        ChatComposerPanel.quickReplies => _quickPanel(),
+                        ChatComposerPanel.emoji => _emojiPanel(),
+                        ChatComposerPanel.attachments =>
+                          const SizedBox.shrink(),
+                        ChatComposerPanel.none => const SizedBox.shrink(),
+                      },
+                    ),
           ],
         ),
       ),
@@ -516,59 +527,91 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Widget _attachmentPanel() => ListView(
     key: const Key('chat-attachment-panel'),
-    padding: const EdgeInsets.all(16),
+    shrinkWrap: true,
+    physics: const ClampingScrollPhysics(),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
     children: [
-      const Text('发送内容', style: TextStyle(fontWeight: FontWeight.w600)),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 20,
-        runSpacing: 12,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _attachmentAction('图片', Icons.image_outlined, true),
-          _attachmentAction('文件', Icons.insert_drive_file_outlined, false),
-          if (widget.onSendJob != null)
-            SizedBox(
-              width: 86,
-              child: OutlinedButton(
-                key: const Key('chat-send-job'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.all(12),
-                ),
-                onPressed: widget.canSend ? widget.onSendJob : null,
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.work_outline, size: 30),
-                    SizedBox(height: 8),
-                    Text('发送岗位'),
-                  ],
-                ),
+          Expanded(
+            child: _attachmentTile(
+              key: const Key('chat-pick-image'),
+              label: '图片',
+              icon: Icons.image_outlined,
+              onPressed: widget.canSend
+                  ? () => widget.onAttachment(true)
+                  : null,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _attachmentTile(
+              key: const Key('chat-pick-file'),
+              label: '文件',
+              icon: Icons.insert_drive_file_outlined,
+              onPressed: widget.canSend
+                  ? () => widget.onAttachment(false)
+                  : null,
+            ),
+          ),
+          if (widget.onCall != null) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: _attachmentTile(
+                key: const Key('chat-attachment-call'),
+                label: '视频通话',
+                icon: Icons.videocam_outlined,
+                onPressed: widget.disabled ? null : _startCallFromPanel,
               ),
             ),
+          ],
+          if (widget.onSendJob != null) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: _attachmentTile(
+                key: const Key('chat-send-job'),
+                label: '发送岗位',
+                icon: Icons.work_outline,
+                onPressed: widget.canSend ? widget.onSendJob : null,
+              ),
+            ),
+          ],
         ],
-      ),
-      const SizedBox(height: 12),
-      const Text(
-        '图片或文件选择后需确认发送；单个附件不超过10MB',
-        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
       ),
     ],
   );
 
-  Widget _attachmentAction(String label, IconData icon, bool image) => SizedBox(
-    width: 86,
-    child: OutlinedButton(
-      key: ValueKey(image ? 'chat-pick-image' : 'chat-pick-file'),
-      style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(12)),
-      onPressed: widget.canSend ? () => widget.onAttachment(image) : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 30),
-          const SizedBox(height: 8),
-          Text(label),
-        ],
-      ),
+  void _startCallFromPanel() {
+    setState(() => _panel = ChatComposerPanel.none);
+    widget.onPanelChanged(false);
+    widget.onCall?.call();
+  }
+
+  Widget _attachmentTile({
+    required Key key,
+    required String label,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) => OutlinedButton(
+    key: key,
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+    ),
+    onPressed: onPressed,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 26),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ],
     ),
   );
 }
