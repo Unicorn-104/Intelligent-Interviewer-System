@@ -77,6 +77,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         int changed = jobMapper.updateJobStatus(posId, companyId, status);
         if (changed > 0 && status == 1 && previous != null && previous != 1)
         {
+            jobMapper.insertFirstPublishLog(posId, userId);
             companyMapper.notifyFollowers(companyId, posId);
         }
         return changed;
@@ -143,6 +144,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         }
         if (status == 1)
         {
+            jobMapper.insertFirstPublishLog(positionId, userId);
             companyMapper.notifyFollowers(companyId, positionId);
         }
         Map<String, Object> result = new LinkedHashMap<>();

@@ -475,31 +475,62 @@ class _EnterpriseModuleShellState extends State<EnterpriseModuleShell>
       ),
     ),
     bottomNavigationBar: _barVisible
-        ? NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: _selectTab,
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: '首页',
+        ? ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            child: NavigationBarTheme(
+              data: NavigationBarThemeData(
+                height: 70,
+                backgroundColor: AppColors.canvas,
+                indicatorColor: AppColors.homeBlueSoft,
+                surfaceTintColor: AppColors.canvas,
+                elevation: 0,
+                iconTheme: WidgetStateProperty.resolveWith(
+                  (states) => IconThemeData(
+                    color: states.contains(WidgetState.selected)
+                        ? AppColors.homePrimary
+                        : AppColors.textSecondary,
+                    size: 25,
+                  ),
+                ),
+                labelTextStyle: WidgetStateProperty.resolveWith(
+                  (states) => TextStyle(
+                    color: states.contains(WidgetState.selected)
+                        ? AppColors.homePrimary
+                        : AppColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: states.contains(WidgetState.selected)
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.work_outline),
-                selectedIcon: Icon(Icons.work),
-                label: '岗位',
+              child: NavigationBar(
+                selectedIndex: _index,
+                onDestinationSelected: _selectTab,
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: '首页',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.work_outline),
+                    selectedIcon: Icon(Icons.work),
+                    label: '岗位',
+                  ),
+                  NavigationDestination(
+                    icon: _messageIcon(selected: false),
+                    selectedIcon: _messageIcon(selected: true),
+                    label: '消息',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    selectedIcon: Icon(Icons.person),
+                    label: '我的',
+                  ),
+                ],
               ),
-              NavigationDestination(
-                icon: _messageIcon(selected: false),
-                selectedIcon: _messageIcon(selected: true),
-                label: '消息',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: '我的',
-              ),
-            ],
+            ),
           )
         : null,
   );

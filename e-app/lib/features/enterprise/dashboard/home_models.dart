@@ -40,7 +40,6 @@ class HomeStats {
   List<(String, int?)> get values => [
     ('在招岗位', activePositions),
     ('待面试', pendingInterviews),
-    ('待终审', pendingReview),
     ('本周完成', weeklyCompleted),
   ];
   bool get isEmpty => values.every((entry) => entry.$2 == null);

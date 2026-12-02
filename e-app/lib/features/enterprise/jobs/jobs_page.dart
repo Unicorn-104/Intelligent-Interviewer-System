@@ -28,12 +28,14 @@ class JobsPage extends StatefulWidget {
     this.updateStatus,
     this.detailBuilder,
     this.publishBuilder,
+    this.initialKeyword = '',
   });
   final JobsLoader? loadJobs;
   final Future<void> Function(int id, int status)? updateStatus;
   final Widget Function(Map<String, dynamic> job, int initialTab)?
   detailBuilder;
   final WidgetBuilder? publishBuilder;
+  final String initialKeyword;
   @override
   State<JobsPage> createState() => JobsPageState();
 }
@@ -62,6 +64,7 @@ class JobsPageState extends State<JobsPage> {
   @override
   void initState() {
     super.initState();
+    _search.text = widget.initialKeyword;
     _load();
   }
 

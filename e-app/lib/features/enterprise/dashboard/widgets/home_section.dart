@@ -10,50 +10,128 @@ class HomeSection extends StatelessWidget {
     this.onMore,
     this.subtitle,
     this.wrapInCard = true,
+    this.moreLabel = '更多',
   });
   final String title;
   final String? subtitle;
   final Widget child;
   final VoidCallback? onMore;
   final bool wrapInCard;
+  final String moreLabel;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final inlineSubtitle =
+          constraints.maxWidth > 340 &&
+          MediaQuery.textScalerOf(context).scale(1) < 1.4;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-          ),
-          if (onMore != null)
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 4,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 18,
+                      margin: const EdgeInsets.only(right: 9),
+                      decoration: BoxDecoration(
+                        color: AppColors.homePrimary,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.homeInk,
+                        ),
+                      ),
+                    ),
+                    if (subtitle != null && inlineSubtitle) ...[
+                      const SizedBox(width: 12),
+                      Container(
+                        width: 1,
+                        height: 12,
+                        color: AppColors.homeBorder,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.homeMuted,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-              onPressed: onMore,
-              child: const Text('更多'),
+                if (onMore != null)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      backgroundColor: moreLabel.length > 2
+                          ? AppColors.homeBlueSoft
+                          : null,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: onMore,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          moreLabel,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: moreLabel.length > 2
+                                ? AppColors.homePrimary
+                                : AppColors.homeMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 17,
+                          color: moreLabel.length > 2
+                              ? AppColors.homePrimary
+                              : AppColors.homeMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
+          ),
+          if (subtitle != null && !inlineSubtitle) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle!,
+              style: const TextStyle(color: AppColors.homeMuted, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 10),
+          if (wrapInCard)
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: AppColors.homeBorder),
+              ),
+              child: Padding(padding: const EdgeInsets.all(16), child: child),
+            )
+          else
+            child,
         ],
-      ),
-      if (subtitle != null) ...[
-        const SizedBox(height: 4),
-        Text(
-          subtitle!,
-          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-        ),
-      ],
-      const SizedBox(height: 4),
-      if (wrapInCard)
-        Card(
-          child: Padding(padding: const EdgeInsets.all(16), child: child),
-        )
-      else
-        child,
-    ],
+      );
+    },
   );
 }
 

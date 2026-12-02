@@ -31,6 +31,9 @@ public interface EnterpriseJobMapper
      */
     public int insertJob(Map<String, Object> job);
 
+    /** The caller holds the position lock; one first-publication log per position. */
+    public int insertFirstPublishLog(@Param("posId") Long posId, @Param("operatorId") Long operatorId);
+
     public Map<String, Object> selectJobForUpdate(@Param("posId") Long posId, @Param("companyId") Long companyId);
 
     public int updateJob(Map<String, Object> job);
