@@ -9,9 +9,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.ruoyi.common.constant.ErrorCode;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.enterprise.service.IEnterpriseJdService;
+import com.ruoyi.system.config.JdAiProperties;
+import com.ruoyi.system.service.IEnterpriseJobService;
 
 /**
  * 企业端 - 岗位画像（JD Profile）
@@ -30,15 +34,23 @@ public class EnterpriseJdController extends BaseController
     @Autowired
     private IEnterpriseJdService jdService;
 
+    @Autowired
+    private IEnterpriseJobService jobService;
+
+    @Autowired
+    private JdAiProperties jdAiProperties;
+
     /**
-     * UC-01：解析 JD 文本生成岗位画像
+     * UC-01：解析 JD 文本生成岗位画像（落库，仅 HR 角色可用）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
     @PostMapping("/parse")
     public AjaxResult parse(@RequestBody Map<String, Object> body)
     {
         Long positionId = asLong(body.get("positionId"));
         String jdText = body.get("jdText") == null ? null : String.valueOf(body.get("jdText"));
-        return success(jdService.parseJd(positionId, jdText));
+        validateJdText(jdText);
+        return success(jdService.parseJd(positionId, jdText, jobService.requireCompanyId(getUserId())));
     }
 
     /**
@@ -48,6 +60,7 @@ public class EnterpriseJdController extends BaseController
     public AjaxResult analyze(@RequestBody Map<String, Object> body)
     {
         String jdText = body.get("jdText") == null ? null : String.valueOf(body.get("jdText"));
+        validateJdText(jdText);
         return success(jdService.analyzeJd(jdText));
     }
 
@@ -57,7 +70,7 @@ public class EnterpriseJdController extends BaseController
     @GetMapping("/{posId}")
     public AjaxResult get(@PathVariable("posId") Long posId)
     {
-        return success(jdService.getJdProfile(posId));
+        return success(jdService.getJdProfile(posId, jobService.requireCompanyId(getUserId())));
     }
 
     /**
@@ -67,6 +80,16 @@ public class EnterpriseJdController extends BaseController
     public AjaxResult quality(@PathVariable("posId") Long posId)
     {
         return success(jdService.scoreQuality(posId, getUserId()));
+    }
+
+    /** JD 文本长度上限与 AI 输入限制对齐，避免超长文本进入词典匹配 */
+    private void validateJdText(String jdText)
+    {
+        if (jdText != null && jdText.length() > jdAiProperties.getMaxInputChars())
+        {
+            throw new ServiceException("JD 文本长度不能超过" + jdAiProperties.getMaxInputChars() + "个字符",
+                    ErrorCode.BAD_REQUEST);
+        }
     }
 
     private Long asLong(Object v)

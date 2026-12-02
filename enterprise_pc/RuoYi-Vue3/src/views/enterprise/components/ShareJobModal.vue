@@ -81,7 +81,7 @@ async function send() {
       <div v-else class="person-list">
         <button v-for="p in filtered" :key="p.id" class="person" :class="{ on: pickedId === p.id }" @click="pickedId = p.id">
           <MiniAvatar :name="p.name" :size="34" color="#356f65"/>
-          <div><b>{{ p.name }}</b><small>{{ p.summary || '暂无消息' }}</small></div>
+          <div class="person-info"><b>{{ p.name }}</b><small>{{ p.summary || '暂无消息' }}</small></div>
           <Check v-if="pickedId === p.id" :size="16"/>
         </button>
       </div>
@@ -106,7 +106,7 @@ async function send() {
 .person{display:flex;align-items:center;gap:10px;border:1px solid #e1e8f2;border-radius:10px;background:white;padding:8px 11px;text-align:left}
 .person:hover{border-color:#b6cbf7}
 .person.on{border-color:#2563eb;background:#edf4ff}
-.person>div{min-width:0;flex:1}
+.person-info{min-width:0;flex:1;overflow:hidden}
 .person b{display:block;font-size:13px}
 .person small{display:block;margin-top:3px;color:#8392a7;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .person>svg{color:#2563eb;flex:none}

@@ -14,7 +14,8 @@ public interface EnterpriseJobMapper
     /**
      * 按条件查询公司岗位列表（配合 PageHelper 分页）
      */
-    public List<Map<String, Object>> selectJobList(@Param("companyId") Long companyId, @Param("keyword") String keyword, @Param("dept") String dept, @Param("status") Integer status);
+    public List<Map<String, Object>> selectJobList(@Param("companyId") Long companyId, @Param("keyword") String keyword,
+            @Param("dept") String dept, @Param("status") Integer status, @Param("draftOnly") Boolean draftOnly);
 
     /**
      * 公司下岗位的部门选项
@@ -53,11 +54,6 @@ public interface EnterpriseJobMapper
     public Map<String, Object> selectJobFunnel(@Param("posId") Long posId);
 
     /**
-     * 缺少流程实例的投递记录（历史数据兜底：漏斗与候选人列表以流程实例为来源）
-     */
-    public List<Map<String, Object>> selectApplicationsMissingInstance(@Param("posId") Long posId);
-
-    /**
      * 岗位候选人列表（含当前阶段名与状态标签）
      */
     public List<Map<String, Object>> selectJobCandidates(@Param("posId") Long posId);
@@ -82,9 +78,9 @@ public interface EnterpriseJobMapper
             @Param("name") String name, @Param("version") String version);
 
     /**
-     * 岗位最新流程模板 id（新建后回查）
+     * 岗位最新流程模板 id（新建后回查，限本公司）
      */
-    public Long selectLatestTemplateIdByPos(@Param("posId") Long posId);
+    public Long selectLatestTemplateIdByPos(@Param("posId") Long posId, @Param("companyId") Long companyId);
 
     /**
      * 绑定岗位与模板

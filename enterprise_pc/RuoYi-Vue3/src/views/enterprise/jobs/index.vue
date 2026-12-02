@@ -6,10 +6,14 @@ import JobCard from '@/views/enterprise/components/JobCard.vue'
 import PublishJobModal from '@/views/enterprise/components/PublishJobModal.vue'
 import ShareJobModal from '@/views/enterprise/components/ShareJobModal.vue'
 import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
+import useUserStore from '@/store/modules/user'
 import { listJobs, jobDepartments, changeJobStatus, jobDetail, duplicateJob, jobQuality } from '@/api/system/job'
 
 const router = useRouter()
 const route = useRoute()
+const userStore = useUserStore()
+// 面试官(biz_3)只读：岗位增删改、状态切换、流程保存仅 HR/企业管理员可用
+const canManage = computed(() => (userStore.roles || []).some(r => ['admin', 'biz_1', 'biz_2'].includes(r)))
 const jobs = ref([])
 const total = ref(0)
 const pageNum = ref(1)
@@ -133,6 +137,7 @@ watch(() => route.query.keyword, kw => {
 })
 
 async function toggleJob(job) {
+  if (!canManage.value) return notify('面试官无岗位状态修改权限')
   const next = job.active ? 2 : 1
   await changeJobStatus(job.id, next)
   job.active = !job.active
@@ -221,7 +226,7 @@ onUnmounted(() => resizeObserver?.disconnect())
   <div class="page jobs-page">
     <div class="page-heading">
       <div><h1>岗位管理</h1><p>集中管理招聘岗位，AI 实时解析岗位画像</p></div>
-      <div class="heading-actions"><button class="btn primary" @click="publishOpen = true"><Plus :size="16"/>发布新岗位</button></div>
+      <div class="heading-actions"><button v-if="canManage" class="btn primary" @click="publishOpen = true"><Plus :size="16"/>发布新岗位</button></div>
     </div>
 
     <div class="jobs-layout">
@@ -246,7 +251,7 @@ onUnmounted(() => resizeObserver?.disconnect())
           <p v-if="quality && quality.summary" class="quality-summary">{{ quality.summary }}</p>
         </div>
         </div>
-        <div class="analysis-actions"><div class="row-actions"><button class="btn sm" @click="openEdit"><Pencil :size="13"/>编辑</button><button class="btn sm" @click="copyJob"><Copy :size="13"/>复制</button><button class="btn sm" :disabled="selected.statusCode !== 1" :title="selected.statusCode === 1 ? '分享该岗位给消息中心联系人' : '仅招聘中的岗位可分享'" @click="openShare"><Share2 :size="13"/>分享</button></div><button class="btn ghost-primary" @click="router.push(`/enterprise/jobs/${selected.id}`)">查看完整岗位详情<ChevronRight :size="14"/></button><button class="process-btn" @click="router.push(`/enterprise/jobs/${selected.id}/workflow`)">招聘流程配置 <ChevronRight :size="14"/></button></div>
+        <div class="analysis-actions"><div class="row-actions"><button v-if="canManage" class="btn sm" @click="openEdit"><Pencil :size="13"/>编辑</button><button v-if="canManage" class="btn sm" @click="copyJob"><Copy :size="13"/>复制</button><button class="btn sm" :disabled="selected.statusCode !== 1" :title="selected.statusCode === 1 ? '分享该岗位给消息中心联系人' : '仅招聘中的岗位可分享'" @click="openShare"><Share2 :size="13"/>分享</button></div><button class="btn ghost-primary" @click="router.push(`/enterprise/jobs/${selected.id}`)">查看完整岗位详情<ChevronRight :size="14"/></button><button v-if="canManage" class="process-btn" @click="router.push(`/enterprise/jobs/${selected.id}/workflow`)">招聘流程配置 <ChevronRight :size="14"/></button></div>
       </aside>
 
       <section class="card list-card">

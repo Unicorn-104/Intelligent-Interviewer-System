@@ -1,18 +1,26 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Pencil, PauseCircle, Sparkles, FileText, MessageCircle, BellRing, CalendarPlus, Check, ChevronDown, Settings2, Copy } from '@/views/enterprise/components/icons'
+import { ArrowLeft, Pencil, PauseCircle, Sparkles, FileText, MessageCircle, CalendarPlus, Check, ChevronDown, Settings2, Copy } from '@/views/enterprise/components/icons'
 import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
-import { jobDetail, changeJobStatus } from '@/api/system/job'
+import PublishJobModal from '@/views/enterprise/components/PublishJobModal.vue'
+import useUserStore from '@/store/modules/user'
+import { jobDetail, changeJobStatus, duplicateJob } from '@/api/system/job'
 
 const route = useRoute()
 const router = useRouter()
 const posId = route.params.id
+const userStore = useUserStore()
+// 面试官(biz_3)只读：隐藏编辑、复制与关闭招聘等写操作
+const canManage = computed(() => (userStore.roles || []).some(r => ['admin', 'biz_1', 'biz_2'].includes(r)))
 const job = ref({})
 const funnel = ref([])
 const candidates = ref([])
 const stages = ref([])
 const selected = ref(new Set())
+const skills = ref([])
+const editOpen = ref(false)
+const editJob = ref(null)
 const toast = ref('')
 
 const educationMap = { 1: '不限', 2: '大专及以上', 3: '本科及以上', 4: '硕士及以上', 5: '博士' }
@@ -34,10 +42,44 @@ async function closeRecruit() {
   notify('招聘已关闭（岗位已暂停）')
 }
 
+function openEdit() {
+  if (!job.value.posId) return
+  editJob.value = {
+    posId: job.value.posId,
+    title: job.value.title,
+    dept: job.value.dept,
+    city: job.value.city,
+    salaryMin: job.value.salaryMin,
+    salaryMax: job.value.salaryMax,
+    jobType: job.value.jobType,
+    education: job.value.education,
+    experience: job.value.experience,
+    description: jd.value.description || '',
+    requirements: jd.value.requirements || [],
+    responsibilities: jd.value.responsibilities || [],
+    skills: (skills.value || []).map(s => s.name)
+  }
+  editOpen.value = true
+}
+
+async function onEdited() {
+  editOpen.value = false
+  await load()
+  notify('岗位信息已保存')
+}
+
+async function copyJob() {
+  if (!job.value.posId) return
+  const res = await duplicateJob(job.value.posId)
+  notify('已复制为草稿岗位')
+  if (res.data && res.data.posId) router.push(`/enterprise/jobs/${res.data.posId}`)
+}
+
 async function load() {
   const res = await jobDetail(posId)
   const d = res.data
   job.value = d.job || {}
+  skills.value = d.skills || []
   const f = d.funnel || {}
   const total = Number(f.total) || 0
   funnel.value = [
@@ -59,7 +101,7 @@ onMounted(load)
     <button class="back" @click="router.back()"><ArrowLeft :size="15"/>返回岗位列表</button>
     <section class="card job-header">
       <div><h1>{{ job.title || '加载中…' }} <span class="pill" :class="job.status === 1 ? 'green' : job.status === 2 ? 'gray' : 'red'"><i class="dot"/>{{ job.status === 1 ? '招聘中' : job.status === 2 ? '已暂停' : '已下线' }}</span></h1><p>岗位编号 JOB-{{ String(job.posId || 0).padStart(4, '0') }} · {{ job.dept || '—' }} · {{ job.city || '—' }} · {{ salary }} · {{ educationMap[job.education] || '不限' }} · {{ job.experience || '经验不限' }}</p></div>
-      <div><button class="btn" @click="notify('编辑岗位功能开发中')"><Pencil :size="15"/>编辑岗位</button><button class="btn" @click="notify('复制岗位功能开发中')"><Copy :size="15"/>复制岗位</button><button class="btn" @click="router.push({ path: '/enterprise/screening', query: { taskId: posId } })"><Sparkles :size="15"/>AI 评分</button><button class="btn danger-ghost" :disabled="job.status !== 1" @click="closeRecruit"><PauseCircle :size="15"/>关闭招聘</button></div>
+      <div><button v-if="canManage" class="btn" @click="openEdit"><Pencil :size="15"/>编辑岗位</button><button v-if="canManage" class="btn" @click="copyJob"><Copy :size="15"/>复制岗位</button><button class="btn" @click="router.push({ path: '/enterprise/screening', query: { taskId: posId } })"><Sparkles :size="15"/>AI 评分</button><button v-if="canManage" class="btn danger-ghost" :disabled="job.status !== 1" @click="closeRecruit"><PauseCircle :size="15"/>关闭招聘</button></div>
     </section>
 
     <div class="detail-grid">
@@ -67,7 +109,7 @@ onMounted(load)
         <section class="card funnel-card">
           <div class="section-title"><span>招聘阶段分布</span><small><i class="live-dot"/>实时更新</small></div>
           <div class="funnel-list"><div v-for="(item,index) in funnel" :key="item.label"><label>{{ item.label }}</label><span class="rail"><i :style="{ width:`${Math.max(item.width,4)}%`, opacity: 1-index*.11 }"/></span><b>{{ item.value }}</b></div></div>
-          <p v-if="funnel.length && funnel[0].value">各阶段人数占比：进入招聘 {{ Math.round(funnel[1].value / funnel[0].value * 1000) / 10 }}% · 笔试/面试环节 {{ Math.round(funnel[2].value / funnel[0].value * 1000) / 10 }}% · Offer 阶段 {{ Math.round(funnel[4].value / funnel[0].value * 1000) / 10 }}%（当前阶段分布，非累计转化）</p>
+          <p v-if="funnel.length && funnel[0].value">各阶段人数占比：进入招聘 {{ Math.round(funnel[1].value / funnel[0].value * 1000) / 10 }}% · Offer 阶段 {{ Math.round(funnel[2].value / funnel[0].value * 1000) / 10 }}% · 已录用 {{ Math.round(funnel[3].value / funnel[0].value * 1000) / 10 }}% · 未录用 {{ Math.round(funnel[4].value / funnel[0].value * 1000) / 10 }}%（当前阶段分布，非累计转化）</p>
         </section>
         <section class="card candidates-card">
           <div class="section-title"><span>候选人列表 <em>{{ candidates.length }}</em></span><button>全部阶段 <ChevronDown :size="14"/></button></div>
@@ -89,7 +131,8 @@ onMounted(load)
         </section>
       </aside>
     </div>
-    <div class="batch-bar"><div><span class="batch-icon"><Check :size="14"/></span>已选 <b>{{ checkedCount }}</b> 位候选人 <small>支持批量发送通知或安排面试</small></div><div><button class="btn" @click="notify('通知已加入发送队列')"><BellRing :size="15"/>批量发送通知</button><button class="btn primary" @click="router.push('/enterprise/interviews')"><CalendarPlus :size="15"/>批量安排面试</button></div></div>
+    <div class="batch-bar"><div><span class="batch-icon"><Check :size="14"/></span>已选 <b>{{ checkedCount }}</b> 位候选人 <small>支持批量安排面试</small></div><div><button class="btn primary" @click="router.push('/enterprise/interviews')"><CalendarPlus :size="15"/>批量安排面试</button></div></div>
+    <PublishJobModal v-if="editOpen" :edit="true" :job="editJob" @close="editOpen = false" @submitted="onEdited"/>
     <ToastMessage :message="toast"/>
   </div>
 </template>
