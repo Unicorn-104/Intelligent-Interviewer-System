@@ -34,12 +34,6 @@ class _HomeInterviewCalendarState extends State<HomeInterviewCalendar> {
 
   void _move(int direction) {
     final selected = widget.selectedDate;
-    if (!_expanded) {
-      widget.onDateSelected(
-        DateTime(selected.year, selected.month, selected.day + direction * 7),
-      );
-      return;
-    }
     final month = DateTime(selected.year, selected.month + direction);
     final lastDay = DateUtils.getDaysInMonth(month.year, month.month);
     widget.onDateSelected(
@@ -61,16 +55,14 @@ class _HomeInterviewCalendarState extends State<HomeInterviewCalendar> {
         style: TextButton.styleFrom(
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-          backgroundColor: selected
-              ? AppColors.interactiveSoft
-              : AppColors.canvas,
-          foregroundColor: selected
-              ? AppColors.interactive
-              : AppColors.textPrimary,
+          backgroundColor: selected ? AppColors.homePrimary : AppColors.canvas,
+          foregroundColor: selected ? AppColors.canvas : AppColors.homeInk,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(10),
             side: BorderSide(
-              color: today ? AppColors.interactive : AppColors.canvas,
+              color: today && !selected
+                  ? AppColors.homeBlue
+                  : (selected ? AppColors.homePrimary : AppColors.canvas),
             ),
           ),
         ),
@@ -101,103 +93,80 @@ class _HomeInterviewCalendarState extends State<HomeInterviewCalendar> {
       minimumSize: const Size(44, 46),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: EdgeInsets.zero,
-      foregroundColor: AppColors.interactive,
+      foregroundColor: AppColors.homeMuted,
       backgroundColor: AppColors.canvas,
     ),
-    icon: Icon(icon, size: 20),
+    icon: Icon(icon, size: 18),
   );
 
-  Widget _header(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final month = '${widget.selectedDate.year}年${widget.selectedDate.month}月';
-      const monthStyle = TextStyle(
-        color: AppColors.brand,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-      );
-      double textWidth(String text, TextStyle style) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: text,
-            style: DefaultTextStyle.of(context).style.merge(style),
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        final width = painter.width.ceilToDouble();
-        painter.dispose();
-        return width;
-      }
-
-      final minimumWidth = textWidth(month, monthStyle) + 236;
-      final header = Row(
-        children: [
-          Expanded(
-            child: Row(
+  Widget _header(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '${widget.selectedDate.year}年${widget.selectedDate.month}月',
+              style: const TextStyle(
+                color: AppColors.homeInk,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(month, style: monthStyle),
-                IconButton(
-                  key: const ValueKey('home-calendar-previous'),
-                  tooltip: _expanded ? '上个月' : '上一周',
+                _action(
+                  key: 'home-calendar-previous',
+                  tooltip: '上个月',
+                  icon: Icons.chevron_left_rounded,
                   onPressed: () => _move(-1),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: EdgeInsets.zero,
-                    foregroundColor: AppColors.brand,
-                  ),
-                  icon: const Icon(Icons.chevron_left_rounded, size: 20),
                 ),
-                IconButton(
-                  key: const ValueKey('home-calendar-next'),
-                  tooltip: _expanded ? '下个月' : '下一周',
+                _action(
+                  key: 'home-calendar-next',
+                  tooltip: '下个月',
+                  icon: Icons.chevron_right_rounded,
                   onPressed: () => _move(1),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: EdgeInsets.zero,
-                    foregroundColor: AppColors.brand,
-                  ),
-                  icon: const Icon(Icons.chevron_right_rounded, size: 20),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          _action(
-            key: 'home-calendar-today',
-            icon: Icons.today_outlined,
-            tooltip: '跳转到今天',
-            onPressed: () => widget.onDateSelected(widget.today),
-          ),
-          const SizedBox(width: 4),
-          _action(
-            key: 'home-calendar-expand',
-            icon: _expanded
-                ? Icons.unfold_less_rounded
-                : Icons.calendar_month_outlined,
-            tooltip: _expanded ? '收起月历' : '展开月历',
-            onPressed: () => setState(() => _expanded = !_expanded),
-          ),
-          const SizedBox(width: 4),
-          _action(
-            key: 'home-calendar-refresh',
-            tooltip: '刷新日程',
-            icon: Icons.refresh_rounded,
-            onPressed: widget.onRefresh,
-          ),
-        ],
-      );
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: constraints.maxWidth < minimumWidth
-              ? minimumWidth
-              : constraints.maxWidth,
-          child: header,
+          ],
         ),
-      );
-    },
+        if (widget.count != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.homeBlueSoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${widget.count}',
+                    style: const TextStyle(
+                      color: AppColors.homePrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const TextSpan(text: ' 场面试'),
+                ],
+              ),
+              key: const ValueKey('home-calendar-count'),
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.homePrimary,
+              ),
+            ),
+          ),
+      ],
+    ),
   );
 
   @override
@@ -264,49 +233,60 @@ class _HomeInterviewCalendarState extends State<HomeInterviewCalendar> {
         const SizedBox(height: 12),
         const Divider(height: 1, color: AppColors.hairline),
         const SizedBox(height: 12),
-        Row(
+        Wrap(
           key: const ValueKey('home-calendar-summary'),
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
           children: [
-            Expanded(
-              child: Text(
-                _dateKey(selected),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.brand,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.event_available_outlined,
+                  size: 17,
+                  color: AppColors.homeMuted,
                 ),
-              ),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    _dateKey(selected),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.homeInk,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            if (widget.count != null) ...[
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '${widget.count}',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.interactive,
-                        ),
-                      ),
-                      const TextSpan(text: ' 场面试'),
-                    ],
-                  ),
-                  key: const ValueKey('home-calendar-count'),
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textMuted,
-                  ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _action(
+                  key: 'home-calendar-today',
+                  icon: Icons.today_outlined,
+                  tooltip: '跳转到今天',
+                  onPressed: () => widget.onDateSelected(widget.today),
                 ),
-              ),
-            ],
+                _action(
+                  key: 'home-calendar-expand',
+                  icon: _expanded
+                      ? Icons.unfold_less_rounded
+                      : Icons.calendar_month_outlined,
+                  tooltip: _expanded ? '收起月历' : '展开月历',
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                ),
+                _action(
+                  key: 'home-calendar-refresh',
+                  tooltip: '刷新日程',
+                  icon: Icons.refresh_rounded,
+                  onPressed: widget.onRefresh,
+                ),
+              ],
+            ),
           ],
         ),
         const SizedBox(height: 12),

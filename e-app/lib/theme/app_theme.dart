@@ -53,6 +53,25 @@ void showCompactError(BuildContext context, String message) {
 }
 
 abstract final class AppColors {
+  // 首页独立色板，避免改变其他业务页面的既有语义色。
+  static const homePrimary = Color(0xFF2563EB);
+  static const homeBlue = Color(0xFF76A7FF);
+  static const homeBackground = Color(0xFFF6F8FC);
+  static const homeInk = Color(0xFF14223B);
+  static const homeMuted = Color(0xFF7C899E);
+  static const homeSubtle = Color(0xFFAAB5C5);
+  static const homeSalary = Color(0xFFF08A35);
+  static const homeSuccess = Color(0xFF20A779);
+  static const homeWarning = Color(0xFFF39A42);
+  static const homeBorder = Color(0xFFE8EDF5);
+  static const homeBlueSoft = Color(0xFFEDF3FF);
+  static const homeOrangeSoft = Color(0xFFFFEBD2);
+  static const homeGreenSoft = Color(0xFFDBF5E5);
+  static const homeSky = Color(0xFFE0EBFF);
+  static const homeSearchFill = Color(0xFFF0F3F8);
+  static const homeBlueDeep = Color(0xFF1648AF);
+  static const homePurpleSoft = Color(0xFFF0EAFF);
+  static const homeSalaryOrange = Color(0xFFF08A35);
   static const ink = Color(0xFF080808);
   static const brand = Color(0xFF1A3C6E);
   static const brandDeep = Color(0xFF102D53);

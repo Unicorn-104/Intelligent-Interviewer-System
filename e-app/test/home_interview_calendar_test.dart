@@ -55,11 +55,11 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('周切换、月历展开与跨月日期选择都查询所选日期', (tester) async {
+  testWidgets('月份切换、月历展开与跨月日期选择都查询所选日期', (tester) async {
     final source = HomeFixture();
     await mount(tester, source);
     await tapCalendar(tester, 'home-calendar-next');
-    expect(source.calendarDates.last, DateTime(2030, 1, 9));
+    expect(source.calendarDates.last, DateTime(2030, 2, 2));
     await tapCalendar(tester, 'home-calendar-previous');
     expect(source.calendarDates.last, DateTime(2030, 1, 2));
     await tapCalendar(tester, 'home-calendar-expand');

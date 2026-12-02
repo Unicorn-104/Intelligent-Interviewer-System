@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.enterprise.mapper.EnterpriseHomeMapper">
+    <resultMap id="activity" type="com.ruoyi.enterprise.domain.RecruitmentActivity">
+        <constructor>
+            <arg column="kind" javaType="java.lang.Integer"/>
+            <arg column="sourceId" javaType="java.lang.Long"/>
+            <arg column="positionId" javaType="java.lang.Long"/>
+            <arg column="positionTitle" javaType="java.lang.String"/>
+            <arg column="occurredAt" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectCompanyId" resultType="java.lang.Long">
+        select b.bnd_company_id from t_cmp_binding b
+        join t_cmp c on c.cmp_id = b.bnd_company_id and c.cmp_status = 1
+        where b.bnd_user_id = #{userId} and b.bnd_status = 1
+        order by b.bnd_id desc limit 1
+    </select>
+
+    <!-- No join to candidate/global state: one application and one appointment count once.
+         Publishing uses the FIRST successful publication, never a repeated re-listing.
+         Legacy active jobs without publication logs retain their original creation date. -->
+    <sql id="events">
+        select 1 as kind, a.app_id as sourceId, p.pos_id as positionId,
+               p.pos_title as positionTitle, a.app_created_at as occurredAt
+        from t_app_record a join t_pos p on p.pos_id = a.app_position_id
+        where p.pos_company_id = #{companyId}
+          and a.app_created_at &gt;= #{from} and a.app_created_at &lt; #{to}
+        union all
+        select 2 as kind, a.apt_id as sourceId, p.pos_id as positionId,
+               p.pos_title as positionTitle, a.apt_created_at as occurredAt
+        from t_sch_appointment a join t_pos p on p.pos_id = a.apt_position_id
+        where p.pos_company_id = #{companyId}
+          and a.apt_created_at &gt;= #{from} and a.apt_created_at &lt; #{to}
+        union all
+        select 3 as kind, j.positionId as sourceId, j.positionId, j.positionTitle, j.occurredAt
+        from (
+            select p.pos_id as positionId, p.pos_title as positionTitle,
+                   coalesce((select min(l.psl_created_at) from t_pos_status_log l
+                             where l.psl_pos_id = p.pos_id and l.psl_to_status = 1),
+                            case when p.pos_status = 1 then p.pos_created_at else null end) as occurredAt
+            from t_pos p where p.pos_company_id = #{companyId}
+        ) j where j.occurredAt &gt;= #{from} and j.occurredAt &lt; #{to}
+    </sql>
+
+    <select id="countActivities" resultType="java.util.LinkedHashMap">
+        select e.kind as "kind", count(*) as "eventCount"
+        from (<include refid="events"/>) e group by e.kind
+    </select>
+
+    <select id="selectBriefs" resultMap="activity">
+        select kind, sourceId, positionId, positionTitle, occurredAt from (
+            select e.*, row_number() over (
+                partition by kind order by occurredAt desc, sourceId desc) as rn
+            from (<include refid="events"/>) e
+        ) ranked where rn = 1 order by occurredAt desc, kind desc, sourceId desc
+    </select>
+
+    <select id="selectActivities" resultMap="activity">
+        select e.* from (<include refid="events"/>) e
+        <if test="beforeTime != null">
+            where e.occurredAt &lt; #{beforeTime}
+               or (e.occurredAt = #{beforeTime} and e.kind &lt; #{beforeKind})
+               or (e.occurredAt = #{beforeTime} and e.kind = #{beforeKind} and e.sourceId &lt; #{beforeId})
+        </if>
+        order by e.occurredAt desc, e.kind desc, e.sourceId desc limit #{limit}
+    </select>
+</mapper>

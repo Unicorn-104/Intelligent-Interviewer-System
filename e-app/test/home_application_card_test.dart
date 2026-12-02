@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:enterprise_recruiter/features/enterprise/dashboard/home_models.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/widgets/home_applications_section.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/widgets/home_section.dart';
@@ -56,7 +57,7 @@ void main() {
       await showCard(tester, scenario.$1);
       expect(find.text(scenario.$2), findsOneWidget);
       final text = tester.widget<Text>(find.text(scenario.$2));
-      expect(text.style!.color, AppColors.accentOrange);
+      expect(text.style!.color, AppColors.homeSalary);
       expect(text.style!.fontWeight, FontWeight.w600);
     });
   }
@@ -73,15 +74,15 @@ void main() {
     for (final label in ['本科', '3-5年', 'Spring', 'Dart']) {
       expect(find.text(label), findsOneWidget);
       final text = tester.widget<Text>(find.text(label));
-      expect(text.style!.color, AppColors.interactive);
+      expect(text.style!.color, AppColors.homePrimary);
       final container = tester.widget<Container>(
         find
             .ancestor(of: find.text(label), matching: find.byType(Container))
             .first,
       );
       final decoration = container.decoration! as BoxDecoration;
-      expect(decoration.color, AppColors.interactiveSoft);
-      expect(decoration.borderRadius, BorderRadius.circular(4));
+      expect(decoration.color, AppColors.homeBlueSoft);
+      expect(decoration.borderRadius, BorderRadius.circular(6));
     }
     expect(find.text('Python'), findsNothing);
   });
@@ -134,7 +135,7 @@ void main() {
       final title = tester.widget<Text>(
         find.text('这是需要单行省略的非常长的岗位名称Java开发工程师'),
       );
-      expect(title.maxLines, 1);
+      expect(title.maxLines, 2);
       expect(title.overflow, TextOverflow.ellipsis);
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('查看详情'));

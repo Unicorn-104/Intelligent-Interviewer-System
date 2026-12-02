@@ -52,6 +52,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 #{jobType}, #{jdJson}, #{status})
     </insert>
 
+    <insert id="insertFirstPublishLog">
+        insert into t_pos_status_log
+            (psl_pos_id, psl_from_status, psl_to_status, psl_reason, psl_operator_id)
+        select #{posId}, null, 1, '企业首次发布岗位', #{operatorId}
+        where not exists (select 1 from t_pos_status_log where psl_pos_id = #{posId} and psl_to_status = 1)
+    </insert>
+
     <select id="selectJobForUpdate" resultType="java.util.LinkedHashMap">
         select pos_id as "posId", pos_status as status, pos_jd_json as "jdJson",
                pos_process_template_id as "templateId"
