@@ -44,8 +44,9 @@ public interface ScreeningMapper
     /** 某岗位筛选结果：候选人评分降序（含技能标签串） */
     public List<Map<String, Object>> selectResultsByPosition(@Param("positionId") Long positionId);
 
-    /** 候选人最新推荐报告/招呼语记录（grt_match_points + grt_content） */
-    public Map<String, Object> selectGreetingByCandidate(@Param("talId") Long talId);
+    /** 候选人在本企业岗位下的最新招呼语记录（grt_match_points + grt_content），按企业隔离 */
+    public Map<String, Object> selectGreetingByCandidate(@Param("companyId") Long companyId,
+            @Param("talId") Long talId);
 
     Map<String, Object> selectPosition(@Param("companyId") Long companyId, @Param("positionId") Long positionId);
     Map<String, Object> selectOwnedCandidate(@Param("companyId") Long companyId, @Param("talId") Long talId);
@@ -87,9 +88,9 @@ public interface ScreeningMapper
     /** 本企业仍有待分析/已分析投递（app_status in (0,1)）的岗位 */
     public List<Long> selectPendingPositions(@Param("companyId") Long companyId);
 
-    /** 校验候选人是否真实投递过该企业岗位 */
-    public int countOwnedApplication(@Param("companyId") Long companyId, @Param("positionId") Long positionId,
-            @Param("talId") Long talId);
+    /** 校验投递 app_id 确属该企业、该岗位、该候选人（复核精确绑定，防跨投递/跨企业） */
+    public int countOwnedApplicationById(@Param("companyId") Long companyId, @Param("positionId") Long positionId,
+            @Param("talId") Long talId, @Param("applicationId") Long applicationId);
 
     /** 投递记录关联的简历ID（无 AI 分析结果时用于创建人工评分记录） */
     public Long selectApplicationResume(@Param("companyId") Long companyId, @Param("positionId") Long positionId,

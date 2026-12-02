@@ -491,6 +491,13 @@ public class TalentPoolServiceImpl implements ITalentPoolService
         {
             try
             {
+                // 跨企业越权防护：投递必须属于当前企业
+                if (applicationId == null
+                        || talentPoolMapper.countOwnedApplicationByCompany(companyId, applicationId) == 0)
+                {
+                    skipped.add(applicationId);
+                    continue;
+                }
                 if (target == ApplicationStatus.NOT_HIRED)
                 {
                     applicationStatusService.terminate(applicationId, reason, userId,
@@ -521,7 +528,7 @@ public class TalentPoolServiceImpl implements ITalentPoolService
     public Map<String, Object> terminateApplication(Long userId, Long candidateId,
             Long positionId, Long applicationId, String endReason)
     {
-        resolveCompanyId(userId);
+        Long companyId = resolveCompanyId(userId);
         if (candidateId == null || positionId == null)
         {
             throw new ServiceException("候选人或岗位信息缺失，无法淘汰");
@@ -530,6 +537,11 @@ public class TalentPoolServiceImpl implements ITalentPoolService
         if (applicationId == null || applicationId <= 0)
         {
             throw new ServiceException("缺少当前投递ID，无法淘汰");
+        }
+        // 跨企业越权防护：投递必须属于当前企业
+        if (talentPoolMapper.countOwnedApplicationByCompany(companyId, applicationId) == 0)
+        {
+            throw new ServiceException("投递不存在或无权访问");
         }
         ApplicationEndReason reason = ApplicationEndReason.fromCode(endReason);
         if (reason == null)
@@ -562,9 +574,20 @@ public class TalentPoolServiceImpl implements ITalentPoolService
     public List<Map<String, Object>> listUnscreenedApplicants(Long userId, Long positionId, String keyword,
             Integer pageNum, Integer pageSize)
     {
+        if (pageNum == null || pageNum < 1 || pageSize == null || pageSize < 1 || pageSize > 100)
+        {
+            throw new ServiceException("分页参数不合法");
+        }
         Long companyId = resolveCompanyId(userId);
         PageUtils.startPage(pageNum, pageSize);
-        return talentPoolMapper.selectUnscreenedApplicants(companyId, positionId, keyword);
+        try
+        {
+            return talentPoolMapper.selectUnscreenedApplicants(companyId, positionId, keyword);
+        }
+        finally
+        {
+            PageUtils.clearPage();
+        }
     }
 
     @Override

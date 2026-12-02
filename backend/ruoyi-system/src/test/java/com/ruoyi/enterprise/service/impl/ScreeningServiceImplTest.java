@@ -305,7 +305,7 @@ class ScreeningServiceImplTest
     {
         when(mapper.selectOwnedCandidate(1L, 11L)).thenReturn(Map.of("talentId", 11L));
         when(mapper.selectApplicationResume(1L, 7L, 11L)).thenReturn(21L);
-        when(mapper.countOwnedApplication(1L, 7L, 11L)).thenReturn(1);
+        when(mapper.countOwnedApplicationById(1L, 7L, 11L, 31L)).thenReturn(1);
         when(mapper.selectAnalysis(1L, 7L, 31L, 11L)).thenReturn(null);
         when(mapper.selectSnapshotByApp(31L)).thenReturn(Map.of("snapshotId", 21L, "contentHash", "hash-1"));
 
@@ -327,7 +327,7 @@ class ScreeningServiceImplTest
     {
         when(mapper.selectOwnedCandidate(1L, 11L)).thenReturn(Map.of("talentId", 11L));
         when(mapper.selectApplicationResume(1L, 7L, 11L)).thenReturn(21L);
-        when(mapper.countOwnedApplication(1L, 7L, 11L)).thenReturn(1);
+        when(mapper.countOwnedApplicationById(1L, 7L, 11L, 31L)).thenReturn(1);
         when(mapper.selectAnalysis(1L, 7L, 31L, 11L)).thenReturn(null);
         when(mapper.selectSnapshotByApp(31L)).thenReturn(Map.of("snapshotId", 21L, "contentHash", "hash-1"));
 
@@ -344,11 +344,36 @@ class ScreeningServiceImplTest
     @Test void reviewRequiresEitherConclusionOrManualScore()
     {
         when(mapper.selectOwnedCandidate(1L, 11L)).thenReturn(Map.of("talentId", 11L));
-        when(mapper.countOwnedApplication(1L, 7L, 11L)).thenReturn(1);
+        when(mapper.countOwnedApplicationById(1L, 7L, 11L, 31L)).thenReturn(1);
 
         assertThrows(ServiceException.class, () -> service.reviewResult(3L, 11L, null, null, 7L, 31L));
         verify(mapper, never()).updateApplicationScore(anyLong(), anyLong(), any(), anyList());
         verify(mapper, never()).saveAnalysis(anyMap());
+    }
+
+    @Test void reviewRejectsApplicationOutsideCurrentCandidateOrCompany()
+    {
+        when(mapper.selectOwnedCandidate(1L, 11L)).thenReturn(Map.of("talentId", 11L));
+        when(mapper.countOwnedApplicationById(1L, 7L, 11L, 31L)).thenReturn(0);
+
+        assertThrows(ServiceException.class, () -> service.reviewResult(3L, 11L, null, 72.0, 7L, 31L));
+        verify(mapper, never()).saveManualAnalysis(anyMap());
+        verifyNoInteractions(applicationStatusService);
+    }
+
+    @Test void listResultsExposesManualScoreWhenAiAnalysisMissing()
+    {
+        when(mapper.selectResultsByPosition(7L)).thenReturn(new ArrayList<>(
+                List.of(new LinkedHashMap<>(Map.of("resultId", 11L, "applicationId", 31L)))));
+        when(mapper.selectAnalysis(1L, 7L, 31L, 11L)).thenReturn(null);
+        when(mapper.selectManualAnalysis(1L, 7L, 31L, 11L)).thenReturn(Map.of(
+                "report", JSON.toJSONString(Map.of("totalScore", 72.0, "source", "manual", "manual", true)),
+                "generatedAt", "2026-12-02 10:00:00"));
+
+        var row = service.listResults(3L, 7L).get(0);
+
+        assertEquals(72.0, ((Number) row.get("totalScore")).doubleValue());
+        assertEquals("manual", row.get("source"));
     }
 
     @Test void syncWritesBackOnlyApplicationsWithAiAnalysis()

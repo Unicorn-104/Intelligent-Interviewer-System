@@ -85,6 +85,10 @@ public interface TalentPoolMapper
     /** 校验岗位归属企业，返回岗位ID；不属于该企业时返回 null */
     public Long selectPositionOfCompany(@Param("positionId") Long positionId, @Param("companyId") Long companyId);
 
+    /** 校验投递记录属于当前企业（跨企业越权防护） */
+    public int countOwnedApplicationByCompany(@Param("companyId") Long companyId,
+            @Param("applicationId") Long applicationId);
+
     /** 教育经历列表（UC-02 解析字段） */
     public List<Map<String, Object>> selectEducation(@Param("resumeId") Long resumeId);
 
