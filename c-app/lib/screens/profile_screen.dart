@@ -7,7 +7,7 @@ import '../features/interviews/presentation/interview_screen.dart';
 import '../features/profile/data/profile_api.dart';
 import '../features/profile/domain/user_profile.dart';
 import '../features/profile/presentation/profile_controller.dart';
-import '../features/profile/presentation/profile_avatar.dart';
+import '../widgets/profile_summary_card.dart';
 import '../theme/app_theme.dart';
 import 'profile_edit_screen.dart';
 import 'favorites_screen.dart';
@@ -62,14 +62,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF4F7FF),
       appBar: AppBar(
-        title: const Text('我的'),
+        backgroundColor: const Color(0xFFF4F7FF),
+        surfaceTintColor: Colors.transparent,
+        titleSpacing: 20,
+        title: const Text(
+          '我的',
+          style: TextStyle(
+            color: Color(0xFF101D3C),
+            fontSize: 23,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: '设置',
             onPressed: _openSettings,
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(
+              Icons.settings_outlined,
+              color: Color(0xFF18365F),
+              size: 26,
+            ),
           ),
+          const SizedBox(width: 10),
         ],
       ),
       body: ListenableBuilder(
@@ -87,7 +103,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     padding: EdgeInsets.only(bottom: 10),
                     child: LinearProgressIndicator(minHeight: 2),
                   ),
-                _ProfileHeader(
+                ProfileSummaryCard(
                   profile: profile,
                   onEdit: () => _openEditor(profile),
                 ),
@@ -95,43 +111,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 12),
                   _LoadError(message: message, onRetry: _controller.load),
                 ],
-                const SizedBox(height: 14),
-                if (profile.completionPercent < 100) ...[
-                  _CompletionCard(
-                    percent: profile.completionPercent,
-                    onTap: () => _openEditor(profile),
-                  ),
-                  const SizedBox(height: 14),
-                ],
+                const SizedBox(height: 12),
                 _StatsCard(profile: profile, onSelected: _openCareer),
-                const SizedBox(height: 24),
-                const _SectionTitle(title: '求职概况'),
+                const SizedBox(height: 16),
+                const _SectionTitle(title: '我的'),
                 const SizedBox(height: 10),
                 _CareerOverview(profile: profile),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 const _SectionTitle(title: '求职管理'),
                 const SizedBox(height: 10),
                 _MenuGroup(
                   items: const [
-                    _MenuItem(Icons.description_outlined, '简历管理', '维护求职简历'),
-                    _MenuItem(Icons.send_outlined, '我的投递', '查看投递进度'),
-                    _MenuItem(Icons.calendar_month_outlined, '面试日程', '管理面试安排'),
-                    _MenuItem(Icons.bookmark_outline, '我的收藏', '收藏的职位与企业'),
+                    _MenuItem(Icons.description_outlined, '简历管理', ''),
+                    _MenuItem(Icons.send_outlined, '我的投递', ''),
+                    _MenuItem(Icons.calendar_month_outlined, '面试日程', ''),
+                    _MenuItem(Icons.bookmark_outline, '我的收藏', ''),
                   ],
                   onTap: _openCareer,
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
                 const _SectionTitle(title: '帮助与服务'),
                 const SizedBox(height: 10),
                 _MenuGroup(
                   items: const [
-                    _MenuItem(Icons.help_outline, '帮助中心', '使用指南'),
+                    _MenuItem(Icons.help_outline, '帮助中心', ''),
                     _MenuItem(Icons.feedback_outlined, '问题反馈', ''),
-                    _MenuItem(
-                      Icons.support_agent_outlined,
-                      '联系客服',
-                      '工作日 9:00–18:00',
-                    ),
+                    _MenuItem(Icons.support_agent_outlined, '联系客服', ''),
                   ],
                   onTap: _openSupport,
                 ),
@@ -159,8 +164,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _openSettings() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) =>
-            SettingsScreen(session: widget.session, onLogout: widget.onLogout),
+        builder: (_) => SettingsScreen(
+          session: widget.session,
+          onLogout: widget.onLogout,
+          profile: _controller.profile,
+        ),
       ),
     );
   }
@@ -203,194 +211,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({required this.profile, required this.onEdit});
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({required this.child});
 
-  final UserProfile profile;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final verified = profile.verifyStatus == 1;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppColors.brandDeep, AppColors.interactive],
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ProfileAvatar(
-                  avatar: profile.avatar,
-                  name: profile.nickName,
-                  radius: 34,
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.brand,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile.nickName.isEmpty
-                            ? profile.userName
-                            : profile.nickName,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          height: 1.3,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          _HeaderBadge(
-                            icon: verified
-                                ? Icons.verified
-                                : Icons.shield_outlined,
-                            label: profile.verificationLabel,
-                          ),
-                          if (profile.currentCity?.isNotEmpty == true)
-                            _HeaderBadge(
-                              icon: Icons.location_on_outlined,
-                              label: profile.currentCity!,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: '编辑资料',
-                  onPressed: onEdit,
-                  style: IconButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: Colors.white.withValues(alpha: 0.14),
-                  ),
-                  icon: const Icon(Icons.edit_outlined, size: 19),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              profile.bio?.isNotEmpty == true
-                  ? profile.bio!
-                  : '完善个人简介，让招聘方更快了解你的优势。',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.88),
-                fontSize: 13,
-                height: 1.6,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderBadge extends StatelessWidget {
-  const _HeaderBadge({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: Colors.white),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white, fontSize: 11),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x06739EE8),
+            blurRadius: 18,
+            offset: Offset(0, 6),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _CompletionCard extends StatelessWidget {
-  const _CompletionCard({required this.percent, required this.onTap});
-
-  final int percent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.auto_awesome,
-                    color: AppColors.interactive,
-                    size: 19,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      percent >= 100 ? '个人资料已完善' : '个人资料完整度',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  Text(
-                    '$percent%',
-                    style: const TextStyle(
-                      color: AppColors.interactive,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(
-                    Icons.chevron_right,
-                    size: 20,
-                    color: AppColors.muted,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                  value: percent / 100,
-                  minHeight: 5,
-                  backgroundColor: AppColors.hairline,
-                  color: AppColors.interactive,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      child: Material(color: Colors.transparent, child: child),
     );
   }
 }
@@ -403,9 +244,9 @@ class _StatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return _ProfileCard(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
             _Stat(
@@ -448,9 +289,24 @@ class _Stat extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Column(
             children: [
-              Text(value, style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: Color(0xFF0767F5),
+                  fontSize: 22,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 3),
-              Text(label, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFF101D3C),
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
             ],
           ),
         ),
@@ -464,7 +320,7 @@ class _VerticalDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(width: 1, height: 32, color: AppColors.hairline);
+    return Container(width: 1, height: 34, color: const Color(0xFFDFE7F5));
   }
 }
 
@@ -475,16 +331,16 @@ class _CareerOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return _ProfileCard(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         child: Column(
           children: [
             Row(
               children: [
                 Expanded(
                   child: _OverviewItem(
-                    icon: Icons.track_changes_outlined,
+                    icon: Icons.business_center_outlined,
                     label: '期望职位',
                     value: profile.targetDirection ?? '待完善',
                   ),
@@ -492,14 +348,14 @@ class _CareerOverview extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: _OverviewItem(
-                    icon: Icons.work_history_outlined,
+                    icon: Icons.badge_outlined,
                     label: '当前状态',
                     value: profile.statusLabel,
                   ),
                 ),
               ],
             ),
-            const Divider(height: 28),
+            const Divider(height: 20, thickness: 0.8, color: Color(0xFFCBD7EB)),
             Row(
               children: [
                 Expanded(
@@ -512,7 +368,7 @@ class _CareerOverview extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: _OverviewItem(
-                    icon: Icons.timeline_outlined,
+                    icon: Icons.bar_chart_rounded,
                     label: '工作年限',
                     value: profile.workYears > 0
                         ? '${profile.workYears} 年'
@@ -542,32 +398,42 @@ class _OverviewItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 34,
           height: 34,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppColors.primarySoft,
-            borderRadius: BorderRadius.circular(4),
+            color: const Color(0xFFEAF1FF),
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, size: 18, color: AppColors.interactive),
+          child: Icon(icon, size: 21, color: const Color(0xFF2267C6)),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFF8592AA),
+                  fontSize: 11,
+                  height: 1.3,
+                ),
+              ),
               const SizedBox(height: 2),
               Text(
                 value,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                  color: Color(0xFF101D3C),
+                  fontSize: 13,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -584,7 +450,28 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(title, style: Theme.of(context).textTheme.titleLarge);
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 15,
+          decoration: BoxDecoration(
+            color: const Color(0xFF2479FF),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: const TextStyle(
+            color: Color(0xFF101D3C),
+            fontSize: 18,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -604,30 +491,45 @@ class _MenuGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return _ProfileCard(
       child: Column(
         children: [
           for (var index = 0; index < items.length; index++) ...[
             ListTile(
+              minTileHeight: 46,
               minLeadingWidth: 26,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 2,
-              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 18),
               leading: Icon(
                 items[index].icon,
-                color: AppColors.bodySoft,
-                size: 21,
+                color: const Color(0xFF234674),
+                size: 22,
               ),
-              title: Text(items[index].title),
+              title: Text(
+                items[index].title,
+                style: const TextStyle(
+                  color: Color(0xFF101D3C),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
               subtitle: items[index].subtitle.isEmpty
                   ? null
                   : Text(items[index].subtitle, maxLines: 1),
-              trailing: const Icon(Icons.chevron_right, size: 20),
+              trailing: const Icon(
+                Icons.chevron_right,
+                size: 20,
+                color: Color(0xFF18365F),
+              ),
               onTap: () => onTap(items[index].title),
             ),
             if (index != items.length - 1)
-              const Divider(height: 1, indent: 56, endIndent: 16),
+              const Divider(
+                height: 1,
+                thickness: 0.7,
+                indent: 64,
+                endIndent: 18,
+                color: Color(0xFFDCE4F2),
+              ),
           ],
         ],
       ),

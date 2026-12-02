@@ -15,7 +15,7 @@ import '../features/interviews/presentation/interview_detail_screen.dart';
 import '../models/job.dart';
 import '../theme/app_theme.dart';
 import '../widgets/job_card.dart';
-import '../widgets/section_header.dart';
+import '../widgets/home_discovery.dart';
 import '../widgets/async_state_card.dart';
 import 'search_screen.dart';
 
@@ -41,7 +41,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ApiClient _client;
   late final JobApi _api;
   late final InterviewController _interviews;
-  final _recommendationKey = GlobalKey();
   HomeFeed? _feed;
   String? _error;
   String? _filter;
@@ -94,7 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       setState(() => _error = null);
     }
-    // 游客首页只展示公开入口；个性化推荐需要登录，岗位浏览通过“筛选全部岗位”进入。
+    // 游客首页只展示公开入口；个性化推荐需要登录，岗位浏览通过搜索框进入。
     if (widget.session == null) {
       if (mounted) {
         setState(() {
@@ -119,12 +118,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openSearch({String? keyword, bool openFilters = false}) {
+  void _openSearch({String? keyword, bool openFilters = false, String? sort}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SearchScreen(
           session: widget.session ?? _guestSession,
           initialKeyword: keyword,
+          initialSort: sort,
           openFilters: openFilters,
         ),
       ),
@@ -210,86 +210,91 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _scrollToRecommendations() {
-    final targetContext = _recommendationKey.currentContext;
-    if (targetContext == null) return;
-    Scrollable.ensureVisible(
-      targetContext,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: _refreshAll,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-            sliver: SliverList.list(
-              children: [
-                _Header(
-                  name: widget.session?.nickName ?? '游客',
-                  onOpenMessages: widget.onOpenMessages,
-                  unreadCount: widget.unreadCount,
-                ),
-                const SizedBox(height: 20),
-                _SearchEntry(onTap: _openSearch),
-                const SizedBox(height: 16),
-                _AiHero(
-                  guest: widget.session == null,
-                  opportunityCount: _feed?.newOpportunityCount,
-                  highMatchCount: _feed?.highMatchCount,
-                  onView: _scrollToRecommendations,
-                ),
-                const SizedBox(height: 24),
-                SectionHeader(
-                  key: _recommendationKey,
-                  title: 'AI 为你推荐',
-                  subtitle: '基于简历、求职意向与岗位匹配结果',
-                  action: '筛选全部岗位',
-                  onAction: () => _openSearch(openFilters: true),
-                ),
-                const SizedBox(height: 12),
-                _FilterBar(
-                  selected: _filter,
-                  filters: _filters,
-                  onSelected: (value) =>
-                      _load(filter: value, updateFilter: true),
-                ),
-                const SizedBox(height: 12),
-                ..._buildRecommendationContent(),
-                if (widget.session != null) ...[
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primarySoft.withValues(alpha: 0.55),
+            AppColors.canvas,
+            AppColors.background,
+          ],
+        ),
+      ),
+      child: RefreshIndicator(
+        onRefresh: _refreshAll,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: HomeGreeting(
+                name: widget.session?.nickName ?? '游客',
+                onMessages: widget.onOpenMessages,
+                unreadCount: widget.unreadCount,
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+              sliver: SliverList.list(
+                children: [
+                  HomeSearchEntry(onTap: _openSearch),
                   const SizedBox(height: 16),
-                  SectionHeader(
-                    title: '我的投递',
-                    subtitle: '查看岗位投递与企业处理进度',
-                    action: '查看全部',
-                    onAction: _openApplications,
+                  HomeOpportunityBanner(
+                    onTap: () => _openSearch(sort: 'salary'),
+                  ),
+                  const SizedBox(height: 20),
+                  HomeSectionHeading(
+                    title: '推荐职位',
+                    action: '查看更多',
+                    onAction: _openSearch,
+                  ),
+                  const SizedBox(height: 4),
+                  _FilterBar(
+                    selected: _filter,
+                    filters: _filters,
+                    onSelected: (value) =>
+                        _load(filter: value, updateFilter: true),
                   ),
                   const SizedBox(height: 12),
-                  for (final application
-                      in _feed?.applications ?? <ApplicationSummary>[]) ...[
-                    InkWell(
-                      onTap: () => _openApplication(application.applicationId),
-                      child: _ApplicationCard(application: application),
+                  ..._buildRecommendationContent(),
+                  if (widget.session != null) ...[
+                    const SizedBox(height: 16),
+                    HomeSectionHeading(
+                      title: '我的投递',
+                      action: '查看全部',
+                      onAction: _openApplications,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    if (_feed != null && _feed!.applications.isEmpty)
+                      const AsyncStateCard(
+                        icon: Icons.send_outlined,
+                        title: '还没有投递记录',
+                        message: '找到心仪的岗位后，进入职位详情投递简历。',
+                      ),
+                    for (final application
+                        in _feed?.applications ?? <ApplicationSummary>[]) ...[
+                      InkWell(
+                        onTap: () =>
+                            _openApplication(application.applicationId),
+                        child: _ApplicationCard(application: application),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                   ],
+                  const SizedBox(height: AppSpacing.xxl),
+                  if (widget.session != null)
+                    InterviewCalendar(
+                      controller: _interviews,
+                      onOpen: _openInterview,
+                    ),
                 ],
-                const SizedBox(height: AppSpacing.xxl),
-                if (widget.session != null)
-                  InterviewCalendar(
-                    controller: _interviews,
-                    onOpen: _openInterview,
-                  ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -330,10 +335,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return [
       for (final job in _feed!.jobs) ...[
         JobCard(
+          key: ValueKey(job.positionId),
           job: job,
           session: widget.session ?? _guestSession,
           onApply: _apply,
           applying: _applyingPositionId == job.positionId,
+          homeStyle: true,
+          onLoginRequired: widget.onLoginRequired,
         ),
         const SizedBox(height: 12),
       ],
@@ -375,184 +383,6 @@ class _GuestRecommendationCard extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.name,
-    required this.onOpenMessages,
-    required this.unreadCount,
-  });
-
-  final String name;
-  final VoidCallback onOpenMessages;
-  final int unreadCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final hour = DateTime.now().hour;
-    final greeting = hour < 11
-        ? '早上好'
-        : (hour < 14 ? '中午好' : (hour < 18 ? '下午好' : '晚上好'));
-    final displayName = name.trim().isEmpty ? '求职者' : name.trim();
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$greeting，$displayName',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '今天也离理想工作更近一步',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-        IconButton.filledTonal(
-          tooltip: '消息',
-          onPressed: onOpenMessages,
-          icon: Badge(
-            isLabelVisible: unreadCount > 0,
-            smallSize: 7,
-            child: const Icon(Icons.notifications_outlined),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SearchEntry extends StatelessWidget {
-  const _SearchEntry({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          height: 56,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.hairline),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.search, color: AppColors.ink),
-              SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  '搜索职位 / 企业 / 技能',
-                  style: TextStyle(color: AppColors.muted),
-                ),
-              ),
-              Icon(Icons.tune, color: AppColors.ink),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AiHero extends StatelessWidget {
-  const _AiHero({
-    required this.opportunityCount,
-    required this.highMatchCount,
-    required this.onView,
-    required this.guest,
-  });
-  final int? opportunityCount;
-  final int? highMatchCount;
-  final VoidCallback onView;
-  final bool guest;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.ink, AppColors.brandDeep],
-        ),
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.auto_awesome, size: 18, color: Color(0xFF3B89FF)),
-              SizedBox(width: 8),
-              Text(
-                'AI 求职助手',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            guest
-                ? '登录后 AI 推荐'
-                : opportunityCount == null
-                ? '正在寻找适合你的\n新机会'
-                : '已为你匹配 $opportunityCount 个\n新机会',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 28,
-              height: 1.18,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            guest
-                ? '登录后根据你的简历和求职意向推荐岗位。'
-                : highMatchCount == null
-                ? 'AI 正在根据你的简历和求职意向进行匹配。'
-                : '其中 $highMatchCount 个岗位匹配度超过 90%，AI 结果仅供求职参考。',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.72),
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: onView,
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: AppColors.ink,
-            ),
-            icon: const Icon(Icons.arrow_forward, size: 18),
-            label: const Text('查看推荐'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _FilterBar extends StatelessWidget {
   const _FilterBar({
     required this.selected,
@@ -573,6 +403,20 @@ class _FilterBar extends StatelessWidget {
             FilterChip(
               label: Text(item.$1),
               selected: selected == item.$2,
+              showCheckmark: false,
+              side: BorderSide.none,
+              backgroundColor: Colors.transparent,
+              selectedColor: AppColors.primarySoft,
+              shape: const StadiumBorder(),
+              labelStyle: TextStyle(
+                color: selected == item.$2
+                    ? AppColors.interactive
+                    : AppColors.bodySoft,
+                fontSize: 12,
+                fontWeight: selected == item.$2
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+              ),
               onSelected: (_) => onSelected(item.$2),
             ),
             const SizedBox(width: 8),
@@ -590,6 +434,9 @@ class _ApplicationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(HomeVisuals.radius),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(

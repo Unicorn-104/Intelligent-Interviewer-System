@@ -105,10 +105,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectCandidateBase" resultType="java.util.LinkedHashMap">
-        select t.tal_id as candidateId, u.nick_name as candidateName
+        select t.tal_id as candidateId, u.nick_name as candidateName, t.tal_company_id as companyId
         from t_tal t
         left join sys_user u on u.user_id = t.tal_user_id
         where t.tal_id = #{candidateId}
+    </select>
+
+    <select id="countApplication" resultType="int">
+        select count(*) from t_app_record
+        where app_candidate_id = #{candidateId} and app_position_id = #{positionId}
     </select>
 
     <select id="selectCandidateEmail" resultType="string">

@@ -3,13 +3,13 @@ import { resolveResourceUrl } from "@/utils/resourceUrl"
 import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Video, Play, Zap, Smile, Paperclip, Camera, Send, Settings2, FileText, Bell, Copy, MessageSquareText, CalendarClock, Clock3 } from '@/views/enterprise/components/icons'
+import { Search, Video, Play, Zap, Smile, Paperclip, Camera, Send, Settings2, FileText, Bell, Copy, MessageSquareText, CalendarClock, Clock3, ShieldCheck } from '@/views/enterprise/components/icons'
 import MiniAvatar from '@/views/enterprise/components/MiniAvatar.vue'
 import { listSessions, listMessages, sendMessage, readSession, readAll, uploadAttachment, listQuickReplies, saveQuickReply, deleteQuickReply, suggestQuickReplies } from '@/api/system/im'
 import { candidateAppBase } from '@/utils/appLink'
 import { createRoomLink, listCandidatePositions, listInterviewers, listInterviewerNotices, respondInterviewNotice, notifyPrimaryConflict, verifyRoomToken } from '@/api/system/conference'
 import { listSurveyTemplates, sendSurvey } from '@/api/survey'
-import { listPapers, listSchedules, createSchedule } from '@/api/exam'
+import { listPapers, listSchedules, createSchedule, getScheduleExamStatus } from '@/api/exam'
 import { refreshUnread, totalUnread } from '@/views/enterprise/store/unread'
 import { match as pinyinMatch } from 'pinyin-pro'
 import BaseModal from '@/views/enterprise/components/BaseModal.vue'
@@ -202,6 +202,86 @@ function parseInvite(text) {
   const time = timeMatch ? timeMatch[1].trim() : ''
   if (timeMatch) rest = rest.replace(timeMatch[0], '')
   return { tags, desc: rest.replace(/视频面试.*$/, '').trim(), link, time }
+}
+
+// ---------- 在线笔试通知卡片（type=1，内容以【在线笔试】开头） ----------
+// 消息正文含 ?scheduleId= 链接；卡片按该安排下候选人的最新考试记录显示待开始/笔试中
+function parseExam(text) {
+  if (!text || !/scheduleId=\d+/.test(text)) return null
+  if (!/笔试|开考时间|考试开放时间|作答时间/.test(text)) return null
+  const url = text.match(/https?:\/\/\S+/)?.[0] || ''
+  const scheduleId = Number((text.match(/[?&]scheduleId=(\d+)/) || [])[1])
+  if (!scheduleId) return null
+  // 试卷/岗位：兼容「【笔试邀请·试卷】岗位，」与「【在线笔试】岗位《试卷》，」
+  let paper = ''
+  let position = ''
+  const inv = text.match(/^【笔试邀请[·:：](.+?)】(.*?)[，,]/)
+  if (inv) { paper = inv[1].trim(); position = inv[2].trim() }
+  const onl = text.match(/^【在线笔试】(.*?)《(.+?)》/)
+  if (onl) { position = onl[1].trim(); paper = onl[2].trim() }
+  // 时间：兼容「开考时间/考试开放时间/作答时间」，分隔符兼容 - ~ 至
+  const timeMatch = text.match(/(?:开考时间|考试开放时间|作答时间)\s*[:：]?\s*(\d{4}-\d{2}-\d{2}\s+[\d:]{5,8})\s*[-~至]\s*(\d{4}-\d{2}-\d{2}\s+[\d:]{5,8})/)
+  const durMatch = text.match(/试卷时长\s*(\d+)\s*分钟/)
+  return {
+    scheduleId,
+    url,
+    paper,
+    position,
+    startAt: timeMatch ? timeMatch[1].trim() : '',
+    endAt: timeMatch ? timeMatch[2].trim() : '',
+    duration: durMatch ? durMatch[1] : ''
+  }
+}
+
+const EXAM_STATUS = {
+  pending: { text: '待开始', key: 'pending' },
+  ongoing: { text: '笔试中', key: 'ongoing' },
+  done: { text: '已结束', key: 'done' }
+}
+function examStatusOf(m) {
+  const st = m.examStatus
+  const s = st && st.status != null ? Number(st.status) : null
+  if (s === 1) return EXAM_STATUS.ongoing
+  if (s >= 2) return EXAM_STATUS.done
+  return EXAM_STATUS.pending
+}
+
+// 卡片展示字段：优先取后端考试安排信息，缺失时回退消息正文解析
+function examView(m) {
+  const st = m.examStatus || {}
+  const ex = m.exam || {}
+  const timeRange = (ex.startAt && ex.endAt)
+    ? `${ex.startAt} 至 ${ex.endAt}`
+    : (st.scheduleStartAt ? `${st.scheduleStartAt} 至 ${st.scheduleEndAt || ''}` : '')
+  return {
+    position: ex.position || st.positionTitle || '',
+    paper: ex.paper || st.paperName || '',
+    timeRange,
+    duration: ex.duration || st.durationMin || ''
+  }
+}
+
+function enterExamMonitor(m) {
+  const st = m.examStatus
+  if (!st || Number(st.status) !== 1 || !st.recordId) return
+  router.push({ path: '/enterprise/exam/proctor/room', query: { recordId: st.recordId } })
+}
+
+// 加载当前会话中全部笔试通知卡片的实时考试状态（按 scheduleId 去重，避免重复请求）
+async function hydrateExamStatus() {
+  const peer = peerUserId.value
+  const seen = new Map()
+  for (const m of messages.value) {
+    if (!m.exam) continue
+    const sid = m.exam.scheduleId
+    if (seen.has(sid)) { m.examStatus = seen.get(sid); continue }
+    let st = null
+    if (peer != null) {
+      try { st = (await getScheduleExamStatus(sid, peer))?.data || null } catch (e) { st = null }
+    }
+    seen.set(sid, st)
+    m.examStatus = st
+  }
 }
 
 // ---------- 岗位卡片消息（type=6，内容为 kind=job_card 的 JSON） ----------
@@ -409,10 +489,12 @@ async function loadMessages(sessionId) {
     job: m.type === 6 ? parseJobCard(m.content) : null,
     card: parseInterviewCard(m.content),
     invite: m.type === 1 ? parseInvite(m.content) : null,
+    exam: parseExam(m.content),
     attachmentUrl: attachmentUrl(m.attachmentUrl),
     time: fmtTime(m.sendTime)
   }))
   fillInviteTimes()
+  hydrateExamStatus()
 }
 
 // 历史邀请消息正文没有预约时间：按链接令牌补全卡片上的面试时间
@@ -958,6 +1040,7 @@ async function sendSurveyToChat() {
   }
 }
 
+let examPollTimer = null
 onMounted(async () => {
   await loadConversations()
   const { peerId, peerName, notices } = route.query
@@ -973,6 +1056,10 @@ onMounted(async () => {
   refreshUnread()
   // 只定时刷新未读角标，不再重载会话与消息列表，避免页面反复刷新
   refreshTimer = window.setInterval(refreshUnread, 30000)
+  // 笔试卡片状态轮询刷新，保证「待开始 → 笔试中」及时反映
+  examPollTimer = window.setInterval(() => {
+    if (messages.value.some(m => m.exam)) hydrateExamStatus()
+  }, 10000)
 })
 
 // 已在消息页时再次使用顶栏搜索，同步关键词筛选会话
@@ -982,6 +1069,7 @@ watch(() => route.query.keyword, kw => {
 
 onBeforeUnmount(() => {
   if (refreshTimer) window.clearInterval(refreshTimer)
+  if (examPollTimer) window.clearInterval(examPollTimer)
 })
 </script>
 
@@ -1034,7 +1122,7 @@ onBeforeUnmount(() => {
           </article>
         </div>
         <div v-else ref="scroller" class="message-stream">
-          <div v-for="msg in messages" :key="msg.id" :class="['message-row', msg.card ? (msg.mine ? 'me' : 'other') : (msg.type===5?'system':(msg.mine?'me':'other'))]">
+          <div v-for="msg in messages" :key="msg.id" :class="['message-row', (msg.card || msg.exam) ? (msg.mine ? 'me' : 'other') : (msg.type===5?'system':(msg.mine?'me':'other'))]">
             <template v-if="msg.card">
               <article class="reschedule-bubble">
                 <div class="ib-head">
@@ -1050,7 +1138,7 @@ onBeforeUnmount(() => {
               </article>
               <time v-if="msg.time">{{msg.time}}</time>
             </template>
-            <template v-else-if="msg.type===5"><span class="system-line">{{msg.text}}</span></template>
+            <template v-else-if="msg.type===5 && !msg.exam"><span class="system-line">{{msg.text}}</span></template>
             <template v-else-if="msg.type===3">
               <a class="bubble file-bubble" :href="msg.attachmentUrl" target="_blank" download><FileText :size="14"/><b>{{msg.text}}</b><small>查看</small></a>
               <time v-if="msg.time">{{msg.time}}</time>
@@ -1067,6 +1155,20 @@ onBeforeUnmount(() => {
                 <p v-if="msg.invite.time" class="ib-time"><Clock3 :size="13"/>{{ msg.invite.time }}</p>
                 <p class="ib-desc">{{ msg.invite.desc }}</p>
                 <a v-if="msg.invite.link" class="ib-link" :href="msg.invite.link" target="_blank" rel="noopener noreferrer"><Video :size="14"/>进入面试间</a>
+              </article>
+              <time v-if="msg.time">{{msg.time}}</time>
+            </template>
+            <template v-else-if="msg.exam">
+              <article class="reschedule-bubble">
+                <div class="ib-head">
+                  <FileText :size="16"/><span>在线笔试</span>
+                  <em :class="['rb-status', examStatusOf(msg).key]">{{ examStatusOf(msg).text }}</em>
+                </div>
+                <p class="rb-line"><span>应聘岗位</span><b>{{ examView(msg).position || '—' }}</b></p>
+                <p class="rb-line"><span>考试试卷</span><b>{{ examView(msg).paper || '—' }}</b></p>
+                <p v-if="examView(msg).timeRange" class="rb-line"><span>开放时间</span><b>{{ examView(msg).timeRange }}</b></p>
+                <p v-if="examView(msg).duration" class="rb-line"><span>试卷时长</span><b>{{ examView(msg).duration }} 分钟</b></p>
+                <button v-if="examStatusOf(msg).key === 'ongoing'" class="ex-enter" @click="enterExamMonitor(msg)"><ShieldCheck :size="13"/>进入监考</button>
               </article>
               <time v-if="msg.time">{{msg.time}}</time>
             </template>
@@ -1341,6 +1443,10 @@ onBeforeUnmount(() => {
 .rb-status{margin-left:auto;font-style:normal;font-size:10px;padding:2px 8px;border-radius:6px;color:#8a6314;background:#fdf3d8}
 .rb-status.approved,.rb-status.rescheduled{color:#07865e;background:#e7f7f0}
 .rb-status.rejected,.rb-status.cancelled{color:#b42318;background:#fdecea}
+.rb-status.ongoing{color:#07865e;background:#e7f7f0}
+.rb-status.done{color:#7d8ca1;background:#eef2f7}
+.ex-enter{margin-top:10px;width:100%;height:32px;border:1px solid var(--primary);border-radius:8px;background:#fff;color:var(--primary);font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:.16s ease}
+.ex-enter:hover{background:var(--primary);color:#fff}
 .rb-line{display:flex;gap:8px;margin-top:8px;font-size:12px;line-height:1.5}
 .rb-line span{flex:none;width:64px;color:#7d8ca1}
 .rb-line b{flex:1;min-width:0;color:#40516a;font-weight:500;word-break:break-word}

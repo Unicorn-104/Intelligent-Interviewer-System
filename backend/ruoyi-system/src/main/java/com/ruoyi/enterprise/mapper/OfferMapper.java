@@ -53,6 +53,9 @@ public interface OfferMapper
     /** 候选人基础信息（创建 Offer 校验用） */
     public Map<String, Object> selectCandidateBase(@Param("candidateId") Long candidateId);
 
+    /** 候选人是否投递过指定岗位（创建 Offer 校验用） */
+    public int countApplication(@Param("candidateId") Long candidateId, @Param("positionId") Long positionId);
+
     /** 候选人邮箱（发送录用意向书用） */
     public String selectCandidateEmail(@Param("candidateId") Long candidateId);
 

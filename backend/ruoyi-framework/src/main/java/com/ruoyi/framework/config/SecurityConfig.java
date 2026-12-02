@@ -102,10 +102,11 @@ public class SecurityConfig
                 // 对于登录、注册、图形验证码、短信验证码和刷新令牌允许匿名访问
                 requests.requestMatchers("/login", "/register", "/captchaImage", "/sms/code", "/auth/refresh").permitAll()
                     .requestMatchers(HttpMethod.GET, "/app/jobs", "/app/jobs/search", "/app/jobs/filter-options", "/app/jobs/public/{positionId}").permitAll()
+                    // 导出文件涉及业务数据，需登录后访问
+                    .requestMatchers("/profile/export/**").authenticated()
                     // 静态资源，可匿名访问
                     .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js", "/profile/**").permitAll()
-                    .requestMatchers(
-                        "/swagger-ui.html", "/v3/api-docs/**", "/swagger-ui/**", "/druid/**").permitAll()
+                    .requestMatchers("/druid/**").permitAll()
                     // 实时字幕 WebSocket 握手（鉴权通过一次性票据在处理器内部完成）
                     .requestMatchers("/ws/**").permitAll()
                     // 除上面外的所有请求全部需要鉴权认证

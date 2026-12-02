@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../widgets/login_visuals.dart';
 import 'auth_controller.dart';
 
 enum _LoginMode { sms, password }
@@ -49,80 +50,164 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: widget.controller,
-          builder: (context, _) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _BrandHeader(),
-                      const SizedBox(height: 34),
-                      Text(
-                        '欢迎回来',
-                        style: Theme.of(context).textTheme.headlineLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '登录后开启你的高效求职之旅',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyLarge?.copyWith(color: AppColors.muted),
-                      ),
-                      const SizedBox(height: 28),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _LoginTabs(
-                                mode: _mode,
-                                onChanged: (mode) {
-                                  widget.controller.clearError();
-                                  setState(() => _mode = mode);
-                                },
-                              ),
-                              const SizedBox(height: 24),
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                child: _mode == _LoginMode.password
-                                    ? _buildPasswordForm()
-                                    : _buildSmsForm(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            '还没有账号？',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          TextButton(
-                            onPressed: () => _showNotReady('注册功能将在下一阶段接入'),
-                            child: const Text('立即注册'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: Color(0xFFE6EDF8)),
+    );
+    final loginTheme = Theme.of(context).copyWith(
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFFFCFDFF),
+        floatingLabelBehavior: FloatingLabelBehavior.never,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        prefixIconColor: const Color(0xFF112952),
+        suffixIconColor: const Color(0xFF112952),
+        labelStyle: const TextStyle(color: Color(0xFF6B7E9B), fontSize: 14),
+        hintStyle: const TextStyle(color: Color(0xFF8B9AB0), fontSize: 14),
+        border: fieldBorder,
+        enabledBorder: fieldBorder,
+        focusedBorder: fieldBorder.copyWith(
+          borderSide: const BorderSide(
+            color: AppColors.interactive,
+            width: 1.3,
+          ),
+        ),
+        errorBorder: fieldBorder.copyWith(
+          borderSide: const BorderSide(color: AppColors.red),
+        ),
+        focusedErrorBorder: fieldBorder.copyWith(
+          borderSide: const BorderSide(color: AppColors.red, width: 1.3),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: const Color(0xFF0871FF),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
     );
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned.fill(
+            child: CustomPaint(painter: LoginPageArtwork()),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: TextButton.icon(
+                      key: const ValueKey('login-back-home'),
+                      onPressed: _backToHome,
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF112952),
+                        minimumSize: const Size(0, 44),
+                      ),
+                      icon: const Icon(Icons.arrow_back, size: 22),
+                      label: const Text('返回首页'),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Theme(
+                    data: loginTheme,
+                    child: ListenableBuilder(
+                      listenable: widget.controller,
+                      builder: (context, _) => SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const _BrandHeader(),
+                                const SizedBox(height: 18),
+                                const LoginWelcomeHero(),
+                                const SizedBox(height: 18),
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.94),
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(color: Colors.white),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x0B7AA8F0),
+                                        blurRadius: 24,
+                                        offset: Offset(0, 8),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _LoginTabs(
+                                        mode: _mode,
+                                        onChanged: (mode) {
+                                          widget.controller.clearError();
+                                          setState(() => _mode = mode);
+                                        },
+                                      ),
+                                      const SizedBox(height: 20),
+                                      AnimatedSwitcher(
+                                        duration: const Duration(
+                                          milliseconds: 180,
+                                        ),
+                                        child: _mode == _LoginMode.password
+                                            ? _buildPasswordForm()
+                                            : _buildSmsForm(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    const Text(
+                                      '还没有账号？',
+                                      style: TextStyle(
+                                        color: Color(0xFF6B7E9B),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          _showNotReady('注册功能将在下一阶段接入'),
+                                      child: const Text('立即注册'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _backToHome() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Widget _buildPasswordForm() {
@@ -201,13 +286,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(width: 10),
                 SizedBox(
-                  width: 116,
-                  height: 56,
+                  width: MediaQuery.sizeOf(context).width < 360 ? 92 : 116,
+                  height: 50,
                   child: Material(
                     color: AppColors.canvas,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(4),
-                      side: const BorderSide(color: AppColors.hairline),
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: Color(0xFFE6EDF8)),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
@@ -243,18 +328,9 @@ class _LoginScreenState extends State<LoginScreen> {
             onOpen: _showPolicy,
           ),
           const SizedBox(height: 16),
-          FilledButton(
+          LoginSubmitButton(
             onPressed: widget.controller.busy ? null : _submitPassword,
-            child: widget.controller.busy
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text('登录'),
+            busy: widget.controller.busy,
           ),
         ],
       ),
@@ -303,7 +379,7 @@ class _LoginScreenState extends State<LoginScreen> {
           onOpen: _showPolicy,
         ),
         const SizedBox(height: 16),
-        const FilledButton(onPressed: null, child: Text('登录')),
+        const LoginSubmitButton(onPressed: null),
       ],
     );
   }
@@ -381,9 +457,9 @@ class _BrandHeader extends StatelessWidget {
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [AppColors.interactive, AppColors.brand],
+              colors: [Color(0xFF08A1FF), Color(0xFF1268FF)],
             ),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             boxShadow: [
               BoxShadow(
                 color: AppColors.interactive.withValues(alpha: 0.22),
@@ -401,14 +477,14 @@ class _BrandHeader extends StatelessWidget {
             Text(
               '智聘助手',
               style: TextStyle(
-                color: AppColors.brand,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
+                color: Color(0xFF102653),
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
               ),
             ),
             Text(
               'AI 求职服务',
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
+              style: TextStyle(color: Color(0xFF536B90), fontSize: 11),
             ),
           ],
         ),
@@ -428,8 +504,8 @@ class _LoginTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(8),
+        color: const Color(0xFFF1F5FB),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         children: [
@@ -468,17 +544,20 @@ class _LoginTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected ? AppColors.canvas : Colors.transparent,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(14),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 11),
           child: Text(
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: selected ? AppColors.brand : AppColors.muted,
+              color: selected
+                  ? const Color(0xFF0069FF)
+                  : const Color(0xFF6B7E9B),
+              fontSize: 14,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
@@ -508,6 +587,10 @@ class _AgreementRow extends StatelessWidget {
           width: 32,
           height: 40,
           child: Checkbox(
+            side: const BorderSide(color: Color(0xFF112952), width: 1.3),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(3),
+            ),
             value: agreed,
             onChanged: (value) => onChanged(value ?? false),
           ),

@@ -33,4 +33,7 @@ public interface IExamMonitorService
 
     /** 企业端：监考观察者入会令牌 */
     public Map<String, Object> proctorToken(Long userId, Long recordId);
+
+    /** 企业端：指定考试安排下某候选人的最新考试记录状态（无记录返回 null，即待开始） */
+    public Map<String, Object> scheduleStatus(Long userId, Long scheduleId, Long candidateUserId);
 }

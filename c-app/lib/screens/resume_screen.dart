@@ -10,6 +10,8 @@ import '../features/resume/data/resume_api.dart';
 import '../features/resume/domain/app_resume.dart';
 import '../features/resume/presentation/resume_pdf_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/resume_header.dart';
+import '../widgets/resume_card_surface.dart';
 import 'recommend_screen.dart';
 
 class ResumeScreen extends StatefulWidget {
@@ -201,44 +203,63 @@ class _ResumeScreenState extends State<ResumeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: widget.showAppBar ? AppBar(title: const Text('简历管理')) : null,
+      backgroundColor: Colors.white,
+      appBar: widget.showAppBar
+          ? AppBar(
+              title: const Text('简历管理'),
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+            )
+          : null,
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
           children: [
-            Text('我的简历', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              '选择一种方式创建，保存后可用于岗位投递',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 18),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _CreateCard(
-                      icon: Icons.document_scanner_outlined,
-                      title: _parsing ? '正在导入…' : '上传 PDF 简历',
-                      subtitle: '导入已有简历，核对后保存',
-                      onTap: _parsing ? null : _uploadPdf,
+            ResumeHeader(
+              action: PopupMenuButton<String>(
+                tooltip: '新建简历',
+                icon: const Icon(Icons.add, size: 25, color: Color(0xFF0C214C)),
+                position: PopupMenuPosition.under,
+                onSelected: (value) {
+                  if (value == 'pdf') {
+                    _uploadPdf();
+                  } else {
+                    _openEditor(AppResume(resumeName: '我的简历'));
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'pdf',
+                    enabled: !_parsing,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.document_scanner_outlined),
+                        const SizedBox(width: 12),
+                        Text(_parsing ? '正在导入…' : '上传 PDF 简历'),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _CreateCard(
-                      icon: Icons.edit_note_outlined,
-                      title: '直接输入',
-                      subtitle: '自行填写简历内容',
-                      onTap: () => _openEditor(AppResume(resumeName: '我的简历')),
+                  const PopupMenuItem(
+                    value: 'manual',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_note_outlined),
+                        SizedBox(width: 12),
+                        Text('直接输入'),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
+            if (_parsing) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              const Text('正在导入…'),
+            ],
             if (_importError != null) ...[
               const SizedBox(height: 12),
               Card(
@@ -264,18 +285,26 @@ class _ResumeScreenState extends State<ResumeScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
                   child: Text(
                     '全部简历',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: const TextStyle(
+                      color: Color(0xFF0C214C),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 Text(
                   '${_resumes.length} 份',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: const TextStyle(
+                    color: Color(0xFF7C8799),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -297,7 +326,7 @@ class _ResumeScreenState extends State<ResumeScreen> {
             else if (_resumes.isEmpty)
               const _EmptyState(
                 icon: Icons.description_outlined,
-                text: '还没有简历，请从上方选择创建方式',
+                text: '还没有简历，点击右上角新建简历',
               )
             else
               ..._resumes.map(
@@ -328,58 +357,6 @@ class _ResumeScreenState extends State<ResumeScreen> {
   }
 }
 
-class _CreateCard extends StatelessWidget {
-  const _CreateCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.canvas,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(8),
-      side: const BorderSide(color: AppColors.hairline),
-    ),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.primarySoft,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, color: AppColors.interactive),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                color: AppColors.brand,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 class _ResumeCard extends StatelessWidget {
   const _ResumeCard({
     required this.resume,
@@ -396,23 +373,54 @@ class _ResumeCard extends StatelessWidget {
   final VoidCallback onDelete;
   final bool deleting;
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => ResumeCardSurface(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              Container(
+                width: 40,
+                height: 42,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFE7F0FF), Color(0xFFD4E5FF)],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.file_copy_outlined,
+                  color: Color(0xFF0664FF),
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   resume.resumeName,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: const TextStyle(
+                    color: Color(0xFF0A163D),
+                    fontSize: 17,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               if (resume.isDefault) const _Badge(text: '默认'),
               PopupMenuButton<String>(
                 tooltip: '简历操作',
+                iconColor: const Color(0xFF0C214C),
+                padding: EdgeInsets.zero,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                constraints: const BoxConstraints(minWidth: 120),
                 enabled: !deleting,
                 onSelected: (_) => onDelete(),
                 itemBuilder: (_) => const [
@@ -430,28 +438,48 @@ class _ResumeCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 5),
-          Text(
-            resume.jobDirection.isEmpty ? '求职方向待完善' : resume.jobDirection,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
           if (resume.hasOriginalPdf) ...[
             const SizedBox(height: 6),
             TextButton(
               onPressed: onViewPdf,
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                foregroundColor: const Color(0xFF0061F5),
+                backgroundColor: const Color(0xFFEBF3FF),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 alignment: Alignment.centerLeft,
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.picture_as_pdf_outlined, size: 20),
+                  Container(
+                    width: 25,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF681C),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Icon(
+                      Icons.picture_as_pdf_rounded,
+                      size: 21,
+                      color: Colors.white,
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '查看原始 PDF：${resume.fileName ?? '简历.pdf'}',
+                      resume.fileName ?? '简历.pdf',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.5,
+                      ),
                     ),
                   ),
                   const Icon(Icons.chevron_right, size: 20),
@@ -459,16 +487,18 @@ class _ResumeCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
                     value: resume.completeness / 100,
-                    minHeight: 6,
-                    backgroundColor: AppColors.hairline,
+                    minHeight: 8,
+                    color: const Color(0xFF0565FF),
+                    backgroundColor: const Color(0xFFDCEAFF),
+                    semanticsLabel: '简历完整度',
                   ),
                 ),
               ),
@@ -476,24 +506,29 @@ class _ResumeCard extends StatelessWidget {
               Text(
                 '${resume.completeness}%',
                 style: const TextStyle(
-                  color: AppColors.interactive,
+                  color: Color(0xFF0565FF),
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerRight,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              alignment: WrapAlignment.end,
               children: [
                 TextButton.icon(
+                  style: _actionStyle,
                   onPressed: onRecommend,
                   icon: const Icon(Icons.auto_awesome_outlined, size: 17),
                   label: const Text('AI 推荐'),
                 ),
                 TextButton.icon(
+                  style: _actionStyle,
                   onPressed: onEdit,
                   icon: const Icon(Icons.edit_outlined, size: 17),
                   label: const Text('编辑简历'),
@@ -504,6 +539,15 @@ class _ResumeCard extends StatelessWidget {
         ],
       ),
     ),
+  );
+
+  static final _actionStyle = TextButton.styleFrom(
+    foregroundColor: const Color(0xFF0759F5),
+    backgroundColor: const Color(0xFFE5EFFF),
+    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+    minimumSize: const Size(0, 36),
+    shape: const StadiumBorder(),
+    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
   );
 }
 
@@ -1227,14 +1271,18 @@ class _Badge extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
     decoration: BoxDecoration(
-      color: AppColors.primarySoft,
-      borderRadius: BorderRadius.circular(4),
+      color: const Color(0xFFDCEBFF),
+      borderRadius: BorderRadius.circular(16),
     ),
     child: Text(
       text,
-      style: const TextStyle(color: AppColors.interactive, fontSize: 11),
+      style: const TextStyle(
+        color: Color(0xFF0671FF),
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
     ),
   );
 }

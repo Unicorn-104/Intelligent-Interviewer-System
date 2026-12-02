@@ -48,6 +48,9 @@ public class KbUploadController extends BaseController {
     /** 单文件上限 10MB */
     private static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
 
+    /** PDF 最大页数，防止超大/复杂文档拖垮解析 */
+    private static final int MAX_PDF_PAGES = 200;
+
     /** 可按纯文本读取的扩展名 */
     private static final Set<String> TEXT_EXT = Set.of("txt", "md", "markdown", "csv", "json", "xml",
             "yml", "yaml", "sql", "log", "java", "py", "js", "ts", "html", "css");
@@ -181,6 +184,9 @@ public class KbUploadController extends BaseController {
         }
         if ("pdf".equals(ext)) {
             try (InputStream is = file.getInputStream(); PDDocument doc = PDDocument.load(is)) {
+                if (doc.getNumberOfPages() > MAX_PDF_PAGES) {
+                    throw new IllegalArgumentException("PDF 页数超过 " + MAX_PDF_PAGES + " 页限制");
+                }
                 return new PDFTextStripper().getText(doc);
             }
         }

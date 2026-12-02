@@ -5,6 +5,7 @@ import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../features/auth/domain/auth_session.dart';
 import '../features/jobs/data/job_api.dart';
+import '../features/jobs/data/job_favorite_api.dart';
 import '../features/resume/domain/app_resume.dart';
 import '../models/job.dart';
 import '../theme/app_theme.dart';
@@ -16,10 +17,14 @@ class RecommendJobsScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.resume,
+    this.jobApi,
+    this.favoriteApi,
   });
 
   final AuthSession session;
   final AppResume resume;
+  final JobApi? jobApi;
+  final JobFavoriteApi? favoriteApi;
 
   @override
   State<RecommendJobsScreen> createState() => _RecommendJobsScreenState();
@@ -28,6 +33,7 @@ class RecommendJobsScreen extends StatefulWidget {
 class _RecommendJobsScreenState extends State<RecommendJobsScreen> {
   late final ApiClient _client;
   late final JobApi _api;
+  late final JobFavoriteApi _favoriteApi;
   List<Job> _jobs = [];
   bool _loading = true;
   String? _error;
@@ -37,7 +43,8 @@ class _RecommendJobsScreenState extends State<RecommendJobsScreen> {
   void initState() {
     super.initState();
     _client = ApiClient();
-    _api = JobApi(_client);
+    _api = widget.jobApi ?? JobApi(_client);
+    _favoriteApi = widget.favoriteApi ?? JobFavoriteApi(_client);
     _load();
   }
 
@@ -161,10 +168,13 @@ class _RecommendJobsScreenState extends State<RecommendJobsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       JobCard(
+                        key: ValueKey(job.positionId),
                         session: widget.session,
                         job: job,
                         onApply: _apply,
                         applying: _applyingId == job.positionId,
+                        homeStyle: true,
+                        favoriteApi: _favoriteApi,
                       ),
                       if (job.reason != null) _ReasonCard(text: job.reason!),
                     ],

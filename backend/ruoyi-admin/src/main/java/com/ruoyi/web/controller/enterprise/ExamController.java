@@ -3,6 +3,7 @@ package com.ruoyi.web.controller.enterprise;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +30,7 @@ import com.ruoyi.system.service.IEnterpriseSettingsService;
  *
  * @author enterprise
  */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/exam")
 public class ExamController extends BaseController
@@ -305,6 +307,14 @@ public class ExamController extends BaseController
     public AjaxResult monitorToken(@PathVariable("recordId") Long recordId)
     {
         return success(examMonitorService.proctorToken(getUserId(), recordId));
+    }
+
+    /** 指定考试安排下某候选人的最新考试记录状态（笔试通知卡片使用；无记录返回 null，表示待开始） */
+    @GetMapping("/monitor/schedule/{scheduleId}")
+    public AjaxResult monitorSchedule(@PathVariable("scheduleId") Long scheduleId,
+            @RequestParam("candidateUserId") Long candidateUserId)
+    {
+        return success(examMonitorService.scheduleStatus(getUserId(), scheduleId, candidateUserId));
     }
 
     // ==================== 成绩报告与判分 ====================
