@@ -71,6 +71,7 @@ void main() {
     await tester.pumpAndSettle();
     final tile = find.text('记忆');
     await tester.scrollUntilVisible(tile, 350);
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(SwitchListTile, '记忆'), findsNothing);
     final entry = find.ancestor(of: tile, matching: find.byType(ListTile));
     expect(

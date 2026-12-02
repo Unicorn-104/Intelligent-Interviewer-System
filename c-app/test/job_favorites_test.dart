@@ -11,6 +11,70 @@ import 'package:intelligent_interviewer/features/jobs/presentation/job_favorites
 import 'job_favorites_test_support.dart';
 
 void main() {
+  test('收藏查询超时停止加载，迟到响应不覆盖重试结果', () async {
+    final api = FakeJobFavoriteApi();
+    addTearDown(api.client.close);
+    final delayed = Completer<bool>();
+    api.onState = () => delayed.future;
+    final c = JobFavoriteController(
+      api,
+      'synthetic',
+      91,
+      requestTimeout: const Duration(milliseconds: 10),
+    );
+    addTearDown(c.dispose);
+    await c.load();
+    expect(c.loading, false);
+    expect(c.loaded, false);
+    expect(c.error, contains('超时'));
+    api.onState = () async => false;
+    await c.load();
+    delayed.complete(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(c.favorited, false);
+    expect(c.loaded, true);
+  });
+
+  test('非业务异常也会结束收藏加载，允许重试', () async {
+    final api = FakeJobFavoriteApi()
+      ..onState = () async => throw StateError('synthetic');
+    addTearDown(api.client.close);
+    final c = JobFavoriteController(api, 'synthetic', 91);
+    addTearDown(c.dispose);
+    await c.load();
+    expect(c.loading, false);
+    expect(c.error, isNotNull);
+    api.onState = () async => true;
+    await c.load();
+    expect(c.error, isNull);
+    expect(c.favorited, true);
+  });
+
+  test('收藏提交超时后先重新核对状态，不重复提交', () async {
+    final api = FakeJobFavoriteApi();
+    addTearDown(api.client.close);
+    final c = JobFavoriteController(
+      api,
+      'synthetic',
+      91,
+      requestTimeout: const Duration(milliseconds: 10),
+    );
+    addTearDown(c.dispose);
+    await c.load();
+    final delayed = Completer<bool>();
+    api.onSave = (_, _) => delayed.future;
+    expect(await c.toggle(), contains('待确认'));
+    expect(c.saving, false);
+    expect(c.loaded, false);
+    await c.toggle();
+    expect(api.saves.length, 1);
+    delayed.complete(true);
+    await Future<void>.delayed(Duration.zero);
+    api.onState = () async => true;
+    await c.load();
+    expect(c.favorited, true);
+  });
+
   test(
     'API uses bearer identity, explicit desired state and backend pagination',
     () async {

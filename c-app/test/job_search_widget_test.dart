@@ -8,6 +8,8 @@ import 'package:intelligent_interviewer/features/jobs/domain/job_search.dart';
 import 'package:intelligent_interviewer/screens/search_screen.dart';
 import 'package:intelligent_interviewer/theme/app_theme.dart';
 import 'package:intelligent_interviewer/widgets/job_card.dart';
+import 'package:intelligent_interviewer/widgets/home_job_card.dart';
+import 'job_favorites_test_support.dart';
 
 const session = AuthSession(
   token: 'synthetic',
@@ -91,12 +93,15 @@ Future<void> mount(
   double scale = 1,
   String? keyword,
   bool openFilters = false,
+  FakeJobFavoriteApi? favoriteApi,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(api.client.close);
+  final favorites = favoriteApi ?? FakeJobFavoriteApi();
+  addTearDown(favorites.client.close);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
@@ -109,6 +114,7 @@ Future<void> mount(
       home: SearchScreen(
         session: session,
         searchApi: api,
+        favoriteApi: favorites,
         initialKeyword: keyword,
         openFilters: openFilters,
       ),
@@ -118,6 +124,19 @@ Future<void> mount(
 }
 
 void main() {
+  testWidgets('搜索岗位复用首页紧凑卡片，星标收藏而非卡片直接投递', (tester) async {
+    final favorites = FakeJobFavoriteApi();
+    await mount(tester, ScenarioSearchApi(), favoriteApi: favorites);
+    expect(find.byType(HomeJobCard), findsOneWidget);
+    expect(find.text('投递'), findsNothing);
+    expect(find.text('已投递'), findsNothing);
+    expect(find.text('22–38K'), findsOneWidget);
+    expect(find.text('AI 匹配 85% · 仅供参考'), findsOneWidget);
+    await tapVisible(tester, find.byTooltip('收藏职位'));
+    expect(favorites.saves, [(1, true)]);
+    expect(find.byTooltip('取消收藏职位'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'filter selections are drafts; confirm combines, cancel and reset stay local',
     (tester) async {
@@ -143,7 +162,13 @@ void main() {
       await tapVisible(tester, find.text('工作经验'));
       await tapVisible(tester, find.widgetWithText(ChoiceChip, '3-5年'));
       await tapVisible(tester, find.text('工作经验').first);
-      expect(find.text('3-5年'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('3-5年'),
+        ),
+        findsOneWidget,
+      );
       await tapVisible(tester, find.text('所属行业'));
       await tapVisible(tester, find.widgetWithText(ChoiceChip, '互联网'));
       await tapVisible(tester, find.text('所属行业'));

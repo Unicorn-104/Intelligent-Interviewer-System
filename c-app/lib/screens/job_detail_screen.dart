@@ -9,6 +9,7 @@ import '../features/jobs/data/job_favorite_api.dart';
 import '../features/jobs/presentation/job_favorite_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/async_state_card.dart';
+import '../widgets/job_detail_visuals.dart';
 
 class JobDetailScreen extends StatefulWidget {
   const JobDetailScreen({
@@ -73,8 +74,19 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFFCFDFF),
       appBar: AppBar(
-        title: const Text('职位详情'),
+        backgroundColor: const Color(0xFFFCFDFF),
+        surfaceTintColor: Colors.transparent,
+        iconTheme: const IconThemeData(color: Color(0xFF102653)),
+        title: const Text(
+          '职位详情',
+          style: TextStyle(
+            color: Color(0xFF102653),
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         actions: [
           if (widget.session.token.isNotEmpty)
             IconButton(
@@ -103,7 +115,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         children: [
           if (widget.session.token.isNotEmpty && _favorite.error != null)
             AsyncStateCard(
@@ -119,28 +131,23 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 style: TextStyle(color: AppColors.bodySoft),
               ),
             ),
-          Text(job.title, style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 8),
-          Text(
-            job.salary,
-            style: const TextStyle(
-              color: AppColors.orange,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text('${job.city} · ${job.experience} · ${job.educationLabel}'),
-          const SizedBox(height: 20),
+          JobDetailHeader(job: job),
+          const SizedBox(height: 4),
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.primarySoft,
-              borderRadius: BorderRadius.circular(8),
+              gradient: const LinearGradient(
+                colors: [Color(0xFFEDF6FF), Color(0xFFD7E9FF)],
+              ),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               children: [
-                const Icon(Icons.auto_awesome, color: AppColors.interactive),
+                const Icon(
+                  Icons.auto_awesome,
+                  color: AppColors.interactive,
+                  size: 27,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -151,6 +158,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           color: AppColors.interactive,
+                          fontSize: 17,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -158,6 +166,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         job.matchAvailable
                             ? '简历与岗位要求契合度较高，建议投递。AI 结果仅供参考。'
                             : '暂未提供匹配评估，请结合岗位要求判断是否投递。',
+                        style: const TextStyle(
+                          color: Color(0xFF4B6485),
+                          fontSize: 13,
+                          height: 1.7,
+                        ),
                       ),
                     ],
                   ),
@@ -166,48 +179,137 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             ),
           ),
           const SizedBox(height: 26),
-          Text('职位描述', style: Theme.of(context).textTheme.titleLarge),
+          const JobDetailSectionTitle(
+            icon: Icons.description_outlined,
+            title: '职位描述',
+          ),
           const SizedBox(height: 10),
           Text(
             job.description?.isNotEmpty == true
                 ? job.description!
                 : '岗位职责和详细说明由招聘企业持续完善，请以招聘方最新信息为准。',
+            style: const TextStyle(
+              color: Color(0xFF102653),
+              fontSize: 14,
+              height: 1.8,
+            ),
           ),
           const SizedBox(height: 24),
-          Text('任职要求', style: Theme.of(context).textTheme.titleLarge),
+          const JobDetailSectionTitle(
+            icon: Icons.assignment_turned_in_outlined,
+            title: '任职要求',
+          ),
           const SizedBox(height: 10),
-          Text(
-            job.tags.isEmpty
-                ? '具体任职要求请与招聘方进一步确认。'
-                : job.tags.map((tag) => '• 熟悉或掌握 $tag').join('\n'),
-          ),
-          const SizedBox(height: 24),
-          Card(
-            child: ListTile(
-              onTap:
-                  widget.session.token.isNotEmpty &&
-                      job.companyId != null &&
-                      job.companyId! > 0
-                  ? () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CompanyScreen(
-                          session: widget.session,
-                          companyId: job.companyId!,
+          if (job.tags.isEmpty)
+            const Text('具体任职要求请与招聘方进一步确认。')
+          else
+            for (final tag in job.tags)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 9, right: 9, left: 3),
+                      child: Icon(
+                        Icons.circle,
+                        size: 6,
+                        color: AppColors.interactive,
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '熟悉或掌握 $tag',
+                        style: const TextStyle(
+                          color: Color(0xFF102653),
+                          fontSize: 14,
+                          height: 1.7,
                         ),
                       ),
-                    )
-                  : null,
-              contentPadding: const EdgeInsets.all(16),
-              leading: CircleAvatar(
-                backgroundColor: job.accent,
-                child: Text(
-                  job.company.isEmpty ? '企' : job.company.substring(0, 1),
-                  style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
                 ),
               ),
-              title: Text(job.company),
-              subtitle: Text(job.companyVerified ? '认证企业' : '企业信息待认证'),
-              trailing: const Icon(Icons.chevron_right),
+          const SizedBox(height: 24),
+          Card(
+            elevation: 0,
+            color: Colors.white,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Stack(
+              children: [
+                const Positioned(
+                  right: 8,
+                  bottom: 0,
+                  width: 116,
+                  height: 68,
+                  child: CustomPaint(painter: JobCompanyBackdrop()),
+                ),
+                ListTile(
+                  onTap: job.companyId != null && job.companyId! > 0
+                      ? () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CompanyScreen(
+                              session: widget.session,
+                              companyId: job.companyId!,
+                            ),
+                          ),
+                        )
+                      : null,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  leading: CircleAvatar(
+                    radius: 21,
+                    backgroundColor: job.accent,
+                    child: Text(
+                      job.company.isEmpty ? '企' : job.company.substring(0, 1),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                  title: Text(
+                    job.company,
+                    style: const TextStyle(
+                      color: Color(0xFF102653),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          job.companyVerified
+                              ? Icons.verified
+                              : Icons.shield_outlined,
+                          color: job.companyVerified
+                              ? AppColors.interactive
+                              : AppColors.muted,
+                          size: 15,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            job.companyVerified ? '认证企业' : '企业信息待认证',
+                            style: const TextStyle(
+                              color: Color(0xFF8290A6),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: Color(0xFF102653),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -217,6 +319,16 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           : SafeArea(
               minimum: const EdgeInsets.fromLTRB(20, 10, 20, 12),
               child: FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
+                  disabledBackgroundColor: const Color(0xFFE0E5ED),
+                  disabledForegroundColor: const Color(0xFF8793A5),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 onPressed:
                     _applied ||
                         _applying ||

@@ -1,6 +1,7 @@
 # 仅跟踪项目源码目录；忽略根目录下的其他内容
 /*
 !/.gitignore
+!/AGENTS.md
 !/backend/
 !/c-app/
 !/admin_pc/
