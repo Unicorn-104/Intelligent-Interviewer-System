@@ -68,5 +68,5 @@
 ## 提交与交付
 
 - [x] C1 已按改动面拆分提交：docs、后端会议权限、schedule 租户校验、企业 PC、候选人 PC、企业 App；大文件 ConferenceServiceImpl 的多问题改动合并为一个安全加固提交并在正文逐项列明
-- [ ] C2 推送 `fix/late-bugfix-YLX`
-- [ ] C3 更新 PR #154 说明（含验证结果、未完成项），未验收保持 Draft
+- [x] C2 已推送 `fix/late-bugfix-YLX`（`93dd29f6..dd6cb83e`，快进推送）
+- [x] C3 阻塞：`origin/dev` 已包含 “Merge pull request #154”，PR #154 已合入，无法再更新；本轮提交需新建 `fix/late-bugfix-YLX -> dev` PR（本机无 gh CLI，需人工创建），保持 Draft 直至运行时用例补测
