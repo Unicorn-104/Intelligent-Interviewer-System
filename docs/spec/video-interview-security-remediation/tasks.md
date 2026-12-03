@@ -51,6 +51,19 @@
 
 **门禁**：编译通过；安全用例符合预期。
 
+## P3 低风险加固
+
+- [x] P3-L1-1 企业侧会议接口补充 `@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")`（会议链接/面试官/提词器/接管/往轮评价/录制与存储）
+- [x] P3-L1-2 候选人仍使用的接口不加角色注解，保持登录 + 参与者校验
+- [x] P3-L2-1 `ConferenceAsrWebSocketConfig` 移除 `setAllowedOriginPatterns("*")`
+- [x] P3-L2-2 新增 Origin 握手校验：同源放行、无 Origin 放行、其余按 `conference.asr.allowed-origin-patterns` 匹配（默认本机）
+- [x] P3-L3-1 评估 `roomToken`：非入会凭证，`/link/join` 仍需登录 + `requireAccess`；票据化会使提前邀约链接失效，故保持语义并记录
+- [x] P3-L4-1 核对 `ResourcesConfig.corsFilter()`：已仅允许本机 Origin，生产同源无需跨域，无需改动
+- [x] P3-L5-1 `EnterpriseSettingsServiceImpl` 初始密码改用 `SecureRandom`
+- [x] P3-L5-2 `KaptchaTextCreator` 验证码算式改用 `SecureRandom`
+
+**门禁**：后端编译通过；角色注解不影响候选人链路；Origin 白名单不阻断原生客户端。
+
 ## 最终验证
 
 - [x] V1 后端编译通过（exit 0）。定向测试 `InterviewScheduleServiceImplTest` 29 项因测试内嵌 H2 建表缺少 `t_process_instance.pin_id` 失败，属既有测试夹具与生产 mapper 漂移，本轮未改该 SQL
@@ -58,6 +71,7 @@
 - [x] V3 e-app 变更文件 `flutter analyze` 输出 “No issues found!”；全量 analyze 的 21 条 info 级提示均在未改动文件，属既有问题
 - [x] V4 安全用例：已完成静态核对（静态目录 denyAll、签名/过期/Range、权限分支、脱敏、常量时间比较、企业策略回落）；依赖运行时后端的用例需重启后端，未在本轮执行，已列为未执行项
 - [x] V5 手工全流程回归：未执行，原因见 V4；不影响代码层验证结论
+- [x] V7 P3 后端编译通过（`mvn -pl ruoyi-system,ruoyi-admin -am -DskipTests compile`，exit 0）；P3 仅后端改动，前端与 Flutter 无需重新构建。运行时用例（候选人角色访问企业接口被拒、浏览器异源 WebSocket 被拒、原生客户端字幕正常）需重启新后端后补测
 
 ## 数据清理
 

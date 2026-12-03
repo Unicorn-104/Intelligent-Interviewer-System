@@ -7,8 +7,8 @@
 | 目标 | 修复视频面试管理全流程已确认的安全隐患，业务链路与页面行为保持不变 |
 | 分支 | `fix/late-bugfix-YLX`（同步 `origin/dev`，仅推该分支，经 PR 合入 `dev`） |
 | 范围 | `backend/`、`enterprise_pc/RuoYi-Vue3`、`user-PC`、`e-app` |
-| 本轮实施 | P0 + P1 + P2 |
-| 不实施 | P3（L1–L5）、数据库 DDL、生产发布、历史数据迁移、录制过期自动清理 |
+| 本轮实施 | P0 + P1 + P2 + P3 |
+| 不实施 | 数据库 DDL、生产发布、历史数据迁移、录制过期自动清理 |
 | 前置决策 | 移除下载验证码，统一为“登录+录制权限校验后返回 10 分钟签名短链” |
 | 开发者缩写 | `YLX` |
 
@@ -180,6 +180,40 @@ join t_pos p on p.pos_id = s.ses_position_id
 where r.rcd_egress_id = #{egressId} limit 1
 ```
 
+### 4.4 P3 —— 低风险加固
+
+#### L1 企业侧会议接口方法级权限
+
+`ConferenceController` 中仅企业角色可用的接口补充 `@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")`：
+
+- 会议链接与面试官管理：`POST /link`、`GET /link/positions`、`GET /interviewers`、`GET /interviewer/notices`、`POST /interviewer/notices/{id}/respond`、`POST /interviewer/notices/{id}/conflict`、`PUT /session/{id}/interviewers`、`POST /session/{id}/interviewers/notify`、`POST /session/{id}/interviewer/join`、`POST /session/{id}/interviewer/transfer`
+- 提词器与会中面试官：`GET /session/{id}/copilot`、`POST /session/{id}/copilot/{id}/handle`、`GET /session/{id}/question-hints`、`POST /session/{id}/question-hints/feedback`、`POST /session/{id}/takeover`、`GET /session/{id}/previous-reviews`
+- 录制与存储：`GET /recordings`、`GET /recordings/storage`、`GET /recordings/{id}`、`POST /recordings/{id}/access`、`POST /recordings/{id}/download`、`GET /storage-policy`、`PUT /storage-policy`、`POST /session/{id}/recording/start`、`POST /session/{id}/recording/stop`
+
+候选人仍在使用的 `schedule`、`session/current`、`link/verify|join`、`session/{id}`、`waiting-room`、`participant-state`、`environment-check`、`consent`、`start`、`progress`、`answers`、`media`、`heartbeat`、`captions`、`asr/*`、`finish/abort`、`result/report` 不加角色注解，继续由登录 + `requireAccess` / `requireParticipant` 校验。
+
+#### L2 ASR WebSocket Origin 白名单
+
+`ConferenceAsrWebSocketConfig` 移除 `.setAllowedOriginPatterns("*")`，改为自定义 `HandshakeInterceptor`：
+
+- 新增配置 `conference.asr.allowed-origin-patterns`，默认 `http://localhost:[*],https://localhost:[*],http://127.0.0.1:[*],https://127.0.0.1:[*]`。
+- Origin 与请求 Host 同源直接放行；无 Origin 的原生客户端继续放行（仍依赖一次性票据 + 场次/角色校验）；其余 Origin 按白名单匹配，不匹配则拒绝握手。
+- 生产前后端不同源时需显式配置该属性。
+
+#### L3 会议 token 明文（评估后保持语义）
+
+`roomToken` 是场次查找标识而非入会凭证：`/link/verify` 仅返回脱敏信息，`/link/join` 仍需登录并 `requireAccess` 校验参与者。改为短时一次性票据会使提前发送的邀约链接失效，故不实施票据化；维持“稳定链接 + 登录 + 参与者校验”，且不在日志中输出 token。
+
+#### L4 生产 CORS 收敛
+
+`ResourcesConfig.corsFilter()` 已仅允许 `localhost`/`127.0.0.1` 任意端口；生产同源部署无需跨域，本轮不改动。
+
+#### L5 SecureRandom
+
+- `EnterpriseSettingsServiceImpl.inviteMember` 初始密码改用 `SecureRandom`（`100000 + nextInt(900000)`，取值区间不变）。
+- `KaptchaTextCreator` 验证码算式改用 `SecureRandom`。
+- `SmsCodeService` 已使用 `SecureRandom`；`roomToken` 与 ASR 票据使用 `UUID.randomUUID()`（内部 SecureRandom），无需改动。
+
 ## 5. 验证方案
 
 ### 5.1 自动化
@@ -232,6 +266,9 @@ cd e-app; flutter analyze
 9. `fix(conference): 存储策略仅企业管理员可修改`（M2）
 10. `fix(conference): 匿名会议链接校验脱敏`（M3）
 11. `fix(conference): Webhook 常量时间校验并读取企业保留策略`（M5）
+12. `fix(conference): 企业侧会议接口增加角色校验`（L1）
+13. `fix(conference): 实时字幕 WebSocket 增加 Origin 白名单`（L2）
+14. `fix(system): 初始化密码与验证码改用 SecureRandom`（L5）
 
 每个 commit 正文写明：问题现象、根因、改动内容、验证结果、回滚方式。
 
@@ -245,7 +282,7 @@ cd e-app; flutter analyze
 ## 9. 完成定义（DoD）
 
 - [ ] V0 基线通过（当前：后端编译 exit 0）
-- [ ] P0/P1/P2 全部实施
+- [ ] P0/P1/P2/P3 全部实施
 - [ ] 后端编译 + 定向测试通过
 - [ ] 企业端 `build:prod` 通过
 - [ ] e-app `flutter analyze` 通过
