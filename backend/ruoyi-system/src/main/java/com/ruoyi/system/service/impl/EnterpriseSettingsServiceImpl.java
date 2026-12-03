@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import java.security.SecureRandom;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +25,8 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
 {
     private static final String EXAM_FORCE_REGENERATE = "enterprise.exam.analysis.force-regenerate";
     private static final String SCREENING_ANALYSIS_MODE = "enterprise.screening.analysis.mode";
+
+    private static final SecureRandom RANDOM = new SecureRandom();
     @Autowired
     private EnterpriseSettingsMapper settingsMapper;
 
@@ -150,7 +153,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         {
             throw new ServiceException("登录账号已存在");
         }
-        String initPassword = "Recruit@" + (int) ((Math.random() * 9 + 1) * 100000);
+        String initPassword = "Recruit@" + (100000 + RANDOM.nextInt(900000));
         settingsMapper.insertUser(userName, nickName, email, SecurityUtils.encryptPassword(initPassword));
         Long userId = settingsMapper.selectUserIdByName(userName);
         settingsMapper.insertBinding(userId, companyId, StringUtils.isEmpty(dept) ? "未分配" : dept);
