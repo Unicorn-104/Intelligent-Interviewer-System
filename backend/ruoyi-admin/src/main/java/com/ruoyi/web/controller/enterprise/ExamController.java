@@ -70,7 +70,7 @@ public class ExamController extends BaseController
     @GetMapping("/questions/{questionId}")
     public AjaxResult question(@PathVariable("questionId") Long questionId)
     {
-        return success(examService.getQuestion(questionId));
+        return success(examService.getQuestion(questionId, getUserId()));
     }
 
     /** 新增题目（归属当前企业题库） */
@@ -120,7 +120,7 @@ public class ExamController extends BaseController
                 .get("forceRegenerate"));
         if (!force && questionId != null)
         {
-            Map<String, Object> question = examService.getQuestion(questionId);
+            Map<String, Object> question = examService.getQuestion(questionId, getUserId());
             String analysis = question.get("analysis") == null ? "" : String.valueOf(question.get("analysis")).trim();
             if (!analysis.isEmpty())
             {

@@ -38,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,6 +53,12 @@ import java.util.regex.Pattern;
 public class ExamQuestionImportParser
 {
     private static final String ENC_PREFIX = "ENC:";
+
+    /** 导入限制：防止超大文件/异常格式造成解析资源耗尽 */
+    private static final int MAX_FILES = 20;
+    private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
+    private static final int MAX_QUESTIONS_PER_FILE = 2000;
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(".docx", ".xlsx", ".pdf", ".txt", ".md", ".csv");
 
     /** 题号：1. / 1、 / 1) / 第1题 / Q1 / 题目1 */
     private static final Pattern QUESTION_START = Pattern.compile(
@@ -98,6 +105,10 @@ public class ExamQuestionImportParser
         {
             throw new ServiceException("请选择文件", 400);
         }
+        if (files.length > MAX_FILES)
+        {
+            throw new ServiceException("单次最多上传 " + MAX_FILES + " 个文件", 400);
+        }
         List<Map<String, Object>> items = new ArrayList<>();
         List<Map<String, Object>> fileLogs = new ArrayList<>();
         for (MultipartFile f : files)
@@ -109,9 +120,31 @@ public class ExamQuestionImportParser
             String name = f.getOriginalFilename() == null ? "unknown" : f.getOriginalFilename();
             Map<String, Object> log = new LinkedHashMap<>();
             log.put("name", name);
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (ALLOWED_EXTENSIONS.stream().noneMatch(lower::endsWith))
+            {
+                log.put("status", "error");
+                log.put("message", "不支持的文件类型，仅支持 docx/xlsx/pdf/txt/md/csv");
+                fileLogs.add(log);
+                continue;
+            }
+            if (f.getSize() > MAX_FILE_BYTES)
+            {
+                log.put("status", "error");
+                log.put("message", "单个文件不能超过 10MB");
+                fileLogs.add(log);
+                continue;
+            }
             try
             {
                 List<Map<String, Object>> rows = parseFile(name, f);
+                if (rows.size() > MAX_QUESTIONS_PER_FILE)
+                {
+                    log.put("status", "error");
+                    log.put("message", "单个文件最多解析 " + MAX_QUESTIONS_PER_FILE + " 题");
+                    fileLogs.add(log);
+                    continue;
+                }
                 log.put("count", rows.size());
                 log.put("status", "ok");
                 for (Map<String, Object> row : rows)
