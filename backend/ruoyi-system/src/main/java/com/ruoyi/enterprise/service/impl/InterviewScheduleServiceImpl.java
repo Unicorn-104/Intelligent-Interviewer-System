@@ -556,6 +556,8 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
         {
             throw new ServiceException("预约记录不存在");
         }
+        // 预约必须属于当前企业岗位，避免跨租户按 ID 触发提醒
+        requireJob(userId, requiredId(appointment.get("positionId")));
         // UC-07 步骤11：向候选人发送提醒（写入系统消息，消息类型枚举口径 P7 与通知模块对齐）
         scheduleMapper.insertReminderMessage(
                 Long.valueOf(String.valueOf(appointment.get("candidateUserId"))),
