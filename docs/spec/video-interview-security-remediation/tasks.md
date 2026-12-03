@@ -84,3 +84,6 @@
 - [x] C1 已按改动面拆分提交：docs、后端会议权限、schedule 租户校验、企业 PC、候选人 PC、企业 App；大文件 ConferenceServiceImpl 的多问题改动合并为一个安全加固提交并在正文逐项列明
 - [x] C2 已推送 `fix/late-bugfix-YLX`（`93dd29f6..dd6cb83e`，快进推送）
 - [x] C3 阻塞：`origin/dev` 已包含 “Merge pull request #154”，PR #154 已合入，无法再更新；本轮提交需新建 `fix/late-bugfix-YLX -> dev` PR（本机无 gh CLI，需人工创建），保持 Draft 直至运行时用例补测
+- [x] C4 P3 拆分提交：`d861c79b` docs、`54525b6a` L1 角色校验、`87a4686f` L2 Origin 白名单、`9dd4abae` L5 SecureRandom
+- [x] C5 推送 `fix/late-bugfix-YLX`（P3 提交快进推送）
+- [x] C6 P3 仅后端改动，未新增测试数据；运行时安全用例仍需重启新后端后补测
