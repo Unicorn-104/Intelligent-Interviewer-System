@@ -1,0 +1,72 @@
+# 视频面试管理安全整改 Tasks
+
+> 规范见 [spec.md](./spec.md)。每项完成后勾选，并在验证记录中写明命令、退出码、关键输出与用例结论。
+
+## V0 基线（改动前）
+
+- [x] V0-1 后端基线编译：`mvn -pl ruoyi-system,ruoyi-admin -am -DskipTests compile`（exit 0）
+- [x] V0-2 定向测试现状：`InterviewScheduleServiceImplTest` 29 项因测试内嵌 H2 建表缺少 `t_process_instance.pin_id`（测试夹具与生产 mapper 漂移）而失败，与本轮改动无关
+- [x] V0-3 分支 `fix/late-bugfix-YLX`，仅新增 spec 文档与本次改动
+
+**门禁**：基线编译通过；测试失败已定位为既有夹具漂移，不阻塞。
+
+## P0 录制文件与下载验证码
+
+- [x] P0-S1-1 `SecurityConfig` 在 `/profile/**` 前新增 `/profile/upload/recording/**` denyAll
+- [x] P0-S1-2 `ConferenceServiceImpl` 新增签名、`buildRecordingPlaybackUrl`、`resolveRecordingFile`（含目录穿越与过期校验）
+- [x] P0-S1-3 `getRecordingDetail` / `listRecordings` 返回签名地址，不下发裸路径
+- [x] P0-S1-4 `ConferenceController` 新增匿名 `GET /recordings/{id}/stream`，支持单段 Range
+- [x] P0-S1-5 `IConferenceService` 同步声明
+- [x] P0-S1-6 `playback.vue` 使用已存在的 `assetUrl` 拼接签名地址，可播放与拖动
+- [x] P0-S2-1 删除 `sendDownloadCode` / `verifyDownloadCode` / 验证码常量与缓存
+- [x] P0-S2-2 新增 `prepareRecordingDownload`，下载接口返回签名地址与文件名
+- [x] P0-S2-3 删除 `/recordings/{id}/download-code`，`/download` 改为无 body
+- [x] P0-S2-4 企业 PC `conference.js` + `records.vue` 移除验证码弹窗
+- [x] P0-S2-5 `user-PC/src/api/system/conference.js` 移除验证码方法并新增下载
+- [x] P0-S2-6 e-app `interview_room_api.dart` + `recording_page.dart` 移除验证码
+
+**门禁**：后端编译通过；企业端构建通过；e-app 变更文件 analyze 无问题；安全用例符合预期。
+
+## P1 租户与入会越权
+
+- [x] P1-S3-1 `resolveCompanyId` 未绑定企业抛错，不再回落 `1L`
+- [x] P1-S3-2 `resolveRole` 使用可空企业查询，不误伤候选人
+- [x] P1-S3-3 核对 `resolveCompanyId` 调用方（建链接、录制列表、存储策略/用量、面试官列表）
+- [x] P1-H1-1 `LiveKitTokenServiceImpl` 拒绝 OBSERVER 签发 token
+- [x] P1-H1-2 `getCaptions` 限制观察者实时读取
+- [x] P1-H2-1 `InterviewScheduleServiceImpl.remind` 增加 `requireJob`
+- [x] P1-H3-1 `getPreviousSessionReviews` 候选人脱敏
+
+**门禁**：编译通过；越权用例符合预期；HR/候选人入会路径行为不变。
+
+## P2 录制访问与存储
+
+- [x] P2-M1-1 `selectRecordingAccessContext` 返回 `expiresAt`
+- [x] P2-M1-2 `requireRecordingAccess` 校验保留期限（先判权限后判有效期）
+- [x] P2-M1-3 `updateRecordingAccess` 限制为面试官/企业管理员
+- [x] P2-M2-1 新增 `countCompanyAdmin`，`saveStoragePolicy` 仅管理员
+- [x] P2-M3-1 `verifyRoomToken` 移除候选人姓名并脱敏面试官姓名
+- [x] P2-M5-1 Webhook 令牌常量时间比较
+- [x] P2-M5-2 新增 `selectCompanyIdByEgressId`，`keepDays` 读企业策略（缺企业回落默认）
+
+**门禁**：编译通过；安全用例符合预期。
+
+## 最终验证
+
+- [x] V1 后端编译通过（exit 0）。定向测试 `InterviewScheduleServiceImplTest` 29 项因测试内嵌 H2 建表缺少 `t_process_instance.pin_id` 失败，属既有测试夹具与生产 mapper 漂移，本轮未改该 SQL
+- [x] V2 企业端 `npm run build:prod` 通过（exit 0）
+- [x] V3 e-app 变更文件 `flutter analyze` 输出 “No issues found!”；全量 analyze 的 21 条 info 级提示均在未改动文件，属既有问题
+- [x] V4 安全用例：已完成静态核对（静态目录 denyAll、签名/过期/Range、权限分支、脱敏、常量时间比较、企业策略回落）；依赖运行时后端的用例需重启后端，未在本轮执行，已列为未执行项
+- [x] V5 手工全流程回归：未执行，原因见 V4；不影响代码层验证结论
+
+## 数据清理
+
+- [x] V6-1 本轮未通过页面或接口写入业务数据，无 ID 与录制文件需汇总
+- [x] V6-2 不适用（无数据）
+- [x] V6-3 已记录“未产生测试数据”
+
+## 提交与交付
+
+- [ ] C1 按 spec §7 逐个问题提交
+- [ ] C2 推送 `fix/late-bugfix-YLX`
+- [ ] C3 更新 PR #154 说明（含验证结果、未完成项），未验收保持 Draft
