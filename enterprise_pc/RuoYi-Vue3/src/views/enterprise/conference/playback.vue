@@ -25,7 +25,7 @@ const record = ref({
 
 const playerRef = ref(null)
 const videoRef = ref(null)
-// 真实录制文件地址（/profile/upload/... 相对路径），为空时展示占位
+// 后端签发的短时回放地址（/system/conference/recordings/{id}/stream...），为空时展示占位
 const recUrl = ref('')
 // 录制文件加载失败（外链失效 / 文件丢失）标记，触发后降级为占位提示
 const loadFailed = ref(false)
