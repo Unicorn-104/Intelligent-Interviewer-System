@@ -88,6 +88,8 @@ public class ConferenceServiceImpl implements IConferenceService
     private static final String RECORDING_RELATIVE_ROOT = "upload/recording/";
     /** 面试问题参考提示：无提纲时按岗位技能生成的提示条数上限 */
     private static final int MAX_QUESTION_HINTS = 6;
+    /** 单场面试面试官人数上限，避免一次请求写入过多面试官关联 */
+    private static final int MAX_INTERVIEWERS = 20;
     /** 非主面试官允许兜底开启面试的宽限期（毫秒）：预约开始时间后 5 分钟 */
     private static final long START_GRACE_MS = 5 * 60 * 1000L;
 
@@ -367,7 +369,7 @@ public class ConferenceServiceImpl implements IConferenceService
             LinkedHashSet<Long> merged = new LinkedHashSet<>(
                     conferenceMapper.selectAppointmentInterviewerIds(appointmentId));
             merged.addAll(selected);
-            selected = new ArrayList<>(merged);
+            selected = normalizeInterviewers(new ArrayList<>(merged));
         }
         // 阶段预约已指派多位面试官时自动采用「AI + 多面试官」模式，避免旧客户端仍传 mode=2 被误拦。
         if (selected.size() > 1 && interviewMode == MODE_AI_ONE)
@@ -584,7 +586,7 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     /**
-     * 面试官ID去重并剔除空值
+     * 面试官ID去重、剔除空值并校验人数上限
      */
     private List<Long> normalizeInterviewers(List<Long> interviewerIds)
     {
@@ -598,6 +600,10 @@ public class ConferenceServiceImpl implements IConferenceService
                     set.add(id);
                 }
             }
+        }
+        if (set.size() > MAX_INTERVIEWERS)
+        {
+            throw new ServiceException("单场面试最多选择" + MAX_INTERVIEWERS + "位面试官");
         }
         return new ArrayList<>(set);
     }
