@@ -69,4 +69,5 @@
 
 - [x] 每个问题一个 Conventional Commit，正文含现象、根因、改动、验证结果。
 - [x] 提交本目录 spec/tasks/checklist 文档。
-- [ ] 推送 `fix/late-bugfix-YLX` 并创建/更新到 `dev` 的 PR —— 待执行；PR 需注明 `origin/dev` 未包含上一轮笔试整改提交、R7 环境阻塞、H2 测试 DDL 漂移，未完成项保持 Draft。
+- [x] 推送 `fix/late-bugfix-YLX`：`640bf5fc..6ed27c20` 已推送到 `origin/fix/late-bugfix-YLX`。
+- [ ] 创建到 `dev` 的 PR —— 未完成：本机无 `gh` CLI 且无 GitHub Token；需人工通过 https://github.com/Unicorn-104/Intelligent-Interviewer-System/compare/dev...fix/late-bugfix-YLX?expand=1 创建，注明 `origin/dev` 未包含上一轮笔试整改提交、R7 环境阻塞、H2 测试 DDL 漂移，未完成项保持 Draft。

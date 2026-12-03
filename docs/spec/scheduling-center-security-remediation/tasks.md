@@ -67,4 +67,5 @@
 - [x] T6.2 按 spec 第 9 节逐项提交 Conventional Commit（正文含现象、根因、验证结果）。
 - [x] T6.3 提交本 spec、tasks、checklist 文档。
 - [ ] T6.4 推送 `fix/late-bugfix-YLX`，创建/更新到 `dev` 的 PR；未完成项标注 Draft。
+  - 结果：已推送 `640bf5fc..6ed27c20` 到 `origin/fix/late-bugfix-YLX`；本机无 `gh` CLI 且无 GitHub Token，未能自动创建 PR。需人工打开 https://github.com/Unicorn-104/Intelligent-Interviewer-System/compare/dev...fix/late-bugfix-YLX?expand=1 创建 PR，并按本清单标注 R7 阻塞、H2 DDL 漂移与 `origin/dev` 分支偏差，保持 Draft。
 - [x] T6.5 汇总最终报告：改动文件、验证结果、清理结果、遗留项（P2/P3、R7 环境阻塞、分支偏差）。
