@@ -113,11 +113,15 @@ public class SendCenterServiceImpl implements ISendCenterService
         return result;
     }
 
-    /** 当前登录用户所属企业，缺失时沿用系统默认企业口径 */
+    /** 当前用户所属企业；未绑定企业时拒绝访问，禁止回落默认企业造成跨租户越权 */
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
     }
 
     private static Long asLong(Object value)
