@@ -16,6 +16,7 @@ import org.springframework.http.HttpRange;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -97,6 +98,7 @@ public class ConferenceController extends BaseController
     /**
      * HR 生成 / 复用会议链接
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/link")
     public AjaxResult createLink(@RequestBody Map<String, Object> body)
     {
@@ -109,6 +111,7 @@ public class ConferenceController extends BaseController
     /**
      * 当前用户收到的面试邀约通知（消息中心「面试预约通知」系统会话）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/interviewer/notices")
     public AjaxResult interviewerNotices()
     {
@@ -118,6 +121,7 @@ public class ConferenceController extends BaseController
     /**
      * 面试官回应邀约：接受或拒绝被指派
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/interviewer/notices/{sessionId}/respond")
     public AjaxResult respondInterviewNotice(@PathVariable Long sessionId, @RequestBody Map<String, Object> body)
     {
@@ -128,6 +132,7 @@ public class ConferenceController extends BaseController
     /**
      * 面试官把时间冲突反馈给主面试官
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/interviewer/notices/{sessionId}/conflict")
     public AjaxResult notifyPrimaryConflict(@PathVariable Long sessionId, @RequestBody(required = false) Map<String, Object> body)
     {
@@ -138,6 +143,7 @@ public class ConferenceController extends BaseController
     /**
      * 主面试官更换本场面试官
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PutMapping("/session/{sessionId}/interviewers")
     public AjaxResult replaceInterviewers(@PathVariable Long sessionId, @RequestBody Map<String, Object> body)
     {
@@ -148,6 +154,7 @@ public class ConferenceController extends BaseController
     /**
      * 主面试官改期后重新通知面试官确认时间
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/interviewers/notify")
     public AjaxResult notifyInterviewers(@PathVariable Long sessionId)
     {
@@ -157,6 +164,7 @@ public class ConferenceController extends BaseController
     /**
      * 本企业全体在职用户（HR 发起面试时选择面试官）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/interviewers")
     public AjaxResult interviewers()
     {
@@ -166,6 +174,7 @@ public class ConferenceController extends BaseController
     /**
      * 面试官加入会议（后到面试官点击「加入本次面试」）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/interviewer/join")
     public AjaxResult interviewerJoin(@PathVariable Long sessionId)
     {
@@ -175,6 +184,7 @@ public class ConferenceController extends BaseController
     /**
      * 移交主面试官
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/interviewer/transfer")
     public AjaxResult interviewerTransfer(@PathVariable Long sessionId, @RequestBody Map<String, Object> body)
     {
@@ -184,6 +194,7 @@ public class ConferenceController extends BaseController
     /**
      * 候选人在本企业投递过的岗位（HR 发起面试时选择岗位）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/link/positions")
     public AjaxResult linkPositions(@RequestParam Long peerUserId)
     {
@@ -303,6 +314,7 @@ public class ConferenceController extends BaseController
     /**
      * 增量拉取提词器建议
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/session/{sessionId}/copilot")
     public AjaxResult copilot(@PathVariable Long sessionId,
             @RequestParam(required = false) Integer afterSequence,
@@ -314,6 +326,7 @@ public class ConferenceController extends BaseController
     /**
      * 面试问题参考提示：优先返回本场次面试提纲，无提纲时按岗位技能生成
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/session/{sessionId}/question-hints")
     public AjaxResult questionHints(@PathVariable Long sessionId)
     {
@@ -323,6 +336,7 @@ public class ConferenceController extends BaseController
     /**
      * 面试问题参考提示偏好反馈（adopt-采纳，ignore-忽略）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/question-hints/feedback")
     public AjaxResult hintFeedback(@PathVariable Long sessionId, @RequestBody Map<String, Object> body)
     {
@@ -332,6 +346,7 @@ public class ConferenceController extends BaseController
     /**
      * 处理提词器建议（adopt-采纳，edit-编辑后采纳，ignore-忽略）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/copilot/{id}/handle")
     public AjaxResult handleCopilot(@PathVariable Long sessionId, @PathVariable Long id,
             @RequestBody Map<String, Object> body)
@@ -342,6 +357,7 @@ public class ConferenceController extends BaseController
     /**
      * HR 接管 / 交还（start-接管，end-交还）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/takeover")
     public AjaxResult takeover(@PathVariable Long sessionId, @RequestBody Map<String, Object> body)
     {
@@ -389,6 +405,7 @@ public class ConferenceController extends BaseController
     /**
      * 往轮面试总结：同候选人同岗位、早于当前场次的已结束场次评估摘要（会议中面试官查看）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/session/{sessionId}/previous-reviews")
     public AjaxResult previousReviews(@PathVariable Long sessionId)
     {
@@ -398,6 +415,7 @@ public class ConferenceController extends BaseController
     /**
      * 录制文件列表（企业范围内，一场面试多次录制各为一条）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/recordings")
     public AjaxResult recordings(@RequestParam(required = false) Long recordingId,
             @RequestParam(required = false) Long sessionId,
@@ -421,6 +439,7 @@ public class ConferenceController extends BaseController
     /**
      * 存储空间占用
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/recordings/storage")
     public AjaxResult storage()
     {
@@ -430,6 +449,7 @@ public class ConferenceController extends BaseController
     /**
      * 回放详情（含时间轴 / 章节打点）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/recordings/{recordingId}")
     public AjaxResult playback(@PathVariable Long recordingId)
     {
@@ -439,6 +459,7 @@ public class ConferenceController extends BaseController
     /**
      * 更新录制访问授权
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/recordings/{recordingId}/access")
     public AjaxResult access(@PathVariable Long recordingId, @RequestBody Map<String, Object> body)
     {
@@ -449,6 +470,7 @@ public class ConferenceController extends BaseController
     /**
      * 生成录制下载地址（登录 + 录制权限校验后返回短时签名地址）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/recordings/{recordingId}/download")
     public AjaxResult download(@PathVariable Long recordingId)
     {
@@ -499,6 +521,7 @@ public class ConferenceController extends BaseController
     /**
      * 查询录制存储策略
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @GetMapping("/storage-policy")
     public AjaxResult storagePolicy()
     {
@@ -508,6 +531,7 @@ public class ConferenceController extends BaseController
     /**
      * 保存录制存储策略
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PutMapping("/storage-policy")
     public AjaxResult saveStoragePolicy(@RequestBody Map<String, Object> body)
     {
@@ -518,6 +542,7 @@ public class ConferenceController extends BaseController
     /**
      * 开始录制（LiveKit Egress 服务端房间合成录制，仅主面试官可操作）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/recording/start")
     public AjaxResult startRecording(@PathVariable Long sessionId)
     {
@@ -527,6 +552,7 @@ public class ConferenceController extends BaseController
     /**
      * 停止录制（停止 Egress 任务，文件落盘结果由 Webhook 回填）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
     @PostMapping("/session/{sessionId}/recording/stop")
     public AjaxResult stopRecording(@PathVariable Long sessionId)
     {
