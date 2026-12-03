@@ -272,8 +272,10 @@ class _JobDetailPageState extends State<JobDetailPage>
       await Future.wait([_loadWorkflow(), _loadDetail()]);
       return true;
     } catch (error) {
+      final message = jobDetailError(error);
       if (mounted) {
-        setState(() => _workflow.error = jobDetailError(error));
+        setState(() => _workflow.error = message);
+        showCompactError(context, message);
       }
       return false;
     } finally {

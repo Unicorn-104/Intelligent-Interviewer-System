@@ -98,6 +98,65 @@ void main() {
     expect(request.method, 'POST');
     expect(request.data, {'sessionId': 8, 'type': 1, 'content': '合成发送'});
   });
+  test('聊天历史分页使用beforeId读取更早记录并保留hasMore', () async {
+    http.adapter.body = {
+      'code': 200,
+      'data': {
+        'items': [
+          {
+            'messageId': 37,
+            'isMine': false,
+            'type': 1,
+            'content': '第二页较早消息',
+            'sendTime': '2026-10-18 09:29',
+          },
+          {
+            'messageId': 36,
+            'isMine': true,
+            'type': 1,
+            'content': '第二页首条消息',
+            'sendTime': '2026-10-18 09:28',
+          },
+        ],
+        'hasMore': true,
+      },
+    };
+    final page = await source.loadMessagePage(8, beforeId: 38, size: 30);
+    final request = http.adapter.requests.single;
+    expect(request.path, '/system/im/sessions/8/messages/page');
+    expect(request.queryParameters, {'size': 30, 'beforeId': 38});
+    expect(page.items.map((row) => row.id), [36, 37]);
+    expect(page.hasMore, isTrue);
+  });
+  test('聊天历史分页使用afterId读取增量且格式错误不伪造空页', () async {
+    http.adapter.body = {
+      'code': 200,
+      'data': {
+        'items': [
+          {
+            'messageId': 39,
+            'isMine': false,
+            'type': 1,
+            'content': '增量消息',
+            'sendTime': '2026-10-18 09:31',
+          },
+        ],
+        'hasMore': false,
+      },
+    };
+    final page = await source.loadMessagePage(8, afterId: 38);
+    expect(http.adapter.requests.single.queryParameters, {
+      'size': 30,
+      'afterId': 38,
+    });
+    expect(page.items.single.id, 39);
+    expect(page.hasMore, isFalse);
+    http.adapter.body = {
+      'code': 200,
+      'data': {'items': []},
+    };
+    await expectLater(source.loadMessagePage(8), throwsFormatException);
+  });
   test('系统通知读取真实分页及未读总数，已读接口与IM互不替换', () async {
     http.adapter.body = {
       'code': 200,

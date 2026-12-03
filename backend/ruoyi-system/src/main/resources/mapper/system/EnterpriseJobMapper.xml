@@ -19,6 +19,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                (select count(*) from t_process_instance pi where pi.pin_position_id = p.pos_id) as applicantCount,
                (select count(*) from t_usr_interest i
                 where i.int_target_type = 1 and i.int_target_id = p.pos_id and i.int_status = 1) as interestCount,
+               (select count(*) from t_pos_view v where v.pvw_pos_id = p.pos_id) as viewCount,
                date_format(p.pos_created_at, '%Y-%m-%d %H:%i') as publishTime,
                date_format((select max(a.apt_created_at) from t_sch_appointment a
                             where a.apt_position_id = p.pos_id), '%Y-%m-%d %H:%i') as latestApplyTime
@@ -64,6 +65,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 #{jobType}, #{jdJson}, #{status}, #{publishedAt})
     </insert>
 
+    <insert id="insertFirstPublishLog">
+        insert into t_pos_status_log
+            (psl_pos_id, psl_from_status, psl_to_status, psl_reason, psl_operator_id)
+        select #{posId}, null, 1, '企业首次发布岗位', #{operatorId}
+        where not exists (select 1 from t_pos_status_log where psl_pos_id = #{posId} and psl_to_status = 1)
+    </insert>
+
     <select id="selectJobForUpdate" resultType="java.util.LinkedHashMap">
         select pos_id as "posId", pos_status as status, pos_jd_json as "jdJson",
                pos_process_template_id as "templateId"
@@ -100,10 +108,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                pos_jd_json as jdJson, pos_process_template_id as templateId,
                (select count(*) from t_usr_interest i
                 where i.int_target_type = 1 and i.int_target_id = p.pos_id and i.int_status = 1) as interestCount,
+               (select count(*) from t_pos_view v where v.pvw_pos_id = p.pos_id) as viewCount,
                (select ptl_name from t_process_template where ptl_id = p.pos_process_template_id) as templateName,
                (select ptl_version from t_process_template where ptl_id = p.pos_process_template_id) as templateVersion
         from t_pos p
         where p.pos_id = #{posId} and p.pos_company_id = #{companyId}
+    </select>
+
+    <select id="selectApplicationsMissingInstance" resultType="java.util.LinkedHashMap">
+        select a.app_id as applicationId, a.app_candidate_id as candidateId
+        from t_app_record a
+        where a.app_position_id = #{posId}
+          and (a.app_process_instance_id is null
+               or not exists (select 1 from t_process_instance pi
+                              where pi.pin_id = a.app_process_instance_id))
     </select>
 
     <!-- 岗位招聘漏斗：以 t_app_record.app_status 新六态重算（不再读全局 tal_status）。
@@ -230,6 +248,41 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="selectFirstStageByPosition" resultType="java.util.LinkedHashMap">
+        select s.psg_id as "stageId", s.psg_name as "name",
+               s.psg_type as "type", s.psg_sort_order as "sortOrder"
+        from t_pos p
+        join t_process_stage s on s.psg_template_id = p.pos_process_template_id
+        where p.pos_id = #{positionId}
+        order by s.psg_sort_order, s.psg_id
+        limit 1
+    </select>
+
+    <!-- 第一阶段是否已有节点活动 / 已完成；旧笔试节点可能没有 stage_id，按类型兜底。 -->
+    <select id="countStageNodes" resultType="java.lang.Integer">
+        select count(*)
+        from t_process_instance_stage pis
+        join t_process_instance pi on pi.pin_id = pis.pis_instance_id
+        where pi.pin_position_id = #{positionId}
+          and (
+              pis.pis_stage_id = #{stageId}
+              <if test="stageType != null and stageType == 1">
+                  or (pis.pis_stage_id is null and pis.pis_node_type = 1)
+              </if>
+          )
+          <if test="completedOnly">and pis.pis_status = 2</if>
+    </select>
+
+    <!-- 首阶段无人开始且被删除/调整时，把停留在旧首阶段的实例接到新首阶段。 -->
+    <update id="remapStageInstances">
+        update t_process_instance
+        set pin_template_id = #{templateId},
+            pin_template_version = #{templateVersion},
+            pin_current_stage_id = #{newStageId}
+        where pin_position_id = #{positionId}
+          and pin_current_stage_id = #{oldStageId}
+    </update>
+
     <insert id="insertProcessInstance" parameterType="map" useGeneratedKeys="true" keyProperty="pinId" keyColumn="pin_id">
         insert into t_process_instance (pin_candidate_id, pin_position_id, pin_template_id,
             pin_template_version, pin_current_stage_id, pin_status, pin_start_at)
@@ -244,6 +297,35 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateTalentInstanceIfAbsent">
         update t_tal set tal_process_instance_id = #{instanceId}
         where tal_id = #{talentId} and tal_process_instance_id is null
+    </update>
+
+    <!-- 历史投递可能早于招聘流程配置，实例已存在但当前阶段为空；绑定到当前模板首阶段。 -->
+    <update id="repairNullStageInstances">
+        update t_process_instance
+        set pin_template_id = #{templateId},
+            pin_template_version = #{templateVersion},
+            pin_current_stage_id = #{stageId}
+        where pin_position_id = #{positionId}
+          and pin_current_stage_id is null
+    </update>
+
+    <!-- 流程已被旧版本删除/重排：无任何节点活动的实例直接接到当前模板首阶段。 -->
+    <update id="repairStaleStageInstances">
+        update t_process_instance
+        set pin_template_id = #{templateId},
+            pin_template_version = #{templateVersion},
+            pin_current_stage_id = #{stageId}
+        where pin_position_id = #{positionId}
+          and pin_current_stage_id is not null
+          and not exists (
+              select 1 from t_process_stage s
+              where s.psg_id = t_process_instance.pin_current_stage_id
+                and s.psg_template_id = #{templateId}
+          )
+          and not exists (
+              select 1 from t_process_instance_stage pis
+              where pis.pis_instance_id = t_process_instance.pin_id
+          )
     </update>
 
     <!-- 岗位已产生的业务数据量（投递/流程实例/面试），删除前校验 -->

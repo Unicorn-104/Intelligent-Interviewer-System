@@ -69,6 +69,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/certificates/p14_root.pem
+    - assets/images/home-header-reference.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -17,4 +17,13 @@ public interface ILiveKitTokenService
      * @return url / token / room / identity
      */
     public Map<String, Object> issueToken(Long userId, Long sessionId);
+
+    /**
+     * 为普通聊天通话签发 LiveKit 入会令牌，不校验面试场次。
+     *
+     * @param userId 当前登录用户
+     * @param room 通话房间（CALL- 前缀）
+     * @return url / token / room / identity
+     */
+    public Map<String, Object> issueCallToken(Long userId, String room);
 }

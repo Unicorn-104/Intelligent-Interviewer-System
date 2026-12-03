@@ -5,15 +5,19 @@ import 'package:flutter/material.dart';
 import '../config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
-import '../core/network/resource_url.dart';
 import '../features/auth/domain/auth_session.dart';
 import '../features/ai/presentation/ai_chat_screen.dart';
 import '../features/messages/data/message_api.dart';
 import '../features/messages/domain/app_message.dart';
+import '../features/messages/domain/interview_invitation.dart';
 import '../theme/app_theme.dart';
 import '../widgets/draggable_ai_assistant.dart';
+import '../widgets/home_discovery.dart';
+import '../widgets/inbox_header.dart';
 import 'hr_chat_screen.dart';
 import 'message_detail_screen.dart';
+
+enum _InboxFilter { all, unread, company, interviews }
 
 class MessagesScreen extends StatefulWidget {
   const MessagesScreen({
@@ -46,6 +50,10 @@ class _MessagesScreenState extends State<MessagesScreen>
   Timer? _refreshTimer;
   Map<String, int> _unreadCounts = {};
   bool _hasMore = false, _loadingMore = false;
+  bool _loadedMore = false;
+  final _searchController = TextEditingController();
+  String _query = '';
+  _InboxFilter _filter = _InboxFilter.all;
 
   @override
   void initState() {
@@ -85,6 +93,7 @@ class _MessagesScreenState extends State<MessagesScreen>
   void dispose() {
     _refreshTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _searchController.dispose();
     _client.close();
     super.dispose();
   }
@@ -100,8 +109,21 @@ class _MessagesScreenState extends State<MessagesScreen>
         return;
       }
       setState(() {
-        _messages = page.items;
-        _hasMore = page.hasMore;
+        if (silent && _loadedMore && _messages != null) {
+          final keys = page.items
+              .map((item) => '${item.threadType}:${item.threadId}')
+              .toSet();
+          _messages = [
+            ...page.items,
+            ..._messages!.where(
+              (item) => keys.add('${item.threadType}:${item.threadId}'),
+            ),
+          ];
+        } else {
+          _messages = page.items;
+          _hasMore = page.hasMore;
+          _loadedMore = false;
+        }
         _unreadCounts = page.unreadCounts;
         _error = null;
       });
@@ -152,6 +174,7 @@ class _MessagesScreenState extends State<MessagesScreen>
           ),
         ];
         _hasMore = page.hasMore;
+        _loadedMore = true;
         _unreadCounts = page.unreadCounts;
       });
       _notifyUnread();
@@ -256,6 +279,35 @@ class _MessagesScreenState extends State<MessagesScreen>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  void _search(String value) => setState(() => _query = value.trim());
+
+  void _clearSearch() {
+    _searchController.clear();
+    _search('');
+  }
+
+  List<AppMessage> _visibleMessages(List<AppMessage> messages) {
+    final query = _query.toLowerCase();
+    return messages
+        .where((item) {
+          if (_filter == _InboxFilter.unread && item.unreadCount <= 0) {
+            return false;
+          }
+          if (_filter == _InboxFilter.company &&
+              item.category != AppMessageCategory.company) {
+            return false;
+          }
+          if (_filter == _InboxFilter.interviews && !_isInterview(item)) {
+            return false;
+          }
+          return query.isEmpty ||
+              '${item.title} ${_messagePreview(item)}'.toLowerCase().contains(
+                query,
+              );
+        })
+        .toList(growable: false);
+  }
+
   Future<void> _openAssistant() async {
     if (_openingAssistant) return;
     _openingAssistant = true;
@@ -287,56 +339,101 @@ class _MessagesScreenState extends State<MessagesScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: DraggableAiAssistant(
         onPressed: _openAssistant,
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              color: AppColors.canvas,
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '消息中心',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'HR、系统通知与企业动态统一管理',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _markingAllRead ? null : _markAllRead,
-                        icon: _markingAllRead
-                            ? const SizedBox(
-                                width: 15,
-                                height: 15,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.done, size: 17),
-                        label: const Text('全部已读'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.primarySoft.withValues(alpha: 0.55),
+                AppColors.canvas,
+                AppColors.background,
+              ],
             ),
-            Expanded(child: _buildMessageContent()),
-          ],
+          ),
+          child: Column(
+            children: [
+              const InboxHeader(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                child: Column(
+                  children: [
+                    _InboxSearch(
+                      controller: _searchController,
+                      onChanged: _search,
+                      onSearch: () {
+                        FocusScope.of(context).unfocus();
+                        _search(_searchController.text);
+                      },
+                      onClear: _clearSearch,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      key: const ValueKey('inbox-actions'),
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            key: const ValueKey('inbox-filter-strip'),
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final entry in const [
+                                  (_InboxFilter.all, '全部'),
+                                  (_InboxFilter.unread, '未读'),
+                                  (_InboxFilter.company, '企业动态'),
+                                  (_InboxFilter.interviews, '面试通知'),
+                                ]) ...[
+                                  if (entry.$1 != _InboxFilter.all)
+                                    const SizedBox(width: 8),
+                                  _InboxFilterPill(
+                                    key: ValueKey(
+                                      'inbox-filter-${entry.$1.name}',
+                                    ),
+                                    label: entry.$2,
+                                    selected: _filter == entry.$1,
+                                    onTap: () =>
+                                        setState(() => _filter = entry.$1),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          key: const ValueKey('inbox-mark-all-read'),
+                          onPressed: _markingAllRead || _messages == null
+                              ? null
+                              : _markAllRead,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.interactive,
+                            textStyle: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                          ),
+                          icon: _markingAllRead
+                              ? const SizedBox.square(
+                                  dimension: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.5,
+                                  ),
+                                )
+                              : const Icon(Icons.done_all_rounded, size: 16),
+                          label: const Text('全部已读'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(child: _buildMessageContent()),
+            ],
+          ),
         ),
       ),
     );
@@ -357,38 +454,43 @@ class _MessagesScreenState extends State<MessagesScreen>
       return const Center(child: CircularProgressIndicator());
     }
     if (messages.isEmpty) {
-      return _MessageState(
-        icon: Icons.chat_bubble_outline,
-        title: '暂无消息',
-        message: 'HR 沟通、企业动态和系统通知会统一显示在这里。',
-        action: '刷新',
-        onAction: _load,
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            _MessageState(icon: Icons.chat_bubble_outline, title: '暂无消息'),
+          ],
+        ),
       );
     }
+    final visible = _visibleMessages(messages);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 104),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 104),
         children: [
-          Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: AppColors.canvas,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.hairline),
+          if (visible.isEmpty)
+            _MessageState(
+              icon: Icons.search_off_rounded,
+              title: _query.isNotEmpty
+                  ? '没有找到相关会话'
+                  : switch (_filter) {
+                      _InboxFilter.unread => '暂无未读信息',
+                      _InboxFilter.company => '暂无企业动态',
+                      _InboxFilter.interviews => '暂无面试通知',
+                      _InboxFilter.all => '暂无消息',
+                    },
             ),
-            child: Column(
-              children: [
-                for (var index = 0; index < messages.length; index++)
-                  _MessageRow(
-                    item: messages[index],
-                    showDivider: index < messages.length - 1,
-                    onTap: () => _openMessage(messages[index]),
-                  ),
-              ],
+          for (final message in visible)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _MessageRow(
+                item: message,
+                onTap: () => _openMessage(message),
+              ),
             ),
-          ),
           if (_hasMore)
             Padding(
               padding: const EdgeInsets.all(12),
@@ -403,184 +505,318 @@ class _MessagesScreenState extends State<MessagesScreen>
   }
 }
 
-class _MessageRow extends StatelessWidget {
-  const _MessageRow({
-    required this.item,
-    required this.showDivider,
-    required this.onTap,
+class _InboxSearch extends StatelessWidget {
+  const _InboxSearch({
+    required this.controller,
+    required this.onChanged,
+    required this.onSearch,
+    required this.onClear,
   });
-
-  final AppMessage item;
-  final bool showDivider;
-  final VoidCallback onTap;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onSearch;
+  final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) {
-    final color = _categoryColor(item.category);
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 78),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          border: showDivider
-              ? const Border(bottom: BorderSide(color: AppColors.hairline))
-              : null,
-        ),
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    shape: const StadiumBorder(side: BorderSide(color: AppColors.interactive)),
+    clipBehavior: Clip.antiAlias,
+    child: SizedBox(
+      height: 52,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
         child: Row(
           children: [
-            _MessageAvatar(item: item, color: color),
-            const SizedBox(width: 12),
+            const Icon(
+              Icons.search_rounded,
+              color: AppColors.bodySoft,
+              size: 23,
+            ),
+            const SizedBox(width: 9),
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.body,
-                            fontSize: 14,
-                            fontWeight: item.unreadCount > 0
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      if (item.badge != null) ...[
-                        const SizedBox(width: 6),
-                        _MessageBadge(label: item.badge!, color: color),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    item.category != AppMessageCategory.hr &&
-                            item.messageCount > 1
-                        ? '共${item.messageCount}条 · ${item.content}'
-                        : item.content,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+              child: TextField(
+                controller: controller,
+                onChanged: onChanged,
+                onSubmitted: (_) => onSearch(),
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(fontSize: 13, color: AppColors.body),
+                decoration: const InputDecoration(
+                  hintText: '搜索 HR、公司或最近消息',
+                  hintStyle: TextStyle(fontSize: 12, color: AppColors.bodySoft),
+                  filled: false,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
               ),
             ),
-            const SizedBox(width: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    _formatListTime(item.occurredAt),
-                    maxLines: 1,
-                    softWrap: false,
-                    textAlign: TextAlign.right,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  if (item.unreadCount > 0)
-                    Container(
-                      constraints: const BoxConstraints(
-                        minWidth: 19,
-                        minHeight: 19,
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        color: AppColors.red,
-                        borderRadius: BorderRadius.all(Radius.circular(10)),
-                      ),
-                      child: Text(
-                        item.unreadCount > 99 ? '99+' : '${item.unreadCount}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    )
-                  else
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: AppColors.hairline,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                ],
+            if (controller.text.isNotEmpty)
+              IconButton(
+                tooltip: '清空搜索',
+                onPressed: onClear,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 44,
+                ),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.close_rounded, size: 18),
               ),
+            FilledButton(
+              onPressed: onSearch,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(64, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: const Text('搜索'),
             ),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+class _InboxFilterPill extends StatelessWidget {
+  const _InboxFilterPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    button: true,
+    child: Material(
+      color: Colors.transparent,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Ink(
+              decoration: ShapeDecoration(
+                color: selected
+                    ? AppColors.interactive
+                    : Colors.white.withValues(alpha: 0.75),
+                shape: const StadiumBorder(),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : AppColors.bodySoft,
+                    fontSize: 12,
+                    height: 1.2,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _MessageRow extends StatelessWidget {
+  const _MessageRow({required this.item, required this.onTap});
+  final AppMessage item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(HomeVisuals.radius),
+      boxShadow: const [HomeVisuals.shadow],
+    ),
+    child: Material(
+      color: AppColors.canvas,
+      borderRadius: BorderRadius.circular(HomeVisuals.radius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 90),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 8,
+                height: 8,
+                child: item.unreadCount > 0
+                    ? Tooltip(
+                        message: '${item.unreadCount} 条未读信息',
+                        child: Semantics(
+                          label: '${item.unreadCount} 条未读信息',
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppColors.interactive,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              _MessageAvatar(item: item),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.ink,
+                              fontSize: 15,
+                              height: 1.3,
+                              fontWeight: item.unreadCount > 0
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _formatListTime(item.occurredAt),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 11,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    _MessageTypeBadge(item: item),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _messagePreview(item),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.bodySoft,
+                              fontSize: 11.5,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _MessageTypeBadge extends StatelessWidget {
+  const _MessageTypeBadge({required this.item});
+  final AppMessage item;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, icon, color) = _messageType(item);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.12)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _MessageAvatar extends StatelessWidget {
-  const _MessageAvatar({required this.item, required this.color});
-
+  const _MessageAvatar({required this.item});
   final AppMessage item;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final avatarUrl = item.avatarUrl;
+    final color = _categoryColor(item.category);
+    final fallback = Icon(_categoryIcon(item.category), color: color, size: 25);
     return Container(
-      width: 44,
-      height: 44,
+      width: 46,
+      height: 46,
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        shape: BoxShape.circle,
-      ),
-      child: avatarUrl == null
-          ? Icon(_categoryIcon(item.category), color: color, size: 22)
-          : Image.network(
-              _resolveUrl(avatarUrl),
-              width: 44,
-              height: 44,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  Icon(_categoryIcon(item.category), color: color, size: 22),
-            ),
-    );
-  }
-}
-
-class _MessageBadge extends StatelessWidget {
-  const _MessageBadge({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 9,
-          fontWeight: FontWeight.w500,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: 0.08),
+            color.withValues(alpha: 0.19),
+          ],
         ),
+        borderRadius: BorderRadius.circular(14),
       ),
+      child: item.avatarUrl == null
+          ? fallback
+          : Image.network(
+              _resolveUrl(item.avatarUrl!),
+              width: 46,
+              height: 46,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => fallback,
+            ),
     );
   }
 }
@@ -589,14 +825,14 @@ class _MessageState extends StatelessWidget {
   const _MessageState({
     required this.icon,
     required this.title,
-    required this.message,
+    this.message,
     this.action,
     this.onAction,
   });
 
   final IconData icon;
   final String title;
-  final String message;
+  final String? message;
   final String? action;
   final VoidCallback? onAction;
 
@@ -611,12 +847,14 @@ class _MessageState extends StatelessWidget {
             Icon(icon, size: 44, color: AppColors.muted),
             const SizedBox(height: 12),
             Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            if (message != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             if (action != null) ...[
               const SizedBox(height: 10),
               TextButton(onPressed: onAction, child: Text(action!)),
@@ -645,7 +883,46 @@ IconData _categoryIcon(AppMessageCategory category) {
 }
 
 String _resolveUrl(String path) {
-  return resolveResourceUrl(path, apiBaseUrl: AppConfig.apiBaseUrl) ?? '';
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  return '${AppConfig.apiBaseUrl}${path.startsWith('/') ? path : '/$path'}';
+}
+
+bool _isInterview(AppMessage item) =>
+    item.threadType == 'INTERVIEW' ||
+    InterviewInvitation.parse(item.content) != null;
+
+(String, IconData, Color) _messageType(AppMessage item) {
+  if (_isInterview(item)) {
+    return ('面试通知', Icons.calendar_today_outlined, AppColors.interactive);
+  }
+  return switch (item.category) {
+    AppMessageCategory.company => (
+      '企业动态',
+      Icons.business_outlined,
+      AppColors.green,
+    ),
+    AppMessageCategory.hr => (
+      'HR 沟通',
+      Icons.chat_bubble_outline_rounded,
+      AppColors.interactive,
+    ),
+    AppMessageCategory.system => (
+      '系统通知',
+      Icons.settings_outlined,
+      AppColors.purple,
+    ),
+  };
+}
+
+String _messagePreview(AppMessage item) {
+  final invitation = InterviewInvitation.parse(item.content);
+  if (invitation != null) return '面试邀请 · ${invitation.title}';
+  return [
+    if (item.category != AppMessageCategory.hr && item.messageCount > 1)
+      '共${item.messageCount}条',
+    if (item.badge != null) item.badge!,
+    item.content,
+  ].join(' · ');
 }
 
 String _formatListTime(DateTime date) {
@@ -654,12 +931,23 @@ String _formatListTime(DateTime date) {
   final today = DateTime(now.year, now.month, now.day);
   final messageDay = DateTime(date.year, date.month, date.day);
   final difference = today.difference(messageDay).inDays;
+  final time =
+      '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   if (difference == 0) {
-    return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    return time;
   }
-  if (difference == 1) return '昨天';
+  if (difference == 1) return '昨天 $time';
   if (difference > 1 && difference < 7) {
-    return const ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][date.weekday - 1];
+    final weekday = const [
+      '周一',
+      '周二',
+      '周三',
+      '周四',
+      '周五',
+      '周六',
+      '周日',
+    ][date.weekday - 1];
+    return '$weekday $time';
   }
   return '${date.month}月${date.day}日';
 }

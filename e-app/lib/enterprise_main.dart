@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'config/app_config.dart';
 import 'core/network/backend_http_overrides.dart';
 
+import 'features/enterprise/call/incoming_call_host.dart';
 import 'features/enterprise/enterprise_shell.dart';
 import 'features/enterprise/login_page.dart';
 import 'theme/app_theme.dart';
@@ -40,7 +41,7 @@ class EnterpriseMainApp extends StatelessWidget {
       theme: AppTheme.light,
       home: LoginPage(
         authenticatedBuilder: (context, onLogout) =>
-            EnterpriseModuleShell(onLogout: onLogout),
+            IncomingCallHost(child: EnterpriseModuleShell(onLogout: onLogout)),
       ),
     );
   }

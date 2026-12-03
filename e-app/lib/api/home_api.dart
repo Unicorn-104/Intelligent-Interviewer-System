@@ -1,5 +1,18 @@
 import '../core/network/enterprise_api_client.dart';
 
+Future<Map<String, dynamic>> getHomeToday() async {
+  final response = await EnterpriseApiClient().get('/system/dashboard/home');
+  return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
+}
+
+Future<Map<String, dynamic>> getRecruitmentActivities({String? cursor}) async {
+  final response = await EnterpriseApiClient().get(
+    '/system/dashboard/activities',
+    query: {'cursor': cursor, 'pageSize': 20},
+  );
+  return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
+}
+
 /// Homepage-only wrappers; existing overview and profile callers stay unchanged.
 Future<Map<String, dynamic>> getOverview() async {
   final response = await EnterpriseApiClient().get(

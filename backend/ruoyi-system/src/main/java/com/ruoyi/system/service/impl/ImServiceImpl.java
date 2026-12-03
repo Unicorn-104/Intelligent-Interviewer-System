@@ -185,6 +185,9 @@ public class ImServiceImpl implements IImService
             case 5:
                 summary = "[系统]";
                 break;
+            case 6:
+                summary = content.contains("\"mediaType\":2") ? "[视频通话]" : "[语音通话]";
+                break;
             default:
                 summary = content;
                 break;

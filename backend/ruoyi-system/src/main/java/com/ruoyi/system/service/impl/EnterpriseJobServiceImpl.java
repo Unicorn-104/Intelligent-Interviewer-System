@@ -89,6 +89,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         int changed = jobMapper.updateJobStatus(posId, companyId, status);
         if (changed > 0 && status == 1 && previous != null && previous != 1)
         {
+            jobMapper.insertFirstPublishLog(posId, userId);
             companyMapper.notifyFollowers(companyId, posId);
         }
         return changed;
@@ -147,6 +148,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         }
         if (status == 1)
         {
+            jobMapper.insertFirstPublishLog(positionId, userId);
             companyMapper.notifyFollowers(companyId, positionId);
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -476,6 +478,11 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         {
             throw new ServiceException("岗位不存在或无权访问");
         }
+        repairMissingProcessInstances(companyId, posId);
+        // 兼容历史数据：投递早于流程配置时实例阶段为空，进入详情页时补到当前模板首阶段。
+        repairNullStageInstances(companyId, posId);
+        // 兼容旧版本已保存的流程删除/重排：无节点活动的旧阶段实例接到当前首阶段。
+        repairStaleStageInstances(companyId, posId);
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("job", job);
         result.put("skills", jdMapper.selectPositionSkills(posId));
@@ -483,6 +490,132 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         result.put("candidates", jobMapper.selectJobCandidates(posId));
         result.put("stages", jobMapper.selectJobStages(posId));
         return result;
+    }
+
+    /**
+     * 历史投递兜底：漏斗与候选人列表以流程实例为来源，为缺实例的投递记录补建实例。
+     * 单条失败只记录告警不阻断详情页，避免个别脏数据影响整个岗位查看。
+     */
+    private void repairMissingProcessInstances(Long companyId, Long posId)
+    {
+        for (Map<String, Object> application : jobMapper.selectApplicationsMissingInstance(posId))
+        {
+            Object candidateValue = application.get("candidateId");
+            if (candidateValue == null)
+            {
+                continue;
+            }
+            Long candidateId = Long.valueOf(String.valueOf(candidateValue));
+            try
+            {
+                ensureProcessInstance(companyId, candidateId, posId);
+            }
+            catch (ServiceException error)
+            {
+                log.warn("补建投递流程实例失败 positionId={} candidateId={} reason={}", posId, candidateId, error.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 提交的新流程首个阶段是否仍是原首阶段：优先按 stageId，旧客户端无 stageId 时按名称+类型。
+     */
+    private boolean keepsFirstStage(List<Map<String, Object>> stages, Map<String, Object> oldFirstStage)
+    {
+        if (stages == null || stages.isEmpty() || oldFirstStage == null)
+        {
+            return false;
+        }
+        Map<String, Object> newFirst = stages.get(0);
+        Long oldId = longValue(oldFirstStage.get("stageId"));
+        Long newId = longValue(newFirst.get("stageId"));
+        if (oldId != null && newId != null)
+        {
+            return oldId.equals(newId);
+        }
+        String oldName = str(oldFirstStage.get("name")).trim();
+        String newName = str(newFirst.get("name")).trim();
+        Integer oldType = intValue(oldFirstStage.get("type"), 0);
+        Integer newType = intValue(newFirst.get("type"), 0);
+        return !oldName.isEmpty() && oldName.equals(newName) && oldType.equals(newType);
+    }
+
+    private Long longValue(Object value)
+    {
+        if (value == null)
+        {
+            return null;
+        }
+        try
+        {
+            return Long.valueOf(String.valueOf(value));
+        }
+        catch (NumberFormatException ignored)
+        {
+            return null;
+        }
+    }
+
+    private Integer intValue(Object value, int fallback)
+    {
+        if (value == null)
+        {
+            return fallback;
+        }
+        try
+        {
+            return Integer.valueOf(String.valueOf(value));
+        }
+        catch (NumberFormatException ignored)
+        {
+            return fallback;
+        }
+    }
+
+    /**
+     * 历史投递实例可能绑定在空模板上，当前阶段为 null；统一补到当前岗位模板首阶段。
+     * 已有阶段的实例保持原进度，不重置候选人。
+     */
+    private void repairNullStageInstances(Long companyId, Long posId)
+    {
+        Map<String, Object> template = jobMapper.selectTemplateByPos(posId, companyId);
+        if (template == null || template.get("templateId") == null)
+        {
+            return;
+        }
+        Long stageId = jobMapper.selectFirstStageIdByPosition(posId);
+        if (stageId == null)
+        {
+            return;
+        }
+        Object version = template.get("version");
+        jobMapper.repairNullStageInstances(posId,
+                ((Number) template.get("templateId")).longValue(),
+                version == null ? null : String.valueOf(version),
+                stageId);
+    }
+
+    /**
+     * 旧版本流程删除/重排后，实例可能仍停在已不属于当前模板的阶段。
+     * 仅在实例没有任何节点活动时迁移，避免覆盖已开始/已完成的候选人进度。
+     */
+    private void repairStaleStageInstances(Long companyId, Long posId)
+    {
+        Map<String, Object> template = jobMapper.selectTemplateByPos(posId, companyId);
+        if (template == null || template.get("templateId") == null)
+        {
+            return;
+        }
+        Long stageId = jobMapper.selectFirstStageIdByPosition(posId);
+        if (stageId == null)
+        {
+            return;
+        }
+        Object version = template.get("version");
+        jobMapper.repairStaleStageInstances(posId,
+                ((Number) template.get("templateId")).longValue(),
+                version == null ? null : String.valueOf(version),
+                stageId);
     }
 
     @Override
@@ -535,6 +668,22 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             }
         }
         Map<String, Object> template = jobMapper.selectTemplateByPos(posId, companyId);
+        Map<String, Object> oldFirstStage = template == null ? null : jobMapper.selectFirstStageByPosition(posId);
+        Long oldFirstStageId = oldFirstStage == null ? null : longValue(oldFirstStage.get("stageId"));
+        int oldFirstStageType = oldFirstStage == null ? 3 : intValue(oldFirstStage.get("type"), 3);
+        int firstStageActivity = 0;
+        if (oldFirstStageId != null)
+        {
+            if (jobMapper.countStageNodes(posId, oldFirstStageId, oldFirstStageType, true) > 0)
+            {
+                throw new ServiceException("已有求职者完成第一阶段，招聘流程不可再编辑", ErrorCode.BAD_REQUEST);
+            }
+            firstStageActivity = jobMapper.countStageNodes(posId, oldFirstStageId, oldFirstStageType, false);
+            if (firstStageActivity > 0 && !keepsFirstStage(stages, oldFirstStage))
+            {
+                throw new ServiceException("已有求职者进入第一阶段，不能删除或调整第一阶段", ErrorCode.BAD_REQUEST);
+            }
+        }
         Long templateId;
         if (template == null)
         {
@@ -585,6 +734,19 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             jobMapper.insertStage(templateId, name, type, order++, required, threshold, buildStageConfig(s));
         }
         Map<String, Object> fresh = jobMapper.selectTemplateByPos(posId, companyId);
+        // 流程后配置：把流程设置前已投递、阶段为空的历史实例补到新流程首阶段。
+        repairNullStageInstances(companyId, posId);
+        // 首阶段无人开始时，删除/调整首阶段需把候选人直接接到新首阶段（即原来的第二阶段）。
+        if (oldFirstStageId != null && firstStageActivity == 0)
+        {
+            Long newFirstStageId = jobMapper.selectFirstStageIdByPosition(posId);
+            if (newFirstStageId != null && fresh != null)
+            {
+                Object version = fresh.get("version");
+                jobMapper.remapStageInstances(posId, oldFirstStageId, newFirstStageId,
+                        templateId, version == null ? null : String.valueOf(version));
+            }
+        }
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("templateId", templateId);
         result.put("version", fresh == null ? null : fresh.get("version"));

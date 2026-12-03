@@ -196,7 +196,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final link = find.textContaining('查看原始 PDF：');
+      final link = find.text(api.resumes.last.fileName!);
       expect(link, findsOneWidget);
       await tester.ensureVisible(link);
       await tester.tap(link);

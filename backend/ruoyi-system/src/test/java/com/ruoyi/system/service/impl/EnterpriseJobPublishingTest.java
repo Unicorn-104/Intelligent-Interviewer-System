@@ -69,6 +69,7 @@ class EnterpriseJobPublishingTest
         Map<String, Object> result = service.createJob(100L, form);
         assertEquals(42L, result.get("posId"));
         assertEquals(1, result.get("status"));
+        verify(jobMapper).insertFirstPublishLog(42L, 100L);
         verifyNoInteractions(jdMapper);
         ArgumentCaptor<Map<String, Object>> capture = ArgumentCaptor.forClass(Map.class);
         verify(jobMapper).insertJob(capture.capture());

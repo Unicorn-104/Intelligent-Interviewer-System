@@ -45,4 +45,7 @@ public interface AppJobMapper
 
     Long selectAppId(@Param("candidateId") Long candidateId,
                      @Param("positionId") Long positionId);
+
+    int insertPositionView(@Param("positionId") Long positionId,
+                           @Param("userId") Long userId);
 }

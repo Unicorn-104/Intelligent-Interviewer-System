@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.ImCallMapper">
+
+    <resultMap type="ImCall" id="ImCallResult">
+        <id     property="callId"          column="call_id"              />
+        <result property="sessionId"       column="call_session_id"      />
+        <result property="callerId"        column="call_caller_id"       />
+        <result property="calleeId"        column="call_callee_id"       />
+        <result property="mediaType"       column="call_media_type"      />
+        <result property="status"          column="call_status"          />
+        <result property="room"            column="call_room"            />
+        <result property="startedAt"       column="call_started_at"      />
+        <result property="connectedAt"     column="call_connected_at"    />
+        <result property="endedAt"         column="call_ended_at"        />
+        <result property="duration"        column="call_duration"        />
+        <result property="recorded"        column="call_recorded"        />
+        <result property="recordMessageId" column="call_record_message_id" />
+        <result property="createdAt"       column="call_created_at"      />
+        <result property="updatedAt"       column="call_updated_at"      />
+    </resultMap>
+
+    <sql id="callColumns">
+        call_id, call_session_id, call_caller_id, call_callee_id, call_media_type,
+        call_status, call_room, call_started_at, call_connected_at, call_ended_at,
+        call_duration, call_recorded, call_record_message_id, call_created_at, call_updated_at
+    </sql>
+
+    <select id="selectCallById" resultMap="ImCallResult">
+        select <include refid="callColumns"/>
+        from t_im_call
+        where call_id = #{callId}
+    </select>
+
+    <select id="selectBusyCall" resultMap="ImCallResult">
+        select <include refid="callColumns"/>
+        from t_im_call
+        where (call_caller_id = #{userId} or call_callee_id = #{userId})
+          and (call_status = 'active'
+               or (call_status = 'ringing' and call_updated_at &gt;= #{ringingSince}))
+        order by call_id desc
+        limit 1
+    </select>
+
+    <select id="selectBusyCallExcluding" resultMap="ImCallResult">
+        select <include refid="callColumns"/>
+        from t_im_call
+        where (call_caller_id = #{userId} or call_callee_id = #{userId})
+          and call_id != #{excludeCallId}
+          and (call_status = 'active'
+               or (call_status = 'ringing' and call_updated_at &gt;= #{ringingSince}))
+        order by (call_status = 'active') desc, call_id desc
+        limit 1
+    </select>
+
+    <select id="selectIncomingCall" resultMap="ImCallResult">
+        select <include refid="callColumns"/>
+        from t_im_call
+        where call_callee_id = #{calleeId}
+          and call_status = 'ringing'
+          and call_updated_at &gt;= #{ringingSince}
+        order by call_id desc
+        limit 1
+    </select>
+
+    <select id="selectExpiredRinging" resultMap="ImCallResult">
+        select <include refid="callColumns"/>
+        from t_im_call
+        where (call_caller_id = #{userId} or call_callee_id = #{userId})
+          and call_status = 'ringing'
+          and call_updated_at &lt; #{ringingSince}
+        order by call_id asc
+    </select>
+
+    <insert id="insertCall" parameterType="ImCall" useGeneratedKeys="true" keyProperty="callId">
+        insert into t_im_call
+            (call_session_id, call_caller_id, call_callee_id, call_media_type,
+             call_status, call_room, call_started_at, call_connected_at, call_ended_at,
+             call_duration, call_recorded, call_record_message_id, call_created_at, call_updated_at)
+        values
+            (#{sessionId}, #{callerId}, #{calleeId}, #{mediaType},
+             #{status}, #{room}, #{startedAt}, #{connectedAt}, #{endedAt},
+             #{duration}, #{recorded}, #{recordMessageId}, sysdate(), sysdate())
+    </insert>
+
+    <update id="updateActive">
+        update t_im_call
+        set call_status = 'active', call_connected_at = #{connectedAt}, call_updated_at = sysdate()
+        where call_id = #{callId} and call_status = 'ringing'
+    </update>
+
+    <update id="finishCall">
+        update t_im_call
+        set call_status = #{status},
+            call_ended_at = #{endedAt},
+            call_duration = #{duration},
+            call_updated_at = sysdate()
+        where call_id = #{callId}
+          and call_status in ('ringing', 'active')
+    </update>
+
+    <update id="markRecorded">
+        update t_im_call
+        set call_recorded = 1, call_record_message_id = #{messageId}, call_updated_at = sysdate()
+        where call_id = #{callId}
+    </update>
+
+</mapper>

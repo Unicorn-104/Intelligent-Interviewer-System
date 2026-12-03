@@ -158,7 +158,6 @@
 </template>
 
 <script setup name="Index">
-import * as echarts from 'echarts'
 import { ArrowRight, Refresh } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
@@ -188,6 +187,12 @@ const aiStats = ref({ todayTotal: 0, total: 0 })
 let trendChart = null
 let topChart = null
 let distChart = null
+
+let echartsLib = null
+async function getEcharts() {
+  if (!echartsLib) echartsLib = await import('echarts')
+  return echartsLib
+}
 
 const statCards = computed(() => [
   {
@@ -306,7 +311,9 @@ async function loadDashboard() {
   loading.value = false
 }
 
-function initTrend(data) {
+async function initTrend(data) {
+  if (!trendChartRef.value) return
+  const echarts = await getEcharts()
   if (!trendChartRef.value) return
   if (!trendChart) trendChart = echarts.init(trendChartRef.value)
   const sliceN = Number(trendRange.value)
@@ -387,7 +394,9 @@ function initTrend(data) {
   })
 }
 
-function initTop(data) {
+async function initTop(data) {
+  if (!topChartRef.value) return
+  const echarts = await getEcharts()
   if (!topChartRef.value) return
   if (!topChart) topChart = echarts.init(topChartRef.value)
   else topChart.clear()
@@ -458,7 +467,9 @@ function initTop(data) {
   })
 }
 
-function initDist(data) {
+async function initDist(data) {
+  if (!distChartRef.value) return
+  const echarts = await getEcharts()
   if (!distChartRef.value) return
   if (!distChart) distChart = echarts.init(distChartRef.value)
   else distChart.clear()
@@ -515,7 +526,9 @@ function initDist(data) {
 }
 
 let cityChart = null
-function initCity(data) {
+async function initCity(data) {
+  if (!cityChartRef.value) return
+  const echarts = await getEcharts()
   if (!cityChartRef.value) return
   if (!cityChart) cityChart = echarts.init(cityChartRef.value)
   else cityChart.clear()

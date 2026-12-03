@@ -11,9 +11,38 @@ class InterviewInvitationCard extends StatelessWidget {
   final InterviewInvitation invitation;
   final VoidCallback onTap;
   @override
+  Widget build(BuildContext context) => InvitationMessageCard(
+    heading: '面试邀请',
+    icon: Icons.video_camera_front_outlined,
+    title: invitation.title,
+    description: invitation.description,
+    actionLabel: '进入面试',
+    onTap: onTap,
+  );
+}
+
+/// 面试和笔试邀请共用的信息层级与操作区域。
+class InvitationMessageCard extends StatelessWidget {
+  const InvitationMessageCard({
+    super.key,
+    required this.heading,
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.actionLabel,
+    required this.onTap,
+    this.descriptionMaxLines = 4,
+  });
+
+  final String heading, title, description, actionLabel;
+  final IconData icon;
+  final VoidCallback onTap;
+  final int? descriptionMaxLines;
+
+  @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: '查看面试邀请',
+    label: '查看$heading',
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -31,17 +60,13 @@ class InterviewInvitationCard extends StatelessWidget {
                     color: AppColors.primarySoft,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(
-                    Icons.video_camera_front_outlined,
-                    color: AppColors.interactive,
-                    size: 23,
-                  ),
+                  child: Icon(icon, color: AppColors.interactive, size: 23),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    '面试邀请',
-                    style: TextStyle(
+                    heading,
+                    style: const TextStyle(
                       color: AppColors.brand,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -52,7 +77,7 @@ class InterviewInvitationCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              invitation.title,
+              title,
               style: const TextStyle(
                 color: AppColors.brand,
                 fontWeight: FontWeight.w600,
@@ -60,9 +85,11 @@ class InterviewInvitationCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              invitation.description,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
+              description,
+              maxLines: descriptionMaxLines,
+              overflow: descriptionMaxLines == null
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
               style: const TextStyle(
                 color: AppColors.bodySoft,
                 fontSize: 13,
@@ -72,18 +99,18 @@ class InterviewInvitationCard extends StatelessWidget {
             const SizedBox(height: 12),
             const Divider(height: 1),
             const SizedBox(height: 10),
-            const Row(
+            Row(
               children: [
                 Expanded(
                   child: Text(
-                    '查看安排 · 进入面试',
-                    style: TextStyle(
+                    actionLabel,
+                    style: const TextStyle(
                       color: AppColors.interactive,
                       fontSize: 13,
                     ),
                   ),
                 ),
-                Icon(
+                const Icon(
                   Icons.chevron_right,
                   color: AppColors.interactive,
                   size: 20,

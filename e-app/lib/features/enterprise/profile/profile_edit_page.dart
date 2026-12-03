@@ -6,6 +6,7 @@ import 'data/profile_data_source.dart';
 import 'models/profile_view_data.dart';
 import 'widgets/profile_avatar_view.dart';
 
+/// 个人资料总览：微信式分组列表，逐项进入独立页面编辑，保存即生效。
 class ProfileEditPage extends StatefulWidget {
   const ProfileEditPage({
     super.key,
@@ -23,423 +24,651 @@ class ProfileEditPage extends StatefulWidget {
 }
 
 class _ProfileEditPageState extends State<ProfileEditPage> {
-  final _form = GlobalKey<FormState>();
-  late final Map<String, TextEditingController> _fields;
-  late String _sex;
-  bool _saving = false,
-      _uploading = false,
-      _avatarChanged = false,
-      _allowPop = false;
-  String? _error, _avatarError;
-  String? _uploadedUrl;
-  bool get _busy => _saving || _uploading;
+  late Map<String, Object?> _values;
+  bool _avatarUploading = false, _changed = false, _leaving = false;
+  String? _avatarUrl;
+
   @override
   void initState() {
     super.initState();
-    final initial = widget.profile.editable;
-    _fields = {
-      for (final key in ['nickName', 'phonenumber', 'email', 'remark'])
-        key: TextEditingController(text: '${initial[key]}'),
-    };
-    _sex = '${initial['sex']}';
-  }
-
-  @override
-  void dispose() {
-    for (final field in _fields.values) {
-      field.dispose();
+    _values = {...widget.profile.editable};
+    final focus = widget.focusField;
+    if (focus != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openField(focus);
+      });
     }
-    super.dispose();
   }
 
-  Future<void> _save() async {
-    if (_busy || !_form.currentState!.validate()) return;
-    final body = <String, Object?>{
-      for (final entry in _fields.entries) entry.key: entry.value.text.trim(),
-      'sex': _sex,
-    };
-    FocusScope.of(context).unfocus();
+  String _text(String key) => '${_values[key] ?? ''}'.trim();
+
+  String get _sexText => switch ('${_values['sex']}') {
+    '0' => '男',
+    '1' => '女',
+    _ => '未填写',
+  };
+
+  Future<void> _commit(Map<String, Object?> patch) async {
+    final body = <String, Object?>{..._values, ...patch};
+    await widget.onSave(body);
+    if (!mounted) return;
     setState(() {
-      _saving = true;
-      _error = null;
+      _values = body;
+      _changed = true;
     });
-    try {
-      await widget.onSave(body);
-      if (mounted) {
-        setState(() {
-          _allowPop = true;
-          _saving = false;
-        });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) Navigator.pop(context, true);
-        });
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = profileError(error));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
-  Widget _field(
-    String key,
-    String label, {
-    int? maxLength,
-    TextInputType? keyboard,
-    int lines = 1,
-    String? Function(String?)? validator,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: TextFormField(
-      key: Key('profile-edit-$key'),
-      controller: _fields[key],
-      enabled: !_busy,
-      autofocus: widget.focusField == key,
-      keyboardType: keyboard,
-      maxLength: maxLength,
-      maxLines: lines,
-      decoration: InputDecoration(
-        labelText: label,
-        counterText: key == 'remark' ? null : '',
-        filled: true,
-        fillColor: AppColors.canvas,
-      ),
-      validator: validator,
-      inputFormatters: key == 'phonenumber'
-          ? [FilteringTextInputFormatter.digitsOnly]
-          : null,
-    ),
-  );
+  void _leave() {
+    if (_leaving) return;
+    _leaving = true;
+    Navigator.pop(context, _changed);
+  }
+
   Future<void> _avatar() async {
-    if (_busy) return;
-    setState(() {
-      _uploading = true;
-      _avatarError = null;
-    });
+    if (_avatarUploading) return;
+    setState(() => _avatarUploading = true);
     try {
       final file = await widget.source.pickAvatar();
       if (!mounted || file == null) return;
       final path = await widget.source.uploadAvatar(file);
       if (!mounted) return;
       setState(() {
-        _uploadedUrl = widget.source.avatarUrl(path);
-        _avatarChanged = true;
+        _avatarUrl = widget.source.avatarUrl(path);
+        _changed = true;
       });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(duration: const Duration(milliseconds: 1500), content: Text('头像已更新')));
+      _message('头像已更新');
     } catch (error) {
-      if (mounted) setState(() => _avatarError = profileError(error));
+      if (mounted) _message(profileError(error));
     } finally {
-      if (mounted) setState(() => _uploading = false);
+      if (mounted) setState(() => _avatarUploading = false);
     }
   }
 
-  void _leave() {
-    if (_busy) return;
-    if (_avatarChanged && !_allowPop) {
-      setState(() => _allowPop = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.pop(context, true);
-      });
-    } else {
-      Navigator.pop(context, _avatarChanged);
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _openField(String field) async {
+    switch (field) {
+      case 'nickName':
+        await _editText(
+          field: 'nickName',
+          title: '设置名字',
+          maxLength: 30,
+          required: true,
+          validate: (value) => value.isEmpty ? '请填写姓名或昵称' : null,
+        );
+      case 'phonenumber':
+        await _editText(
+          field: 'phonenumber',
+          title: '设置手机号',
+          maxLength: 11,
+          keyboard: TextInputType.phone,
+          formatters: [FilteringTextInputFormatter.digitsOnly],
+          validate: (value) =>
+              value.isNotEmpty && !RegExp(r'^1[3-9]\d{9}$').hasMatch(value)
+              ? '请输入有效的11位手机号'
+              : null,
+        );
+      case 'email':
+        await _editText(
+          field: 'email',
+          title: '设置邮箱',
+          maxLength: 50,
+          keyboard: TextInputType.emailAddress,
+          validate: (value) =>
+              value.isNotEmpty &&
+                  !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)
+              ? '请输入有效邮箱地址'
+              : null,
+        );
+      case 'sex':
+        await _editSex();
     }
   }
 
-  Widget _avatarHeader() => Column(
-    children: [
-      Semantics(
-        button: true,
-        label: '更换头像',
-        child: InkWell(
-          key: const Key('profile-avatar'),
-          onTap: _busy ? null : _avatar,
-          borderRadius: BorderRadius.circular(48),
-          child: SizedBox(
-            width: 104,
-            height: 104,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  right: 8,
-                  bottom: 8,
-                  child: ProfileAvatarView(
-                    name: widget.profile.name,
-                    url:
-                        _uploadedUrl ??
-                        widget.source.avatarUrl(widget.profile.avatar),
-                    revision: _avatarChanged ? 1 : 0,
-                    size: 96,
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: AppColors.interactive,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.background, width: 2),
-                    ),
-                    child: _uploading
-                        ? const Padding(
-                            padding: EdgeInsets.all(7),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.canvas,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.photo_camera_outlined,
-                            color: AppColors.canvas,
-                            size: 18,
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  Future<void> _editText({
+    required String field,
+    required String title,
+    required int maxLength,
+    bool required = false,
+    bool multiline = false,
+    String? hint,
+    TextInputType? keyboard,
+    List<TextInputFormatter>? formatters,
+    String? Function(String value)? validate,
+  }) async {
+    final value = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _ProfileTextEditPage(
+          title: title,
+          initial: _text(field),
+          maxLength: maxLength,
+          multiline: multiline,
+          hint: hint,
+          keyboard: keyboard,
+          formatters: formatters,
+          validate: (input) {
+            if (required && input.isEmpty) return '请填写姓名或昵称';
+            return validate?.call(input);
+          },
+          onSubmit: (input) async {
+            try {
+              await _commit({field: input});
+              return null;
+            } catch (error) {
+              return profileError(error);
+            }
+          },
         ),
       ),
-      const SizedBox(height: 12),
-      const Text(
-        '点击更换头像，支持 JPG、PNG 等图片，须小于5MB',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-      ),
-      const SizedBox(height: 4),
-      const Text(
-        '头像更换后立即保存',
-        style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-      ),
-      if (_avatarError != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            _avatarError!,
-            style: const TextStyle(color: AppColors.error, fontSize: 13),
-          ),
-        ),
-    ],
-  );
+    );
+    if (value != null && mounted) setState(() {});
+  }
 
-  Widget _section(String title, IconData icon, List<Widget> children) =>
-      Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: AppColors.canvas,
-          borderRadius: BorderRadius.circular(8),
+  Future<void> _editSex() async {
+    final value = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _ProfileSexEditPage(
+          initial: '${_values['sex']}',
+          onSubmit: (input) async {
+            try {
+              await _commit({'sex': input});
+              return null;
+            } catch (error) {
+              return profileError(error);
+            }
+          },
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      color: AppColors.ink,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Icon(icon, size: 19, color: AppColors.muted),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...children,
-          ],
-        ),
-      );
-
-  Widget _readonly(String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 68,
-          child: Text(
-            label,
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(color: AppColors.body, fontSize: 14),
-          ),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+    if (value != null && mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_busy && (!_avatarChanged || _allowPop),
+    canPop: false,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_busy) _leave();
+      if (!didPop) _leave();
     },
     child: Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         centerTitle: true,
-        backgroundColor: AppColors.primarySoft,
+        backgroundColor: AppColors.canvas,
         title: const Text(
           '个人资料',
-          style: TextStyle(color: AppColors.ink, fontSize: 20),
+          style: TextStyle(color: AppColors.ink, fontSize: 18),
         ),
         leading: IconButton(
           key: const Key('profile-edit-back'),
           tooltip: '返回',
-          onPressed: _busy ? null : _leave,
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 21),
+          onPressed: _leave,
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
         ),
-        actions: [
-          TextButton(onPressed: _busy ? null : _leave, child: const Text('取消')),
+      ),
+      body: ListView(
+        key: const Key('profile-edit-scroll'),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          _group([
+            _row(
+              key: const Key('profile-avatar'),
+              label: '头像',
+              onTap: _avatar,
+              trailing: SizedBox(
+                width: 40,
+                height: 40,
+                child: _avatarUploading
+                    ? const Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : ProfileAvatarView(
+                        name: widget.profile.name,
+                        url:
+                            _avatarUrl ??
+                            widget.source.avatarUrl(widget.profile.avatar),
+                        revision: _avatarUrl == null ? 0 : 1,
+                        size: 40,
+                      ),
+              ),
+              valueGap: 4,
+            ),
+            _row(
+              key: const Key('profile-edit-nickName'),
+              label: '名字',
+              value: _text('nickName'),
+              onTap: () => _openField('nickName'),
+            ),
+            _row(
+              key: const Key('profile-edit-sex'),
+              label: '性别',
+              value: _sexText,
+              last: true,
+              onTap: () => _openField('sex'),
+            ),
+          ]),
+          _group([
+            _row(
+              key: const Key('profile-edit-phonenumber'),
+              label: '手机号',
+              value: _text('phonenumber').isEmpty
+                  ? '未填写'
+                  : _text('phonenumber'),
+              muted: _text('phonenumber').isEmpty,
+              onTap: () => _openField('phonenumber'),
+            ),
+            _row(
+              key: const Key('profile-edit-email'),
+              label: '邮箱',
+              value: _text('email').isEmpty ? '未填写' : _text('email'),
+              muted: _text('email').isEmpty,
+              last: true,
+              onTap: () => _openField('email'),
+            ),
+          ]),
+          _group([
+            _row(label: '登录账号', value: widget.profile.account, chevron: false),
+            _row(
+              label: '所属部门',
+              value: widget.profile.department,
+              chevron: false,
+            ),
+            _row(label: '职务', value: widget.profile.position, chevron: false),
+            _row(
+              label: '角色',
+              value: widget.profile.role,
+              chevron: false,
+              last: true,
+            ),
+          ]),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 24),
+            child: Text(
+              '身份信息由企业管理员维护，暂不支持自助修改。',
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+          ),
         ],
       ),
-      body: SingleChildScrollView(
-        key: const Key('profile-edit-scroll'),
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [AppColors.primarySoft, AppColors.background],
+    ),
+  );
+
+  Widget _group(List<Widget> rows) => Container(
+    margin: const EdgeInsets.only(bottom: 8),
+    color: AppColors.canvas,
+    child: Column(children: rows),
+  );
+
+  Widget _row({
+    Key? key,
+    required String label,
+    String? value,
+    Widget? trailing,
+    bool chevron = true,
+    bool muted = false,
+    bool last = false,
+    double valueGap = 8,
+    VoidCallback? onTap,
+  }) => InkWell(
+    key: key,
+    onTap: onTap,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: EdgeInsets.only(
+        left: 16,
+        right: onTap == null && !chevron ? 16 : 8,
+      ),
+      decoration: last
+          ? null
+          : const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: AppColors.hairline, width: .5),
+              ),
+            ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.ink, fontSize: 16),
+            ),
+          ),
+          ?trailing,
+          if (value != null)
+            Expanded(
+              flex: 5,
+              child: Padding(
+                padding: EdgeInsets.only(left: valueGap),
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: muted ? AppColors.muted : AppColors.body,
+                    fontSize: 15,
                   ),
                 ),
-                child: Column(
-                  children: [
-                    _avatarHeader(),
-                    const SizedBox(height: 12),
-                    Text(
-                      widget.profile.name,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      '完善招聘名片，让沟通更有温度',
-                      style: TextStyle(color: AppColors.muted, fontSize: 12),
-                    ),
-                  ],
-                ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _section('基本资料', Icons.edit_outlined, [
-                      _field(
-                        'nickName',
-                        '姓名 / 昵称',
-                        maxLength: 30,
-                        validator: (value) =>
-                            value == null || value.trim().isEmpty
-                            ? '请填写姓名或昵称'
-                            : null,
-                      ),
-                      DropdownButtonFormField<String>(
-                        key: const Key('profile-edit-sex'),
-                        initialValue: _sex,
-                        decoration: const InputDecoration(labelText: '性别'),
-                        items: const [
-                          DropdownMenuItem(value: '0', child: Text('男')),
-                          DropdownMenuItem(value: '1', child: Text('女')),
-                          DropdownMenuItem(value: '2', child: Text('未填写')),
-                        ],
-                        onChanged: _busy
-                            ? null
-                            : (value) {
-                                if (value != null) setState(() => _sex = value);
-                              },
-                      ),
-                    ]),
-                    _section('联系方式', Icons.contact_phone_outlined, [
-                      _field(
-                        'phonenumber',
-                        '手机号',
-                        maxLength: 11,
-                        keyboard: TextInputType.phone,
-                        validator: (value) =>
-                            value != null &&
-                                value.isNotEmpty &&
-                                !RegExp(r'^1[3-9]\d{9}$').hasMatch(value)
-                            ? '请输入有效的11位手机号'
-                            : null,
-                      ),
-                      _field(
-                        'email',
-                        '邮箱',
-                        maxLength: 50,
-                        keyboard: TextInputType.emailAddress,
-                        validator: (value) =>
-                            value != null &&
-                                value.trim().isNotEmpty &&
-                                !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                    .hasMatch(value.trim())
-                            ? '请输入有效邮箱地址'
-                            : null,
-                      ),
-                      const Text(
-                        '联系方式仅用于当前账号资料；对外展示以业务权限为准。',
-                        style: TextStyle(color: AppColors.muted, fontSize: 11),
-                      ),
-                    ]),
-                    _section('招聘身份', Icons.business_center_outlined, [
-                      _readonly('登录账号', widget.profile.account),
-                      _readonly('所属部门', widget.profile.department),
-                      _readonly('职务', widget.profile.position),
-                      _readonly('角色', widget.profile.role),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '身份信息由企业管理员维护，当前页面不可修改。',
-                        style: TextStyle(color: AppColors.muted, fontSize: 11),
-                      ),
-                    ]),
-                    _section('个人简介', Icons.edit_note_outlined, [
-                      _field(
-                        'remark',
-                        '介绍你的招聘方向与工作理念',
-                        maxLength: 500,
-                        lines: 4,
-                      ),
-                    ]),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(color: AppColors.error),
-                        ),
-                      ),
-                    FilledButton(
-                      key: const Key('profile-edit-save'),
-                      onPressed: _busy ? null : _save,
-                      child: Text(_saving ? '保存中…' : '保存修改'),
-                    ),
-                  ],
-                ),
+            ),
+          if (chevron)
+            const Padding(
+              padding: EdgeInsets.only(left: 6, right: 4),
+              child: Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: Color(0xffc7c7cc),
               ),
-            ],
-          ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 单项文本编辑页：微信「设置名字」样式，右上角完成即保存。
+class _ProfileTextEditPage extends StatefulWidget {
+  const _ProfileTextEditPage({
+    required this.title,
+    required this.initial,
+    required this.maxLength,
+    required this.onSubmit,
+    this.multiline = false,
+    this.hint,
+    this.keyboard,
+    this.formatters,
+    this.validate,
+  });
+  final String title, initial;
+  final int maxLength;
+  final bool multiline;
+  final String? hint;
+  final TextInputType? keyboard;
+  final List<TextInputFormatter>? formatters;
+  final String? Function(String value)? validate;
+  final Future<String?> Function(String value) onSubmit;
+  @override
+  State<_ProfileTextEditPage> createState() => _ProfileTextEditPageState();
+}
+
+class _ProfileTextEditPageState extends State<_ProfileTextEditPage> {
+  late final _input = TextEditingController(text: widget.initial);
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _done() async {
+    if (_saving) return;
+    final value = _input.text.trim();
+    final invalid = widget.validate?.call(value);
+    if (invalid != null) {
+      setState(() => _error = invalid);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final failure = await widget.onSubmit(value);
+      if (!mounted) return;
+      if (failure != null) {
+        setState(() {
+          _error = failure;
+          _saving = false;
+        });
+        return;
+      }
+      Navigator.pop(context, value);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = profileError(error);
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        centerTitle: true,
+        backgroundColor: AppColors.canvas,
+        leading: IconButton(
+          key: const Key('profile-field-back'),
+          tooltip: '返回',
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
         ),
+        title: Text(
+          widget.title,
+          style: const TextStyle(color: AppColors.ink, fontSize: 18),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('profile-field-done'),
+            onPressed: _saving ? null : _done,
+            child: Text(
+              _saving ? '保存中…' : '完成',
+              style: const TextStyle(
+                color: AppColors.interactive,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.only(top: 8),
+        children: [
+          Container(
+            color: AppColors.canvas,
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: Row(
+              crossAxisAlignment: widget.multiline
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('profile-field-input'),
+                    controller: _input,
+                    autofocus: true,
+                    enabled: !_saving,
+                    maxLength: widget.maxLength,
+                    maxLines: widget.multiline ? 5 : 1,
+                    keyboardType: widget.multiline
+                        ? TextInputType.multiline
+                        : widget.keyboard,
+                    inputFormatters: widget.formatters,
+                    style: const TextStyle(color: AppColors.ink, fontSize: 16),
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      hintText: widget.hint,
+                      counterText: '',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _input,
+                  builder: (_, value, _) => Text(
+                    '${value.text.characters.length}/${widget.maxLength}',
+                    key: const Key('profile-field-counter'),
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: AppColors.error, fontSize: 13),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 性别选择页：微信「设置性别」样式，选中后点完成保存。
+class _ProfileSexEditPage extends StatefulWidget {
+  const _ProfileSexEditPage({required this.initial, required this.onSubmit});
+  final String initial;
+  final Future<String?> Function(String value) onSubmit;
+  @override
+  State<_ProfileSexEditPage> createState() => _ProfileSexEditPageState();
+}
+
+class _ProfileSexEditPageState extends State<_ProfileSexEditPage> {
+  late String _selected = widget.initial == '1' ? '1' : '0';
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _done() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final failure = await widget.onSubmit(_selected);
+      if (!mounted) return;
+      if (failure != null) {
+        setState(() {
+          _error = failure;
+          _saving = false;
+        });
+        return;
+      }
+      Navigator.pop(context, _selected);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = profileError(error);
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        centerTitle: true,
+        backgroundColor: AppColors.canvas,
+        leading: IconButton(
+          key: const Key('profile-sex-back'),
+          tooltip: '返回',
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+        ),
+        title: const Text(
+          '设置性别',
+          style: TextStyle(color: AppColors.ink, fontSize: 18),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('profile-sex-done'),
+            onPressed: _saving ? null : _done,
+            child: Text(
+              _saving ? '保存中…' : '完成',
+              style: const TextStyle(
+                color: AppColors.interactive,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.only(top: 8),
+        children: [
+          Container(
+            color: AppColors.canvas,
+            child: Column(
+              children: [
+                for (final (index, label) in [(0, '男'), (1, '女')])
+                  InkWell(
+                    key: ValueKey('profile-sex-option-$index'),
+                    onTap: _saving
+                        ? null
+                        : () => setState(() => _selected = '$index'),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: index == 0
+                          ? const BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: AppColors.hairline,
+                                  width: .5,
+                                ),
+                              ),
+                            )
+                          : null,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: const TextStyle(
+                                color: AppColors.ink,
+                                fontSize: 17,
+                              ),
+                            ),
+                          ),
+                          if (_selected == '$index')
+                            const Icon(
+                              Icons.check_rounded,
+                              size: 22,
+                              color: AppColors.interactive,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: AppColors.error, fontSize: 13),
+              ),
+            ),
+        ],
       ),
     ),
   );

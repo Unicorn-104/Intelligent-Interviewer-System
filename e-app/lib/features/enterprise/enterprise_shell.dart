@@ -242,7 +242,8 @@ class _EnterpriseModuleShellState extends State<EnterpriseModuleShell>
         _visited.add(index);
       });
     }
-    if (index == 3) _accountKey.currentState?.reload();
+    // 我的页只在首次进入时加载，Tab 切换不主动 reload，避免每次都闪骨架/
+    // 企业管理入口重新请求；需要刷新时由页面下拉或资料变更触发。
     if (index == 2) _refreshMessageUnread();
     // 同步底部栏显隐（根页面应显示底部栏）
     _syncBarVisibility();
@@ -474,31 +475,62 @@ class _EnterpriseModuleShellState extends State<EnterpriseModuleShell>
       ),
     ),
     bottomNavigationBar: _barVisible
-        ? NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: _selectTab,
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: '首页',
+        ? ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            child: NavigationBarTheme(
+              data: NavigationBarThemeData(
+                height: 70,
+                backgroundColor: AppColors.canvas,
+                indicatorColor: AppColors.homeBlueSoft,
+                surfaceTintColor: AppColors.canvas,
+                elevation: 0,
+                iconTheme: WidgetStateProperty.resolveWith(
+                  (states) => IconThemeData(
+                    color: states.contains(WidgetState.selected)
+                        ? AppColors.homePrimary
+                        : AppColors.textSecondary,
+                    size: 25,
+                  ),
+                ),
+                labelTextStyle: WidgetStateProperty.resolveWith(
+                  (states) => TextStyle(
+                    color: states.contains(WidgetState.selected)
+                        ? AppColors.homePrimary
+                        : AppColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: states.contains(WidgetState.selected)
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.work_outline),
-                selectedIcon: Icon(Icons.work),
-                label: '岗位',
+              child: NavigationBar(
+                selectedIndex: _index,
+                onDestinationSelected: _selectTab,
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: '首页',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.work_outline),
+                    selectedIcon: Icon(Icons.work),
+                    label: '岗位',
+                  ),
+                  NavigationDestination(
+                    icon: _messageIcon(selected: false),
+                    selectedIcon: _messageIcon(selected: true),
+                    label: '消息',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    selectedIcon: Icon(Icons.person),
+                    label: '我的',
+                  ),
+                ],
               ),
-              NavigationDestination(
-                icon: _messageIcon(selected: false),
-                selectedIcon: _messageIcon(selected: true),
-                label: '消息',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: '我的',
-              ),
-            ],
+            ),
           )
         : null,
   );

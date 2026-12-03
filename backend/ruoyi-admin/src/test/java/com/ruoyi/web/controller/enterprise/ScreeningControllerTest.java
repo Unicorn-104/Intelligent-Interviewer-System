@@ -7,6 +7,7 @@ import java.util.Map;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.enterprise.service.IScreeningService;
+import com.ruoyi.system.service.IEnterpriseSettingsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -20,8 +21,8 @@ class ScreeningControllerTest
         var settings = mock(com.ruoyi.system.service.IEnterpriseSettingsService.class);
         var controller = new ScreeningController(); ReflectionTestUtils.setField(controller, "screeningService", service);
         ReflectionTestUtils.setField(controller, "settingsService", settings);
-        when(settings.resolveCompanyId(3L)).thenReturn(1L);
-        when(settings.examAnalysisSettings(1L)).thenReturn(Map.of("screeningAnalysisMode", "incremental"));
+        when(settings.resolveCompanyId(3L)).thenReturn(3L);
+        when(settings.examAnalysisSettings(3L)).thenReturn(Map.of("screeningAnalysisMode", "incremental"));
         when(service.triggerScreeningAsync(3L, 7L, 20)).thenReturn(Map.of("taskId", 7L, "processing", true));
         try (var security = mockStatic(SecurityUtils.class))
         {
