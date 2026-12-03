@@ -207,9 +207,10 @@ function closeDrawer() { drawer.value = null }
 
 async function submitReview(approved) {
   if (!drawer.value) return
+  if (!drawer.value.applicationId) { notify('缺少投递信息，请刷新后重试'); return }
   reviewing.value = true
   try {
-    const body = { approved, positionId: activeTaskId.value }
+    const body = { approved, positionId: activeTaskId.value, applicationId: drawer.value.applicationId }
     if (approved && adjustScore.value !== '') body.adjustScore = Number(adjustScore.value)
     const res = await reviewScreeningResult(drawer.value.resultId, body)
     notify(res.data?.message || (approved ? '已确认通过' : '已驳回'))
@@ -225,13 +226,14 @@ async function submitReview(approved) {
 // AI 评估失败的候选人允许 HR 直接人工评分，按分数阈值判定该岗位投递初筛结果
 async function submitManualScore() {
   if (!drawer.value) return
+  if (!drawer.value.applicationId) { notify('缺少投递信息，请刷新后重试'); return }
   if (adjustScore.value === '' || !Number.isFinite(Number(adjustScore.value))) {
     notify('请先填写人工评分')
     return
   }
   reviewing.value = true
   try {
-    const res = await reviewScreeningResult(drawer.value.resultId, { positionId: activeTaskId.value, adjustScore: Number(adjustScore.value) })
+    const res = await reviewScreeningResult(drawer.value.resultId, { positionId: activeTaskId.value, applicationId: drawer.value.applicationId, adjustScore: Number(adjustScore.value) })
     notify(res.data?.message || '已保存人工评分')
     closeDrawer()
     if (activeTaskId.value != null) selectTask(activeTaskId.value)
@@ -290,7 +292,7 @@ watch(() => route.query.group, (v) => { if (v === 'unscored') selectGroup('unsco
         </div>
         <div class="rule-tip">
           <ShieldCheck :size="14" />
-          <span>AI 只依据简历证据给出参考评分，不会自动淘汰候选人，也不会自动推进投递状态。如需淘汰，请点「驳回」（本岗位投递终止为未录用）。</span>
+          <span>AI 只依据简历证据给出参考评分，不会自动淘汰候选人，也不会自动推进投递状态。如需淘汰，请点「驳回」（本岗位投递终止为未录用）。「确认通过」只推进候选人状态，本岗位投递状态保持不变。</span>
         </div>
         <div class="stat-row">
           <div class="stat"><label>候选人池</label><strong>{{ results.length }}</strong></div>

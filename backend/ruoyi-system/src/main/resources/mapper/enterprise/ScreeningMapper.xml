@@ -130,11 +130,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectGreetingByCandidate" resultType="java.util.LinkedHashMap">
-        select cast(grt_match_points as char) as matchPoints, grt_content as content,
-               grt_status as status, grt_sent_at as sentAt
-        from t_greeting_record
-        where grt_candidate_id = #{talId}
-        order by grt_id desc
+        select cast(g.grt_match_points as char) as matchPoints, g.grt_content as content,
+               g.grt_status as status, g.grt_sent_at as sentAt
+        from t_greeting_record g
+        join t_pos p on p.pos_id = g.grt_position_id
+        where g.grt_candidate_id = #{talId} and p.pos_company_id = #{companyId}
+        order by g.grt_id desc
         limit 1
     </select>
 
@@ -306,11 +307,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!-- 校验候选人是否真实投递过该企业岗位（不依赖简历字段，避免空简历误判） -->
-    <select id="countOwnedApplication" resultType="int">
+    <!-- 校验投递 app_id 确属该企业、该岗位、该候选人，复核时精确绑定 -->
+    <select id="countOwnedApplicationById" resultType="int">
         select count(1)
         from t_app_record a
         join t_pos p on p.pos_id = a.app_position_id
-        where a.app_position_id = #{positionId} and a.app_candidate_id = #{talId}
+        where a.app_id = #{applicationId}
+          and a.app_position_id = #{positionId}
+          and a.app_candidate_id = #{talId}
           and p.pos_company_id = #{companyId}
     </select>
 

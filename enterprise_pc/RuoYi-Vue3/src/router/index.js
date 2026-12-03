@@ -185,7 +185,7 @@ export const constantRoutes = [
       },
       {
         path: 'screening',
-        redirect: { path: '/enterprise/resume-screening/ai' },
+        redirect: to => ({ path: '/enterprise/resume-screening/ai', query: to.query }),
         name: 'EnterpriseScreening'
       },
       {

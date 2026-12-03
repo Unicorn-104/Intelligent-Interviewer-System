@@ -46,22 +46,33 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
     private AppCompanyMapper companyMapper;
 
     @Override
-    public Long resolveCompanyId(Long userId)
+    public Long requireCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        // 仅管理员在无绑定时保留演示企业 1，普通用户未绑定企业直接拒绝，避免越权访问他人数据
+        if (companyId == null && SecurityUtils.isAdmin(userId))
+        {
+            log.warn("管理员未绑定企业，使用演示企业 1：userId={}", userId);
+            companyId = 1L;
+        }
+        if (companyId == null)
+        {
+            throw new ServiceException("请先完成企业绑定并通过审核", ErrorCode.FORBIDDEN);
+        }
+        return companyId;
     }
 
     @Override
-    public List<Map<String, Object>> selectJobList(Long companyId, String keyword, String dept, Integer status)
+    public List<Map<String, Object>> selectJobList(Long companyId, String keyword, String dept, Integer status,
+            Boolean draftOnly)
     {
-        return jobMapper.selectJobList(companyId, keyword, dept, status);
+        return jobMapper.selectJobList(companyId, keyword, dept, status, draftOnly);
     }
 
     @Override
     public List<String> selectJobDepartments(Long userId)
     {
-        return jobMapper.selectJobDepartments(resolveCompanyId(userId));
+        return jobMapper.selectJobDepartments(requireCompanyId(userId));
     }
 
     @Override
@@ -72,7 +83,8 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         {
             throw new ServiceException("非法岗位状态");
         }
-        Long companyId = resolveCompanyId(userId);
+        // 复用发布会话校验：企业须存在且处于正常状态，避免企业停用后绕过校验直接上架
+        Long companyId = ((Number) publishingCompany(userId).get("id")).longValue();
         Integer previous = companyMapper.lockPositionStatus(companyId, posId);
         int changed = jobMapper.updateJobStatus(posId, companyId, status);
         if (changed > 0 && status == 1 && previous != null && previous != 1)
@@ -95,17 +107,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
 
     private Map<String, Object> publishingCompany(Long userId)
     {
-        Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        // Keep the existing administrator demo-company convention, but never
-        // publish an unbound ordinary user's job into somebody else's company.
-        if (companyId == null && SecurityUtils.isAdmin(userId))
-        {
-            companyId = 1L;
-        }
-        if (companyId == null)
-        {
-            throw new ServiceException("请先完成企业绑定并通过审核，再发布岗位", ErrorCode.FORBIDDEN);
-        }
+        Long companyId = requireCompanyId(userId);
         Map<String, Object> company = jobMapper.selectPublishingCompany(companyId);
         if (company == null || company.get("id") == null)
         {
@@ -130,6 +132,8 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         job.put("publisherId", userId);
         int status = choice(form.get("status"), 1, 0, 2, "岗位状态");
         job.put("status", status);
+        // 首次发布时间：草稿（status=0）为空，进入招聘/暂停视为已发布，用于区分草稿与已下线
+        job.put("publishedAt", status == 0 ? null : new java.util.Date());
         if (jobMapper.insertJob(job) != 1 || job.get("posId") == null)
         {
             throw new ServiceException("岗位发布失败，请稍后重试");
@@ -209,7 +213,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> duplicateJob(Long userId, Long posId)
     {
-        Map<String, Object> source = jobMapper.selectJobById(posId, resolveCompanyId(userId));
+        Map<String, Object> source = jobMapper.selectJobById(posId, requireCompanyId(userId));
         if (source == null)
         {
             throw new ServiceException("岗位不存在或无权访问");
@@ -296,11 +300,18 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         {
             throw new ServiceException("请选择要删除的岗位", ErrorCode.BAD_REQUEST);
         }
-        Long companyId = resolveCompanyId(userId);
+        Long companyId = requireCompanyId(userId);
         Map<String, Object> job = jobMapper.selectJobById(posId, companyId);
         if (job == null)
         {
             throw new ServiceException("岗位不存在或无权访问");
+        }
+        // 仅允许删除从未发布的草稿，避免物理级联删除在招/已下线岗位的投递、面试、Offer 数据
+        Object statusValue = job.get("status");
+        int currentStatus = statusValue instanceof Number ? ((Number) statusValue).intValue() : -1;
+        if (currentStatus != 0 || job.get("publishedAt") != null)
+        {
+            throw new ServiceException("仅可删除未发布的草稿岗位，请先下线并确认业务影响", ErrorCode.FORBIDDEN);
         }
         // 显式清理无外键约束、数据库级联覆盖不到的业务数据，避免残留孤儿记录
         jobMapper.deleteAiAnalysisByPosition(posId);
@@ -461,7 +472,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
     @Transactional
     public Map<String, Object> jobDetail(Long userId, Long posId)
     {
-        Long companyId = resolveCompanyId(userId);
+        Long companyId = requireCompanyId(userId);
         Map<String, Object> job = jobMapper.selectJobById(posId, companyId);
         if (job == null)
         {
@@ -610,7 +621,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
     @Override
     public Map<String, Object> workflow(Long userId, Long posId)
     {
-        Long companyId = resolveCompanyId(userId);
+        Long companyId = requireCompanyId(userId);
         if (jobMapper.selectJobById(posId, companyId) == null)
         {
             throw new ServiceException("岗位不存在或无权访问");
@@ -626,10 +637,15 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
     @Transactional
     public Map<String, Object> saveWorkflow(Long userId, Long posId, String templateName, List<Map<String, Object>> stages)
     {
-        Long companyId = resolveCompanyId(userId);
-        if (jobMapper.selectJobById(posId, companyId) == null)
+        Long companyId = requireCompanyId(userId);
+        // 锁岗位行，串行化同一岗位的流程保存，避免并发错绑模板
+        if (jobMapper.selectJobForUpdate(posId, companyId) == null)
         {
             throw new ServiceException("岗位不存在或无权访问");
+        }
+        if (StringUtils.isNotEmpty(templateName) && templateName.trim().length() > 100)
+        {
+            throw new ServiceException("流程模板名称不能超过100个字符", ErrorCode.BAD_REQUEST);
         }
         if (stages == null || stages.isEmpty())
         {
@@ -673,7 +689,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         {
             String name = StringUtils.isEmpty(templateName) ? "岗位招聘流程" : templateName;
             jobMapper.insertTemplate(companyId, posId, name);
-            templateId = jobMapper.selectLatestTemplateIdByPos(posId);
+            templateId = jobMapper.selectLatestTemplateIdByPos(posId, companyId);
             jobMapper.bindPosTemplate(posId, companyId, templateId);
         }
         else
@@ -683,7 +699,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             String name = StringUtils.isEmpty(templateName)
                     ? String.valueOf(template.getOrDefault("name", "岗位招聘流程")) : templateName;
             jobMapper.insertTemplateVersion(companyId, posId, name, nextVersion);
-            templateId = jobMapper.selectLatestTemplateIdByPos(posId);
+            templateId = jobMapper.selectLatestTemplateIdByPos(posId, companyId);
             jobMapper.bindPosTemplate(posId, companyId, templateId);
         }
         int order = 1;
@@ -776,7 +792,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             // 岗位尚未配置招聘流程时建空模板并绑定，保证实例模板外键成立；
             // 企业后续编辑流程会走版本+1 重建阶段的既有逻辑。
             jobMapper.insertTemplate(companyId, positionId, "岗位招聘流程");
-            templateId = jobMapper.selectLatestTemplateIdByPos(positionId);
+            templateId = jobMapper.selectLatestTemplateIdByPos(positionId, companyId);
             jobMapper.bindPosTemplate(positionId, companyId, templateId);
         }
         Map<String, Object> instance = new LinkedHashMap<>();

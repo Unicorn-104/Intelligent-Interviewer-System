@@ -76,7 +76,7 @@ class EnterpriseJobPublishingDatabaseTest
                 assertEquals(3, ((Number) job.get("education")).intValue());
                 assertEquals(List.of("Flutter experience"), JSON.parseObject((String) job.get("jdJson"))
                         .getJSONArray("requirements").toJavaList(String.class));
-                assertTrue(service.selectJobList(((Number) ((Map<?, ?>) options.get("company")).get("id")).longValue(), title, null, 1)
+                assertTrue(service.selectJobList(((Number) ((Map<?, ?>) options.get("company")).get("id")).longValue(), title, null, 1, null)
                         .stream().anyMatch(row -> ((Number) row.get("posId")).longValue() == positionId));
             }
             finally

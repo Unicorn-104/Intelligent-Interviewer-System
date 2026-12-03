@@ -83,7 +83,7 @@ public class EnterpriseJdServiceImpl implements IEnterpriseJdService
     }
 
     @Override
-    public Map<String, Object> parseJd(Long positionId, String jdText)
+    public Map<String, Object> parseJd(Long positionId, String jdText, Long companyId)
     {
         if (positionId == null)
         {
@@ -98,9 +98,10 @@ public class EnterpriseJdServiceImpl implements IEnterpriseJdService
         String jdJson = JSON.toJSONString(profile);
 
         // 落库：画像快照 + 技能标签（先删后插，保持幂等）
-        if (jdMapper.updatePositionJd(positionId, jdJson) == 0)
+        // 按岗位+企业更新，非本企业岗位受影响行数为 0，按岗位不存在处理，避免越权写入
+        if (jdMapper.updatePositionJd(positionId, jdJson, companyId) == 0)
         {
-            throw new ServiceException("岗位不存在或已删除");
+            throw new ServiceException("岗位不存在或无权访问", ErrorCode.NOT_FOUND);
         }
         jdMapper.deletePositionSkills(positionId);
         for (String skill : skills)
@@ -111,12 +112,12 @@ public class EnterpriseJdServiceImpl implements IEnterpriseJdService
     }
 
     @Override
-    public Map<String, Object> getJdProfile(Long positionId)
+    public Map<String, Object> getJdProfile(Long positionId, Long companyId)
     {
-        Map<String, Object> position = jdMapper.selectPositionJd(positionId);
+        Map<String, Object> position = jdMapper.selectPositionJd(positionId, companyId);
         if (position == null)
         {
-            throw new ServiceException("岗位不存在");
+            throw new ServiceException("岗位不存在或无权访问", ErrorCode.NOT_FOUND);
         }
         List<Map<String, Object>> skills = jdMapper.selectPositionSkills(positionId);
         Map<String, Object> result = new LinkedHashMap<>();
@@ -137,17 +138,15 @@ public class EnterpriseJdServiceImpl implements IEnterpriseJdService
         {
             throw new ServiceException("岗位ID不能为空", ErrorCode.BAD_REQUEST);
         }
-        Map<String, Object> position = jdMapper.selectPositionJd(positionId);
-        if (position == null)
-        {
-            throw new ServiceException("岗位不存在", ErrorCode.NOT_FOUND);
-        }
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        Object positionCompany = position.get("companyId");
-        if (companyId == null || positionCompany == null
-                || !companyId.equals(((Number) positionCompany).longValue()))
+        if (companyId == null)
         {
             throw new ServiceException("无权访问该岗位", ErrorCode.FORBIDDEN);
+        }
+        Map<String, Object> position = jdMapper.selectPositionJd(positionId, companyId);
+        if (position == null)
+        {
+            throw new ServiceException("岗位不存在或无权访问", ErrorCode.NOT_FOUND);
         }
         Object jdJson = position.get("jdJson");
         if (jdJson == null || String.valueOf(jdJson).isBlank())
