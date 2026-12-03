@@ -67,6 +67,6 @@
 
 ## 提交与交付
 
-- [ ] C1 按 spec §7 逐个问题提交
+- [x] C1 已按改动面拆分提交：docs、后端会议权限、schedule 租户校验、企业 PC、候选人 PC、企业 App；大文件 ConferenceServiceImpl 的多问题改动合并为一个安全加固提交并在正文逐项列明
 - [ ] C2 推送 `fix/late-bugfix-YLX`
 - [ ] C3 更新 PR #154 说明（含验证结果、未完成项），未验收保持 Draft
