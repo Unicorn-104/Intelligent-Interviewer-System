@@ -1,8 +1,13 @@
 package com.ruoyi.system.service.impl;
 
+import java.io.File;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -13,13 +18,17 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.alibaba.fastjson2.JSON;
+import com.ruoyi.common.config.RuoYiConfig;
 import com.ruoyi.common.constant.Constants;
 import com.ruoyi.common.core.redis.RedisCache;
 import com.ruoyi.common.exception.ServiceException;
@@ -71,10 +80,12 @@ public class ConferenceServiceImpl implements IConferenceService
     /** 默认面试模式：AI + 单面试官 */
     private static final int DEFAULT_INTERVIEW_MODE = MODE_AI_ONE;
 
-    /** 下载验证码缓存前缀 */
-    private static final String DOWNLOAD_CODE_KEY = "conference:download:code:";
-    /** 下载验证码有效期（秒） */
-    private static final int DOWNLOAD_CODE_TTL = 300;
+    /** 录制回放 / 下载签名地址有效期（秒） */
+    private static final int RECORDING_URL_TTL_SECONDS = 600;
+    /** 录制签名域分隔串，避免与其它业务复用同一 token 密钥时签名可互相替换 */
+    private static final String RECORDING_SIGN_DOMAIN = "recording-playback";
+    /** 录制文件相对 profile 根目录的前缀 */
+    private static final String RECORDING_RELATIVE_ROOT = "upload/recording/";
     /** 面试问题参考提示：无提纲时按岗位技能生成的提示条数上限 */
     private static final int MAX_QUESTION_HINTS = 6;
     /** 非主面试官允许兜底开启面试的宽限期（毫秒）：预约开始时间后 5 分钟 */
@@ -88,6 +99,10 @@ public class ConferenceServiceImpl implements IConferenceService
 
     /** Egress 录制文件在容器内的输出根目录（对应宿主 D:/ruoyi/uploadPath/upload/recording） */
     private static final String EGRESS_OUTPUT_ROOT = "/out";
+
+    /** 录制回放签名密钥，复用登录令牌密钥，配合固定域分隔串防止跨业务复用 */
+    @Value("${token.secret}")
+    private String tokenSecret;
 
     @Autowired
     private ConferenceMapper conferenceMapper;
@@ -197,8 +212,8 @@ public class ConferenceServiceImpl implements IConferenceService
         result.put("modeName", modeName(mode));
         result.put("companyName", ctx.get("companyName"));
         result.put("positionTitle", ctx.get("positionTitle"));
-        result.put("candidateName", ctx.get("candidateName"));
-        result.put("interviewerName", ctx.get("interviewerName"));
+        // 匿名链接不返回候选人姓名，面试官姓名脱敏，避免向未登录访问者泄露 PII
+        result.put("interviewerName", maskName(str(ctx.get("interviewerName"))));
         result.put("appointmentStartAt", ctx.get("appointmentStartAt"));
         result.put("appointmentEndAt", ctx.get("appointmentEndAt"));
         result.put("expiresTip", valid ? "面试结束前均可通过本链接进入" : "本场面试已结束");
@@ -1162,7 +1177,12 @@ public class ConferenceServiceImpl implements IConferenceService
     @Override
     public List<Map<String, Object>> getCaptions(Long userId, Long sessionId, Long afterSequence, Integer limit)
     {
-        requireAccess(userId, sessionId);
+        Map<String, Object> ctx = requireAccess(userId, sessionId);
+        // 实时字幕仅参与者可见；场次结束后允许同企业观察者补读
+        if ("OBSERVER".equals(ctx.get("role")) && toInt(ctx.get("status")) < 2)
+        {
+            throw new ServiceException("无权查看实时字幕");
+        }
         Map<String, Object> params = new HashMap<>();
         params.put("sessionId", sessionId);
         params.put("afterSequence", afterSequence == null ? 0L : afterSequence);
@@ -1539,7 +1559,22 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             return new ArrayList<>();
         }
-        return conferenceMapper.selectPreviousSessionReviews(sessionId, candidateId, positionId);
+        List<Map<String, Object>> reviews = conferenceMapper.selectPreviousSessionReviews(sessionId, candidateId, positionId);
+        // 往轮评估摘要属于企业内部资料，候选人仅返回时间与分数，避免泄露 AI 结论与建议
+        if (!"CANDIDATE".equals(ctx.get("role")))
+        {
+            return reviews;
+        }
+        List<Map<String, Object>> masked = new ArrayList<>();
+        for (Map<String, Object> item : reviews)
+        {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("sessionId", item.get("sessionId"));
+            row.put("startAt", item.get("startAt"));
+            row.put("overallScore", item.get("overallScore"));
+            masked.add(row);
+        }
+        return masked;
     }
 
     /** 候选人视图只暴露五维分数，剔除模型引用原文证据 */
@@ -1579,7 +1614,13 @@ public class ConferenceServiceImpl implements IConferenceService
         params.put("candidate", str(query.get("candidate")));
         params.put("from", str(query.get("from")));
         params.put("to", str(query.get("to")));
-        return conferenceMapper.selectRecordingList(params);
+        List<Map<String, Object>> rows = conferenceMapper.selectRecordingList(params);
+        // 录制文件禁止匿名直连，列表统一下发短时签名地址；无文件时置空，避免暴露磁盘路径
+        for (Map<String, Object> row : rows)
+        {
+            row.put("recUrl", buildRecordingPlaybackUrl(toLong(row.get("recordingId")), userId));
+        }
+        return rows;
     }
 
     @Override
@@ -1614,6 +1655,8 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             throw new ServiceException("录制记录不存在");
         }
+        // 回放地址改为短时签名地址，字段名保持 recUrl 不变，前端无需调整
+        detail.put("recUrl", buildRecordingPlaybackUrl(recordingId, userId));
         Long sessionId = toLong(detail.get("sessionId"));
         // 时间轴以本条录制的起点为基准，避免一场面试多次录制时时间点相互错位
         Map<String, Object> timelineParams = new HashMap<>();
@@ -1656,7 +1699,16 @@ public class ConferenceServiceImpl implements IConferenceService
     @Override
     public Map<String, Object> updateRecordingAccess(Long userId, Long recordingId, Integer validDays, Integer level)
     {
-        requireRecordingAccess(userId, recordingId);
+        Map<String, Object> ctx = requireRecordingAccess(userId, recordingId);
+        Long sessionId = toLong(ctx.get("sessionId"));
+        // 访问级别只允许本场面试官 / 企业管理员调整，避免任意同企业账号批量放开候选人可见
+        boolean operator = userId.equals(toLong(ctx.get("interviewerId")))
+                || isAssignedInterviewer(userId, sessionId)
+                || conferenceMapper.countCompanyAdmin(userId, toLong(ctx.get("companyId"))) > 0;
+        if (!operator)
+        {
+            throw new ServiceException("无权修改录制访问级别");
+        }
         if (validDays == null || validDays <= 0)
         {
             throw new ServiceException("访问有效期必须大于 0 天");
@@ -1678,41 +1730,102 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     @Override
-    public Map<String, Object> sendDownloadCode(Long userId, Long recordingId)
+    public Map<String, Object> prepareRecordingDownload(Long userId, Long recordingId)
     {
         Map<String, Object> ctx = requireRecordingAccess(userId, recordingId);
         if (StringUtils.isEmpty(str(ctx.get("recUrl"))))
         {
             throw new ServiceException("该录制暂无文件，无法下载");
         }
-        String code = String.valueOf((int) ((Math.random() * 9 + 1) * 100000));
-        redisCache.setCacheObject(downloadCodeKey(userId, recordingId), code, DOWNLOAD_CODE_TTL, TimeUnit.SECONDS);
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("expiresInSeconds", DOWNLOAD_CODE_TTL);
-        // TODO 接入短信通道后移除 devCode（当前无短信服务，仅便于本地联调）
-        result.put("devCode", code);
+        result.put("url", buildRecordingPlaybackUrl(recordingId, userId));
+        result.put("fileName", str(ctx.get("code")) + ".mp4");
+        result.put("expiresInSeconds", RECORDING_URL_TTL_SECONDS);
         return result;
     }
 
     @Override
-    public Map<String, Object> verifyDownloadCode(Long userId, Long recordingId, String code)
+    public String buildRecordingPlaybackUrl(Long recordingId, Long userId)
     {
-        Map<String, Object> ctx = requireRecordingAccess(userId, recordingId);
-        String cacheKey = downloadCodeKey(userId, recordingId);
-        Object cached = redisCache.getCacheObject(cacheKey);
-        if (cached == null)
+        if (recordingId == null || userId == null)
         {
-            throw new ServiceException("验证码已过期，请重新获取");
+            return null;
         }
-        if (StringUtils.isEmpty(code) || !code.equals(cached.toString()))
+        Map<String, Object> ctx = conferenceMapper.selectRecordingAccessContext(recordingId);
+        if (ctx == null || ctx.isEmpty() || StringUtils.isEmpty(str(ctx.get("recUrl"))))
         {
-            throw new ServiceException("验证码不正确");
+            return null;
         }
-        redisCache.deleteObject(cacheKey);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("url", ctx.get("recUrl"));
-        result.put("expiresInSeconds", DOWNLOAD_CODE_TTL);
-        return result;
+        long exp = System.currentTimeMillis() / 1000 + RECORDING_URL_TTL_SECONDS;
+        String sig = signRecording(recordingId, userId, exp);
+        return "/system/conference/recordings/" + recordingId + "/stream?exp=" + exp
+                + "&uid=" + userId + "&sig=" + sig;
+    }
+
+    @Override
+    public File resolveRecordingFile(Long recordingId, long exp, Long uid, String sig)
+    {
+        if (recordingId == null || uid == null || StringUtils.isEmpty(sig))
+        {
+            throw new ServiceException("下载地址无效");
+        }
+        if (exp < System.currentTimeMillis() / 1000)
+        {
+            throw new ServiceException("下载地址已过期，请重新获取");
+        }
+        byte[] expected = signRecording(recordingId, uid, exp).getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expected, sig.getBytes(StandardCharsets.UTF_8)))
+        {
+            throw new ServiceException("下载地址无效");
+        }
+        Map<String, Object> ctx = conferenceMapper.selectRecordingAccessContext(recordingId);
+        if (ctx == null || ctx.isEmpty())
+        {
+            throw new ServiceException("录制记录不存在");
+        }
+        if (toInt(ctx.get("status")) != 1)
+        {
+            throw new ServiceException("录制文件尚未就绪");
+        }
+        assertRecordingNotExpired(ctx);
+        String url = str(ctx.get("recUrl"));
+        String prefix = Constants.RESOURCE_PREFIX + "/" + RECORDING_RELATIVE_ROOT;
+        if (StringUtils.isEmpty(url) || !url.startsWith(prefix))
+        {
+            throw new ServiceException("该录制暂无文件，无法播放");
+        }
+        File file = new File(RuoYiConfig.getProfile(),
+                url.substring((Constants.RESOURCE_PREFIX + "/").length()));
+        try
+        {
+            File root = new File(RuoYiConfig.getProfile(), RECORDING_RELATIVE_ROOT);
+            // 规范化后必须仍位于录制根目录内，防止 rcd_url 被篡改为目录穿越路径
+            if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator) || !file.isFile())
+            {
+                throw new ServiceException("录制文件不存在或不可访问");
+            }
+            return file;
+        }
+        catch (java.io.IOException ex)
+        {
+            throw new ServiceException("录制文件读取失败");
+        }
+    }
+
+    private String signRecording(Long recordingId, Long userId, long exp)
+    {
+        try
+        {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(tokenSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String payload = RECORDING_SIGN_DOMAIN + "|" + recordingId + "|" + userId + "|" + exp;
+            return Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        }
+        catch (Exception ex)
+        {
+            throw new ServiceException("生成回放地址失败");
+        }
     }
 
     @Override
@@ -1725,6 +1838,11 @@ public class ConferenceServiceImpl implements IConferenceService
     public Map<String, Object> saveStoragePolicy(Long userId, Integer keepDays, Integer maxStorageGb)
     {
         Long companyId = resolveCompanyId(userId);
+        // 存储策略影响企业级保留与配额，仅企业管理员可修改
+        if (conferenceMapper.countCompanyAdmin(userId, companyId) <= 0)
+        {
+            throw new ServiceException("仅企业管理员可修改存储策略");
+        }
         if (keepDays == null || keepDays <= 0)
         {
             throw new ServiceException("保留天数必须大于 0");
@@ -1892,7 +2010,10 @@ public class ConferenceServiceImpl implements IConferenceService
                     ? Integer.valueOf((int) (durationNanos / 1_000_000_000L)) : null);
             params.put("recUrl", resolveEgressUrl(str(file.get("filename"))));
         }
-        params.put("keepDays", DEFAULT_KEEP_DAYS);
+        // 保留天数跟随企业存储策略，缺少企业信息时回落到全局默认
+        Long companyId = conferenceMapper.selectCompanyIdByEgressId(egressId);
+        params.put("keepDays", companyId == null ? DEFAULT_KEEP_DAYS
+                : toInt(storagePolicy(companyId).get("keepDays")));
         conferenceMapper.finishRecordingByEgressId(params);
     }
 
@@ -2050,7 +2171,9 @@ public class ConferenceServiceImpl implements IConferenceService
             return "HR";
         }
         Long sessionCompanyId = toLong(ctx.get("companyId"));
-        if (sessionCompanyId != null && sessionCompanyId.equals(resolveCompanyId(userId)))
+        // 未绑定企业的账号直接视为无权限，不能因默认企业回落而旁听其它企业面试
+        Long userCompanyId = conferenceMapper.selectCompanyIdByUser(userId);
+        if (sessionCompanyId != null && sessionCompanyId.equals(userCompanyId))
         {
             return "OBSERVER";
         }
@@ -2135,14 +2258,16 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             throw new ServiceException("录制记录不存在");
         }
-        Long userCompanyId = resolveCompanyId(userId);
+        Long userCompanyId = conferenceMapper.selectCompanyIdByUser(userId);
         boolean allowed = userId.equals(toLong(ctx.get("interviewerId")))
-                || userCompanyId.equals(toLong(ctx.get("companyId")))
+                || (userCompanyId != null && userCompanyId.equals(toLong(ctx.get("companyId"))))
                 || (userId.equals(toLong(ctx.get("candidateUserId"))) && toInt(ctx.get("accessLevel")) == 3);
         if (!allowed)
         {
             throw new ServiceException("无权访问该录制文件");
         }
+        // 先判权限再判有效期，避免向无权账号泄露录制是否存在
+        assertRecordingNotExpired(ctx);
         return ctx;
     }
 
@@ -2236,12 +2361,36 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     /**
-     * 当前用户归属企业；未绑定企业时与其它企业端模块保持一致，回落到默认企业
+     * 当前用户归属企业；未绑定企业时拒绝访问，禁止回落到默认企业造成跨租户越权
      */
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = conferenceMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
+    }
+
+    /** 录制超过保留期限后所有入口统一拒绝 */
+    private void assertRecordingNotExpired(Map<String, Object> ctx)
+    {
+        Object expiresAt = ctx == null ? null : ctx.get("expiresAt");
+        if (expiresAt instanceof Date date && date.before(new Date()))
+        {
+            throw new ServiceException("录制已超过保留期限");
+        }
+    }
+
+    /** 姓名脱敏：保留首字符，其余以 * 代替 */
+    private String maskName(String name)
+    {
+        if (StringUtils.isEmpty(name))
+        {
+            return name;
+        }
+        return name.charAt(0) + "**";
     }
 
     private LocalDate parseScheduleDate(String value, LocalDate fallback)
@@ -2278,11 +2427,6 @@ public class ConferenceServiceImpl implements IConferenceService
             policy.put("maxStorageGb", toInt(policy.get("maxStorageGb")));
         }
         return policy;
-    }
-
-    private String downloadCodeKey(Long userId, Long recordingId)
-    {
-        return DOWNLOAD_CODE_KEY + recordingId + ":" + userId;
     }
 
     /**

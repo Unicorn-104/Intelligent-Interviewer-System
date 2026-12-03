@@ -1,21 +1,34 @@
 package com.ruoyi.web.controller.system;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.support.ResourceRegion;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.service.IConferenceService;
 
 /**
@@ -434,21 +447,53 @@ public class ConferenceController extends BaseController
     }
 
     /**
-     * 发送下载验证码
+     * 生成录制下载地址（登录 + 录制权限校验后返回短时签名地址）
      */
-    @PostMapping("/recordings/{recordingId}/download-code")
-    public AjaxResult downloadCode(@PathVariable Long recordingId)
+    @PostMapping("/recordings/{recordingId}/download")
+    public AjaxResult download(@PathVariable Long recordingId)
     {
-        return success(conferenceService.sendDownloadCode(getUserId(), recordingId));
+        return success(conferenceService.prepareRecordingDownload(getUserId(), recordingId));
     }
 
     /**
-     * 校验下载验证码并返回录制地址
+     * 录制文件流式播放（短时签名即凭证，支持 Range 拖动）
      */
-    @PostMapping("/recordings/{recordingId}/download")
-    public AjaxResult download(@PathVariable Long recordingId, @RequestBody Map<String, Object> body)
+    @Anonymous
+    @GetMapping("/recordings/{recordingId}/stream")
+    public ResponseEntity<?> stream(@PathVariable Long recordingId, @RequestParam long exp,
+            @RequestParam Long uid, @RequestParam String sig,
+            @RequestHeader(value = "Range", required = false) String rangeHeader)
     {
-        return success(conferenceService.verifyDownloadCode(getUserId(), recordingId, str(body, "code")));
+        File file = conferenceService.resolveRecordingFile(recordingId, exp, uid, sig);
+        FileSystemResource resource = new FileSystemResource(file);
+        if (rangeHeader != null && rangeHeader.startsWith("bytes="))
+        {
+            try
+            {
+                List<HttpRange> ranges = HttpRange.parseRanges(rangeHeader);
+                if (!ranges.isEmpty())
+                {
+                    ResourceRegion region = ranges.get(0).toResourceRegion(resource);
+                    return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+                            .contentType(MediaType.parseMediaType("video/mp4"))
+                            .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                            .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                            .header("X-Content-Type-Options", "nosniff")
+                            .body(region);
+                }
+            }
+            catch (IllegalArgumentException ex)
+            {
+                throw new ServiceException("Range 请求不合法");
+            }
+        }
+        return ResponseEntity.status(HttpStatus.OK)
+                .contentType(MediaType.parseMediaType("video/mp4"))
+                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentLength(file.length())
+                .body(resource);
     }
 
     /**
@@ -497,8 +542,10 @@ public class ConferenceController extends BaseController
     public AjaxResult livekitWebhook(@RequestBody Map<String, Object> payload, HttpServletRequest request)
     {
         String provided = request.getHeader("X-Webhook-Token");
-        if (livekitWebhookToken == null || livekitWebhookToken.isBlank()
-                || !livekitWebhookToken.equals(provided))
+        // 常量时间比较，避免通过响应耗时逐字节猜测令牌
+        if (livekitWebhookToken == null || livekitWebhookToken.isBlank() || provided == null
+                || !MessageDigest.isEqual(livekitWebhookToken.getBytes(StandardCharsets.UTF_8),
+                        provided.getBytes(StandardCharsets.UTF_8)))
         {
             return AjaxResult.error(401, "webhook 校验失败");
         }

@@ -294,6 +294,16 @@ public interface ConferenceMapper
     public Map<String, Object> selectRecordingAccessContext(@Param("recordingId") Long recordingId);
 
     /**
+     * 企业管理员数量（存储策略、录制访问级别等企业级操作授权）
+     */
+    public int countCompanyAdmin(@Param("userId") Long userId, @Param("companyId") Long companyId);
+
+    /**
+     * 按 Egress ID 反查企业（Webhook 回落企业存储策略）
+     */
+    public Long selectCompanyIdByEgressId(@Param("egressId") String egressId);
+
+    /**
      * 回放详情（按录制记录ID）
      */
     public Map<String, Object> selectRecordingDetail(@Param("recordingId") Long recordingId);

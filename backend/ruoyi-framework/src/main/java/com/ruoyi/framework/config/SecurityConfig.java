@@ -104,6 +104,8 @@ public class SecurityConfig
                     .requestMatchers(HttpMethod.GET, "/app/jobs", "/app/jobs/search", "/app/jobs/filter-options", "/app/jobs/public/{positionId}").permitAll()
                     // 导出文件涉及业务数据，需登录后访问
                     .requestMatchers("/profile/export/**").authenticated()
+                    // 面试录制涉及候选人隐私，禁止匿名直连，仅通过签名流式接口访问
+                    .requestMatchers("/profile/upload/recording/**").denyAll()
                     // 静态资源，可匿名访问
                     .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js", "/profile/**").permitAll()
                     .requestMatchers("/druid/**").permitAll()
