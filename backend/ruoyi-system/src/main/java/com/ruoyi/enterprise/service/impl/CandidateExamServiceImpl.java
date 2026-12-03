@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
@@ -133,8 +134,23 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         {
             // 设备检测阶段只建未开始记录，开考时间留空，不占用答题时长
             Long talId = asLong(requireTalent(userId).get("talId"));
-            candidateExamMapper.insertPrepRecord(scheduleId, talId);
-            recordId = (long) candidateExamMapper.selectLastRecordId();
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("scheduleId", scheduleId);
+            params.put("talId", talId);
+            try
+            {
+                candidateExamMapper.insertPrepRecord(params);
+                recordId = asLong(params.get("id"));
+            }
+            catch (DuplicateKeyException e)
+            {
+                // 并发下另一请求已创建本人记录：复用该记录，保持幂等
+                recordId = asLong(requireSchedule(userId, scheduleId).get("recordId"));
+            }
+            if (recordId == null)
+            {
+                throw new ServiceException("考试记录创建失败，请重试");
+            }
         }
         else
         {
@@ -241,8 +257,32 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         }
         // 首次开考：建记录 + 题目快照
         Long talId = asLong(requireTalent(userId).get("talId"));
-        candidateExamMapper.insertRecord(scheduleId, talId, deviceInfo);
-        recordId = (long) candidateExamMapper.selectLastRecordId();
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("scheduleId", scheduleId);
+        params.put("talId", talId);
+        params.put("deviceInfo", deviceInfo);
+        try
+        {
+            candidateExamMapper.insertRecord(params);
+            recordId = asLong(params.get("id"));
+        }
+        catch (DuplicateKeyException e)
+        {
+            // 并发下另一请求已开考：直接返回现有记录，避免拿到他人或空记录
+            Long existingId = asLong(requireSchedule(userId, scheduleId).get("recordId"));
+            if (existingId == null)
+            {
+                throw new ServiceException("考试记录创建失败，请重试");
+            }
+            Map<String, Object> existing = candidateExamMapper.selectRecordForCandidate(userId, existingId);
+            LocalDateTime existingDeadline = deadline(asTime(existing.get("startAt")),
+                    asInt(existing.get("durationMin"), 0), asTime(existing.get("endAt")));
+            return resumeResult(existing, existingDeadline, now);
+        }
+        if (recordId == null)
+        {
+            throw new ServiceException("考试记录创建失败，请重试");
+        }
         snapshotQuestions(asLong(schedule.get("paperId")), parseJson(schedule.get("ruleJson")), recordId);
         // 本轮笔试节点：开考 start；app_status 不动（HR 发通知时已切到招聘中）
         openExamNode(recordId, talId, asLong(schedule.get("positionId")),
@@ -256,6 +296,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> saveAnswers(Long userId, Long recordId, List<Map<String, Object>> answers)
     {
         Map<String, Object> record = requireActiveRecord(userId, recordId);
@@ -280,6 +321,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> submit(Long userId, Long recordId, List<Map<String, Object>> answers)
     {
         Map<String, Object> record = requireActiveRecord(userId, recordId);
@@ -294,8 +336,22 @@ public class CandidateExamServiceImpl implements ICandidateExamService
             expired.put("timeout", true);
             return expired;
         }
+        if (!allowEarlySubmit(record))
+        {
+            throw new ServiceException("本场考试不允许提前交卷，请等待倒计时结束自动交卷");
+        }
         persistAnswers(recordId, answers);
-        candidateExamMapper.updateRecordSubmitted(recordId);
+        if (candidateExamMapper.updateRecordSubmitted(recordId) == 0)
+        {
+            // 并发重复交卷：读取最新状态，已交卷则幂等返回，不重复判分
+            Map<String, Object> fresh = candidateExamMapper.selectRecordForCandidate(userId, recordId);
+            int status = fresh == null ? 0 : asInt(fresh.get("status"), 0);
+            if (status == 2 || status == 4)
+            {
+                return submittedResult(fresh, false);
+            }
+            throw new ServiceException("交卷失败，请重试");
+        }
         tryGrade(recordId);
         Map<String, Object> fresh = candidateExamMapper.selectRecordForCandidate(userId, recordId);
         return submittedResult(fresh, false);
@@ -312,6 +368,10 @@ public class CandidateExamServiceImpl implements ICandidateExamService
             throw new ServiceException("违规类型无效");
         }
         int duration = seconds == null ? 10 : Math.max(1, Math.min(seconds, 600));
+        if (candidateExamMapper.countViolations(recordId) >= 500)
+        {
+            throw new ServiceException("违规上报过于频繁");
+        }
         candidateExamMapper.insertViolation(recordId, kind, duration);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("recordId", recordId);
@@ -384,6 +444,10 @@ public class CandidateExamServiceImpl implements ICandidateExamService
             throw new ServiceException("考试记录不存在或无权访问");
         }
         int status = asInt(record.get("status"), 0);
+        if (status == 0)
+        {
+            throw new ServiceException("请先开始考试");
+        }
         if (status == 2 || status == 4)
         {
             throw new ServiceException("已交卷，不能继续作答");
@@ -655,8 +719,11 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         }
         if (autoSubmit)
         {
-            candidateExamMapper.updateRecordSubmitted(recordId);
-            tryGrade(recordId);
+            // 原子认领：并发/重复调用时仅一次生效，避免重复判分
+            if (candidateExamMapper.updateRecordSubmitted(recordId) == 1)
+            {
+                tryGrade(recordId);
+            }
             Map<String, Object> graded = candidateExamMapper
                     .selectRecordForCandidate(userId, recordId);
             if (graded != null)
@@ -684,6 +751,18 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         result.put("status", 3);
         result.put("abandoned", true);
         return result;
+    }
+
+    /** 交卷规则是否允许提前交卷，缺省允许 */
+    private boolean allowEarlySubmit(Map<String, Object> record)
+    {
+        Object raw = parseJson(record.get("submitRule"));
+        if (!(raw instanceof Map))
+        {
+            return true;
+        }
+        Object flag = ((Map<?, ?>) raw).get("allowEarly");
+        return flag == null || Boolean.parseBoolean(String.valueOf(flag));
     }
 
     private LocalDateTime deadline(LocalDateTime startAt, int durationMin, LocalDateTime endAt)

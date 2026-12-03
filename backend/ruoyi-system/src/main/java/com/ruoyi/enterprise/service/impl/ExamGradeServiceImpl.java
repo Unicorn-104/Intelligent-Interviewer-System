@@ -476,7 +476,11 @@ public class ExamGradeServiceImpl implements IExamGradeService
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
     }
 
     private Object parseJson(Object value)

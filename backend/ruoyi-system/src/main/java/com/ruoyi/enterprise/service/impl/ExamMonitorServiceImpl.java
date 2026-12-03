@@ -2,6 +2,7 @@ package com.ruoyi.enterprise.service.impl;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -120,7 +121,7 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         result.put("url", livekitUrlFor(clientHost));
         result.put("token", issueExamToken(room, "exam-sub-" + recordId, true));
         result.put("identity", "exam-sub-" + recordId);
-        result.put("candidateName", record.get("candidateName"));
+        result.put("candidateName", maskName(asString(record.get("candidateName"))));
         result.put("paperName", record.get("paperName"));
         return result;
     }
@@ -195,6 +196,11 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         {
             throw new ServiceException("考试记录不存在或无权访问");
         }
+        int status = asInt(record.get("status"));
+        if (status != 0 && status != 1)
+        {
+            throw new ServiceException("考试已结束，无法进入监考");
+        }
         String room = roomOf(recordId);
         String identity = "exam-proctor-" + userId;
         Map<String, Object> result = new LinkedHashMap<>();
@@ -237,7 +243,8 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
             throw new ServiceException("副机位链接无效");
         }
         String stored = asString(record.get("subToken"));
-        if (StringUtils.isEmpty(stored) || !stored.equals(code))
+        if (StringUtils.isEmpty(stored) || StringUtils.isEmpty(code)
+                || !MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), code.getBytes(StandardCharsets.UTF_8)))
         {
             throw new ServiceException("副机位接入码无效");
         }
@@ -360,10 +367,24 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         }
     }
 
+    /** 候选人姓名脱敏：保留首字符，其余以 * 替代 */
+    private String maskName(String name)
+    {
+        if (StringUtils.isEmpty(name))
+        {
+            return name;
+        }
+        return name.substring(0, 1) + "**";
+    }
+
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
     }
 
     // ==================== 工具 ====================
