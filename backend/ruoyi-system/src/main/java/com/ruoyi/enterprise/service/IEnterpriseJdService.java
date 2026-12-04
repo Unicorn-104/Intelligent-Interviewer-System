@@ -19,9 +19,10 @@ public interface IEnterpriseJdService
      *
      * @param positionId 岗位ID
      * @param jdText JD 原始文本
+     * @param companyId 当前用户所属企业，用于校验岗位归属
      * @return 结构化岗位画像
      */
-    public Map<String, Object> parseJd(Long positionId, String jdText);
+    public Map<String, Object> parseJd(Long positionId, String jdText, Long companyId);
 
     /**
      * 仅解析 JD 文本，不写库（发布/编辑岗位表单的即时解析）
@@ -35,9 +36,10 @@ public interface IEnterpriseJdService
      * 查看岗位画像（UC-01）
      *
      * @param positionId 岗位ID
+     * @param companyId 当前用户所属企业，用于校验岗位归属
      * @return 岗位基础信息 + 画像快照 + 技能标签列表
      */
-    public Map<String, Object> getJdProfile(Long positionId);
+    public Map<String, Object> getJdProfile(Long positionId, Long companyId);
 
     /**
      * 岗位画像质量评分（AI）

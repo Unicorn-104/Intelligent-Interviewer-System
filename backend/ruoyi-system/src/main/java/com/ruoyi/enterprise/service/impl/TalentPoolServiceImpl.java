@@ -280,12 +280,25 @@ public class TalentPoolServiceImpl implements ITalentPoolService
         {
             throw new ServiceException("请选择候选人");
         }
+        List<Long> ids = talIds.stream().distinct().toList();
+        if (ids.size() > 500)
+        {
+            throw new ServiceException("单次最多向 500 名候选人发送关怀通知");
+        }
         String msgTitle = (title == null || title.trim().isEmpty()) ? "感谢参与，期待再会" : title.trim();
+        if (msgTitle.length() > 120)
+        {
+            msgTitle = msgTitle.substring(0, 120);
+        }
         String msgContent = (content == null || content.trim().isEmpty())
                 ? "感谢您对本次招聘的关注，很遗憾本次未能与您携手。您的简历已存入我们的人才库，期待未来有合适的机会再与您联系。"
                 : content.trim();
+        if (msgContent.length() > 2000)
+        {
+            msgContent = msgContent.substring(0, 2000);
+        }
         int sent = 0;
-        for (Long talId : talIds)
+        for (Long talId : ids)
         {
             Map<String, Object> talent = talentPoolMapper.selectTalentById(companyId, talId);
             if (talent == null)
@@ -491,6 +504,13 @@ public class TalentPoolServiceImpl implements ITalentPoolService
         {
             try
             {
+                // 跨企业越权防护：投递必须属于当前企业
+                if (applicationId == null
+                        || talentPoolMapper.countOwnedApplicationByCompany(companyId, applicationId) == 0)
+                {
+                    skipped.add(applicationId);
+                    continue;
+                }
                 if (target == ApplicationStatus.NOT_HIRED)
                 {
                     applicationStatusService.terminate(applicationId, reason, userId,
@@ -521,7 +541,7 @@ public class TalentPoolServiceImpl implements ITalentPoolService
     public Map<String, Object> terminateApplication(Long userId, Long candidateId,
             Long positionId, Long applicationId, String endReason)
     {
-        resolveCompanyId(userId);
+        Long companyId = resolveCompanyId(userId);
         if (candidateId == null || positionId == null)
         {
             throw new ServiceException("候选人或岗位信息缺失，无法淘汰");
@@ -530,6 +550,11 @@ public class TalentPoolServiceImpl implements ITalentPoolService
         if (applicationId == null || applicationId <= 0)
         {
             throw new ServiceException("缺少当前投递ID，无法淘汰");
+        }
+        // 跨企业越权防护：投递必须属于当前企业
+        if (talentPoolMapper.countOwnedApplicationByCompany(companyId, applicationId) == 0)
+        {
+            throw new ServiceException("投递不存在或无权访问");
         }
         ApplicationEndReason reason = ApplicationEndReason.fromCode(endReason);
         if (reason == null)
@@ -562,9 +587,20 @@ public class TalentPoolServiceImpl implements ITalentPoolService
     public List<Map<String, Object>> listUnscreenedApplicants(Long userId, Long positionId, String keyword,
             Integer pageNum, Integer pageSize)
     {
+        if (pageNum == null || pageNum < 1 || pageSize == null || pageSize < 1 || pageSize > 100)
+        {
+            throw new ServiceException("分页参数不合法");
+        }
         Long companyId = resolveCompanyId(userId);
         PageUtils.startPage(pageNum, pageSize);
-        return talentPoolMapper.selectUnscreenedApplicants(companyId, positionId, keyword);
+        try
+        {
+            return talentPoolMapper.selectUnscreenedApplicants(companyId, positionId, keyword);
+        }
+        finally
+        {
+            PageUtils.clearPage();
+        }
     }
 
     @Override
@@ -582,11 +618,15 @@ public class TalentPoolServiceImpl implements ITalentPoolService
         return screeningService.screenPendingApplications(userId, positionId);
     }
 
-    /** 解析当前用户所属公司（未绑定默认公司1，与 EnterpriseSettingsServiceImpl 一致） */
+    /** 解析当前用户所属公司；未绑定企业时拒绝访问，禁止回落默认公司造成跨租户越权 */
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
     }
 
     /** 人才库列表按投递全局状态（新六态）筛选：0已投递/1招聘中/2待发Offer/3待确认Offer/4已录用/5未录用 */

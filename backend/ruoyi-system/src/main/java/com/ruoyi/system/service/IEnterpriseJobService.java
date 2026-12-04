@@ -11,14 +11,15 @@ import java.util.Map;
 public interface IEnterpriseJobService
 {
     /**
-     * 解析当前用户所属公司（null 默认 1）
+     * 严格解析当前用户所属公司；未绑定企业抛 403（管理员无绑定时保留演示企业 1）
      */
-    public Long resolveCompanyId(Long userId);
+    public Long requireCompanyId(Long userId);
 
     /**
      * 分页查询指定公司岗位（keyword/dept/status 过滤）
      */
-    public List<Map<String, Object>> selectJobList(Long companyId, String keyword, String dept, Integer status);
+    public List<Map<String, Object>> selectJobList(Long companyId, String keyword, String dept, Integer status,
+            Boolean draftOnly);
 
     /**
      * 当前用户公司岗位部门选项

@@ -454,7 +454,7 @@ async function openEditSched(row) {
   if (!interviewers.value.length) loadInterviewers()
   schedModal.form = {
     paperId: row.paperId, stageId: row.stageId ?? null, startAt: (row.startAt || '').replace(' ', 'T'), endAt: (row.endAt || '').replace(' ', 'T'),
-    maxAttempts: row.maxAttempts, passThreshold: Number(row.passThreshold),
+    maxAttempts: 1, passThreshold: Number(row.passThreshold),
     forceDualCamera: Number(row.forceDualCamera) || 0,
     dualAngle: dual.angle || '', dualNote: dual.note || '',
     autoSubmit: sub.autoSubmit !== false, allowEarly: sub.allowEarly !== false,
@@ -1175,7 +1175,7 @@ onMounted(async () => {
             </div>
             <div class="field"><label>开考时间</label><input class="input" type="datetime-local" v-model="schedModal.form.startAt"/></div>
             <div class="field"><label>截止时间</label><input class="input" type="datetime-local" v-model="schedModal.form.endAt"/></div>
-            <div class="field"><label>最大考试次数</label><input class="input" type="number" min="1" v-model.number="schedModal.form.maxAttempts"/></div>
+            <div class="field"><label>最大考试次数</label><input class="input" type="number" min="1" max="1" disabled v-model.number="schedModal.form.maxAttempts"/><div style="color:#909399;font-size:12px;line-height:1.4">当前版本单场考试仅支持 1 次作答</div></div>
             <div class="field"><label>通过阈值（分）<span v-if="chosenPaper" class="muted tiny">总分 {{ chosenPaper.totalScore }}</span></label><input class="input" type="number" min="1" v-model.number="schedModal.form.passThreshold"/></div>
             <div class="field full"><label>交卷规则</label>
               <div class="check-row">

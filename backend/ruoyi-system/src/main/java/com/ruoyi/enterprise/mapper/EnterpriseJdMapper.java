@@ -14,11 +14,12 @@ import org.apache.ibatis.annotations.Param;
  */
 public interface EnterpriseJdMapper
 {
-    /** 岗位基础信息 + 画像快照 */
-    public Map<String, Object> selectPositionJd(@Param("posId") Long posId);
+    /** 岗位基础信息 + 画像快照（限本公司） */
+    public Map<String, Object> selectPositionJd(@Param("posId") Long posId, @Param("companyId") Long companyId);
 
-    /** 更新画像快照（pos_jd_json） */
-    public int updatePositionJd(@Param("posId") Long posId, @Param("jdJson") String jdJson);
+    /** 更新画像快照（pos_jd_json），限本公司，返回受影响行数 */
+    public int updatePositionJd(@Param("posId") Long posId, @Param("jdJson") String jdJson,
+            @Param("companyId") Long companyId);
 
     /** 岗位技能标签列表 */
     public List<Map<String, Object>> selectPositionSkills(@Param("posId") Long posId);

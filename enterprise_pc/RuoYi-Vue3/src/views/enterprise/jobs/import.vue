@@ -1,14 +1,18 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Archive, CloudUpload, Eye, Pencil, Send, Trash2 } from '@/views/enterprise/components/icons'
 import BaseModal from '@/views/enterprise/components/BaseModal.vue'
 import JobImportPanel from '@/views/enterprise/components/JobImportPanel.vue'
 import JobContentFields from '@/views/enterprise/components/JobContentFields.vue'
+import useUserStore from '@/store/modules/user'
 import { listJobs, jobDetail, updateJob, changeJobStatus, deleteDraftJob } from '@/api/system/job'
 
 const router = useRouter()
+const userStore = useUserStore()
+// 面试官(biz_3)只读：不可导入、编辑、发布或删除草稿
+const canManage = computed(() => (userStore.roles || []).some(r => ['admin', 'biz_1', 'biz_2'].includes(r)))
 const drafts = ref([])
 const editOpen = ref(false)
 const editing = ref(null)
@@ -24,9 +28,9 @@ function parseJd(value) {
 }
 function splitLines(value) { return String(value || '').split('\n').map(s => s.trim()).filter(Boolean) }
 
-// 草稿箱口径复用岗位状态 0（已下线/未发布），仅展示当前企业的草稿
+// 草稿口径：未发布（status=0 且从未发布），与已下线岗位区分
 async function fetchDrafts() {
-  const res = await listJobs({ pageNum: 1, pageSize: 100, status: 0 })
+  const res = await listJobs({ pageNum: 1, pageSize: 100, draftOnly: true })
   drafts.value = (res.rows || []).map(row => {
     const jd = parseJd(row.jdJson)
     return {
@@ -115,7 +119,7 @@ onMounted(fetchDrafts)
       <div><h1>岗位导入与草稿</h1><p>上传 JD 文档由 AI 解析生成岗位草稿，并在此集中管理未发布的草稿岗位</p></div>
     </div>
 
-    <section class="card import-card">
+    <section v-if="canManage" class="card import-card">
       <div class="card-head"><h2><CloudUpload :size="17" />导入岗位文件</h2><p>支持 .pdf / .docx 格式的 JD 文档，解析后可核对字段并确认生成岗位草稿</p></div>
       <div class="panel-wrap"><JobImportPanel @done="onImported" /></div>
     </section>
@@ -132,9 +136,9 @@ onMounted(fetchDrafts)
           <span class="num">{{ row.date }}</span>
           <span class="ops">
             <button class="btn sm" @click="router.push(`/enterprise/jobs/${row.id}`)"><Eye :size="14" />详情</button>
-            <button class="btn sm" @click="openEdit(row)"><Pencil :size="14" />编辑</button>
-            <button class="btn sm ghost-primary" @click="publishDraft(row)"><Send :size="14" />发布</button>
-            <button class="btn sm danger-ghost" @click="removeDraft(row)"><Trash2 :size="14" />删除</button>
+            <button v-if="canManage" class="btn sm" @click="openEdit(row)"><Pencil :size="14" />编辑</button>
+            <button v-if="canManage" class="btn sm ghost-primary" @click="publishDraft(row)"><Send :size="14" />发布</button>
+            <button v-if="canManage" class="btn sm danger-ghost" @click="removeDraft(row)"><Trash2 :size="14" />删除</button>
           </span>
         </div>
       </div>
