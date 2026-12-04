@@ -79,7 +79,7 @@ class HomeApplicationRow extends StatelessWidget {
         key: ValueKey('home-job-${application.positionId}'),
         onTap: application.positionId == null ? null : onOpen,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -94,7 +94,7 @@ class HomeApplicationRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 16,
-                          height: 1.3,
+                          height: 1.35,
                           fontWeight: FontWeight.w600,
                           color: AppColors.homeInk,
                         ),
@@ -109,8 +109,8 @@ class HomeApplicationRow extends StatelessWidget {
                         _salary,
                         textAlign: TextAlign.right,
                         style: const TextStyle(
-                          fontSize: 14,
-                          height: 1.6,
+                          fontSize: 15,
+                          height: 1.4,
                           fontWeight: FontWeight.w600,
                           color: AppColors.homeSalary,
                         ),
@@ -119,7 +119,7 @@ class HomeApplicationRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 7),
               Text(
                 company.isEmpty
                     ? application.department
@@ -128,19 +128,20 @@ class HomeApplicationRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 12,
+                  height: 1.4,
                   color: AppColors.homeMuted,
                 ),
               ),
               if (tags.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
-                  runSpacing: 8,
+                  runSpacing: 6,
                   children: [
                     for (final tag in tags)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          vertical: 1,
+                          vertical: 3,
                           horizontal: 8,
                         ),
                         decoration: BoxDecoration(
@@ -151,6 +152,7 @@ class HomeApplicationRow extends StatelessWidget {
                           tag,
                           style: const TextStyle(
                             fontSize: 12,
+                            height: 1.3,
                             color: AppColors.homePrimary,
                           ),
                         ),
@@ -158,13 +160,13 @@ class HomeApplicationRow extends StatelessWidget {
                   ],
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               const Divider(
                 height: 1,
                 thickness: 1,
                 color: AppColors.homeBorder,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 9),
               LayoutBuilder(
                 builder: (context, constraints) {
                   final count = Text.rich(
@@ -176,6 +178,7 @@ class HomeApplicationRow extends StatelessWidget {
                           style: const TextStyle(
                             color: AppColors.homeInk,
                             fontSize: 17,
+                            height: 1.2,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -183,7 +186,8 @@ class HomeApplicationRow extends StatelessWidget {
                       ],
                     ),
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
+                      height: 1.2,
                       color: AppColors.homeMuted,
                     ),
                   );
@@ -193,7 +197,7 @@ class HomeApplicationRow extends StatelessWidget {
                       const Text(
                         '查看详情',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           color: AppColors.homePrimary,
                         ),
                       ),

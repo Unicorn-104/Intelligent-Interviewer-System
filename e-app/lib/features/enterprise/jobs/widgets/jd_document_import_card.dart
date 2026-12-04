@@ -48,7 +48,7 @@ class JdDocumentImportCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       boxShadow: const [
         BoxShadow(
-          color: Color(0x12152B49),
+          color: Color(0x0E1648AF),
           blurRadius: 16,
           offset: Offset(0, 4),
         ),
@@ -60,8 +60,8 @@ class JdDocumentImportCard extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 29,
+              height: 29,
               decoration: BoxDecoration(
                 color: AppColors.interactiveSoft,
                 borderRadius: BorderRadius.circular(10),
@@ -78,7 +78,7 @@ class JdDocumentImportCard extends StatelessWidget {
                 '从文档导入 JD',
                 style: TextStyle(
                   color: AppColors.textPrimary,
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -143,16 +143,18 @@ class JdDocumentImportCard extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            OutlinedButton.icon(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final button = FilledButton.icon(
               key: const Key('jd-document-import-select'),
               onPressed: enabled && !_busy ? onImport : null,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.interactive,
-                backgroundColor: AppColors.interactiveSoft,
-                side: const BorderSide(color: AppColors.interactive, width: 1.2),
+              style: FilledButton.styleFrom(
+                foregroundColor: AppColors.canvas,
+                backgroundColor: AppColors.interactive,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 minimumSize: const Size(0, 40),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -165,31 +167,50 @@ class JdDocumentImportCard extends StatelessWidget {
                     : hasDraft || error != null
                     ? '重新选择文档'
                     : '选择文档',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+            );
+            const help = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '支持 PDF / DOCX，文件 ≤10MB',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'AI 结果仅供参考',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+                ),
+              ],
+            );
+            if (constraints.maxWidth < 300 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '支持 PDF / DOCX，文件 ≤10MB',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'AI 结果仅供参考',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          ],
+                children: [button, const SizedBox(height: 8), help],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(flex: 4, child: button),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  width: 1,
+                  height: 28,
+                  color: AppColors.publishBorder,
+                ),
+                const Expanded(flex: 6, child: help),
+              ],
+            );
+          },
         ),
         if ((error != null && onRetry != null) || hasDraft) ...[
           const SizedBox(height: 4),

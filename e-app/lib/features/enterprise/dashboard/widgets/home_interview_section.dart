@@ -12,17 +12,21 @@ class HomeInterviewRow extends StatelessWidget {
     this.now,
     this.onViewJob,
     this.onViewCandidate,
+    this.onViewDetails,
     this.rescheduleSource,
     this.onRescheduled,
+    this.scheduleStyle = false,
   });
 
   final HomeInterview interview;
   final VoidCallback onOpen;
   final VoidCallback? onViewJob;
   final VoidCallback? onViewCandidate;
+  final VoidCallback? onViewDetails;
   final DateTime Function()? now;
   final TalentDetailDataSource? rescheduleSource;
   final Future<void> Function()? onRescheduled;
+  final bool scheduleStyle;
 
   @override
   Widget build(BuildContext context) => HomeInterviewPreview(
@@ -33,5 +37,7 @@ class HomeInterviewRow extends StatelessWidget {
     onRescheduled: onRescheduled,
     onViewJob: onViewJob,
     onViewCandidate: onViewCandidate,
+    onViewDetails: onViewDetails,
+    scheduleStyle: scheduleStyle,
   );
 }

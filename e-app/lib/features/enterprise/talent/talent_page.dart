@@ -152,6 +152,7 @@ class _TalentPageState extends State<TalentPage> {
   }
 
   void _applyFilters() {
+    FocusManager.instance.primaryFocus?.unfocus();
     _keyword = _search.text.trim();
     _load();
   }
@@ -296,6 +297,8 @@ class _TalentPageState extends State<TalentPage> {
                                     child: TextField(
                                       key: const ValueKey('talent-search'),
                                       controller: _search,
+                                      onTapOutside: (_) =>
+                                          FocusManager.instance.primaryFocus?.unfocus(),
                                       style: const TextStyle(fontSize: 14),
                                       textAlignVertical:
                                           TextAlignVertical.center,

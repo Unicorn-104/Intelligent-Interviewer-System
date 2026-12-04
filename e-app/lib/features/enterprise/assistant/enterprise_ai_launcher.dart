@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 
+import '../../../theme/app_theme.dart';
+
 /// Keeps the assistant within its page, with drag gestures distinct from taps.
 class EnterpriseAiLauncher extends StatefulWidget {
   const EnterpriseAiLauncher({
@@ -37,8 +39,8 @@ class _EnterpriseAiLauncherState extends State<EnterpriseAiLauncher> {
         math.min(constraints.maxWidth, constraints.maxHeight),
       );
       if (diameter <= 0) return widget.child;
-      final insetX = math.min(4.0, (constraints.maxWidth - diameter) / 2);
-      final insetY = math.min(16.0, (constraints.maxHeight - diameter) / 2);
+      final insetX = math.min(14.0, (constraints.maxWidth - diameter) / 2);
+      final insetY = math.min(22.0, (constraints.maxHeight - diameter) / 2);
       final rangeX = math.max(
         0.0,
         constraints.maxWidth - diameter - 2 * insetX,
@@ -93,19 +95,19 @@ class _EnterpriseAiLauncherState extends State<EnterpriseAiLauncher> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          Color(0xFFCBEAFF),
-                          Color(0xFFA5D8FF),
-                          Color(0xFF85C7FD),
+                          AppColors.loginBlueLight,
+                          AppColors.interactive,
+                          AppColors.homePrimary,
                         ],
                         stops: [0, 0.5, 1],
                       ),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: Colors.white.withValues(alpha: 0.65),
+                        width: 3,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF78BBF1)
-                              .withValues(alpha: 0.25),
+                          color: AppColors.interactive.withValues(alpha: 0.22),
                           blurRadius: 18,
                           offset: const Offset(0, 5),
                         ),

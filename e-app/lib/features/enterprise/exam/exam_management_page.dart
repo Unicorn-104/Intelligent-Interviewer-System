@@ -384,6 +384,8 @@ class _ExamManagementPageState extends State<ExamManagementPage>
                   ),
                   child: TextField(
                     controller: _keywordCtrl,
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     onSubmitted: (_) => _loadQuestions(),
                     decoration: InputDecoration(
                       hintText: '搜索题干关键词',
@@ -394,7 +396,10 @@ class _ExamManagementPageState extends State<ExamManagementPage>
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.arrow_forward_rounded,
                             size: 18, color: AppColors.interactive),
-                        onPressed: _loadQuestions,
+                        onPressed: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          _loadQuestions();
+                        },
                       ),
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.symmetric(
@@ -569,6 +574,8 @@ class _ExamManagementPageState extends State<ExamManagementPage>
                   ),
                   child: TextField(
                     controller: _paperKeywordCtrl,
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     onChanged: (value) => setState(() => _paperKeyword = value),
                     decoration: InputDecoration(
                       hintText: '搜索试卷名称或岗位',
@@ -579,7 +586,10 @@ class _ExamManagementPageState extends State<ExamManagementPage>
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.arrow_forward_rounded,
                             size: 18, color: AppColors.interactive),
-                        onPressed: () => setState(() {}),
+                        onPressed: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          setState(() {});
+                        },
                       ),
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.symmetric(

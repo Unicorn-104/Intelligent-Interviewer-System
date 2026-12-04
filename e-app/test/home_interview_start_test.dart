@@ -1,5 +1,6 @@
 import 'package:enterprise_recruiter/features/enterprise/dashboard/home_models.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/widgets/home_interview_preview.dart';
+import 'package:enterprise_recruiter/features/enterprise/dashboard/widgets/home_interview_avatar.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -337,9 +338,21 @@ void main() {
           tester.widget<Text>(find.text('面试官：合成面试官')).style!.color,
           AppColors.textMuted,
         );
-        final avatar = tester.widget<CircleAvatar>(find.byType(CircleAvatar));
-        expect(avatar.backgroundColor, AppColors.background);
-        expect((avatar.child! as Icon).color, AppColors.textMuted);
+        final avatar = find.byType(HomeInterviewAvatar);
+        final background = tester.widget<Container>(
+          find.descendant(of: avatar, matching: find.byType(Container)),
+        );
+        expect(
+          (background.decoration! as BoxDecoration).color,
+          AppColors.background,
+        );
+        final icon = tester.widget<Icon>(
+          find.descendant(
+            of: avatar,
+            matching: find.byIcon(Icons.person_outline),
+          ),
+        );
+        expect(icon.color, AppColors.textMuted);
         final decoration = tester
             .widgetList<Container>(find.byType(Container))
             .map((widget) => widget.decoration)

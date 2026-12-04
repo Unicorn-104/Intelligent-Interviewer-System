@@ -2,6 +2,7 @@ import 'package:enterprise_recruiter/core/network/api_exception.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/home_activities_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/home_data_source.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/models/home_activity.dart';
+import 'package:enterprise_recruiter/features/enterprise/dashboard/widgets/home_today_section.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +34,98 @@ class ActivityFixture extends HomeFixture {
 }
 
 void main() {
+  testWidgets('快讯随条数增高，空状态显示图文，多于三条只显示最新三条', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final panelHeights = <int, double>{};
+    final feedHeights = <int, double>{};
+    HomeActivity? opened;
+    for (final count in [0, 1, 2, 3, 5]) {
+      final source = HomeFixture()
+        ..briefs = [
+          for (var index = 0; index < count; index++)
+            HomeActivityBrief(
+              count: 1,
+              latest: HomeActivity(
+                id: '$index',
+                kind: HomeActivityKind.values[index % 3],
+                positionId: index + 1,
+                positionTitle: '测试岗位$index',
+                occurredAt: DateTime.utc(2030, 1, 2, 8, 50 + index),
+              ),
+            ),
+        ];
+      final overview = await source.loadToday();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: HomeTodaySection(
+                overview: overview,
+                now: source.now,
+                onOpen: (item) => opened = item,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = tester.getSize(find.byType(HomeTodaySection)).height;
+      final feed = tester
+          .getSize(find.byKey(const ValueKey('home-briefs-viewport')))
+          .height;
+      panelHeights[count] = panel;
+      feedHeights[count] = feed;
+      if (count == 0) {
+        expect(
+          find.byKey(const ValueKey('home-brief-empty-state')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('home-brief-empty-art')),
+          findsOneWidget,
+        );
+        expect(find.text('暂无新的招聘动态'), findsOneWidget);
+        expect(find.text('新的投递、面试与岗位动态\n会在这里汇总'), findsOneWidget);
+      } else {
+        expect(
+          find.byKey(const ValueKey('home-brief-empty-state')),
+          findsNothing,
+        );
+      }
+      for (var index = 0; index < count; index++) {
+        expect(
+          find.textContaining('测试岗位$index', findRichText: true),
+          index >= count - 3 ? findsOneWidget : findsNothing,
+        );
+      }
+      if (count > 0) {
+        expect(overview.briefs.first.latest.id, '0');
+      }
+      if (count == 5) {
+        final newest = find.textContaining('测试岗位4', findRichText: true);
+        final older = find.textContaining('测试岗位3', findRichText: true);
+        expect(
+          tester.getTopLeft(newest).dy,
+          lessThan(tester.getTopLeft(older).dy),
+        );
+        await tester.tap(newest);
+        expect(opened?.id, '4');
+      }
+      expect(tester.takeException(), isNull);
+    }
+    for (final heights in [panelHeights, feedHeights]) {
+      expect(heights[1]!, lessThan(heights[2]!));
+      expect(heights[2]!, lessThan(heights[3]!));
+      expect(heights[5]!, closeTo(heights[3]!, .1));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('解析服务端统计、负增长与时区；数据缺失不能伪造零值', () async {
     final source = HomeDataSource(
       todayLoader: () async => {
@@ -130,6 +223,19 @@ void main() {
         ];
       await mount(tester, source, size: const Size(320, 640), textScale: scale);
       expect(find.byKey(const ValueKey('home-brief-position')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await mount(
+        tester,
+        HomeFixture()..empty = true,
+        size: const Size(320, 640),
+        textScale: scale,
+      );
+      expect(
+        find.byKey(const ValueKey('home-brief-empty-art')),
+        findsOneWidget,
+      );
+      expect(find.text('暂无新的招聘动态'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

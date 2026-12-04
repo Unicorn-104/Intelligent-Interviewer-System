@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../api/jobs_api.dart';
 import '../../../core/network/api_exception.dart';
@@ -10,7 +11,10 @@ import '../../../widgets/skeleton_list.dart';
 import 'job_detail_page.dart';
 import 'job_publish_page.dart';
 import 'widgets/job_list_card.dart';
-import 'widgets/job_sort_sheet.dart';
+import 'models/job_sort.dart';
+import 'widgets/job_department_menu.dart';
+import 'widgets/jobs_header.dart';
+import 'widgets/jobs_toolbar.dart';
 import 'interested_talent_page.dart';
 
 typedef JobsLoader = Future<List<Map<String, dynamic>>> Function({
@@ -25,12 +29,14 @@ class JobsPage extends StatefulWidget {
   const JobsPage({
     super.key,
     this.loadJobs,
+    this.loadDepartments,
     this.updateStatus,
     this.detailBuilder,
     this.publishBuilder,
     this.initialKeyword = '',
   });
   final JobsLoader? loadJobs;
+  final Future<List<String>> Function()? loadDepartments;
   final Future<void> Function(int id, int status)? updateStatus;
   final Widget Function(Map<String, dynamic> job, int initialTab)?
   detailBuilder;
@@ -58,8 +64,10 @@ class JobsPageState extends State<JobsPage> {
   Object? _error;
   Object? _moreError;
   int? _statusFilter;
-  JobSortDimension _sortDimension = JobSortDimension.latestApply;
+  String? _departmentFilter;
+  JobSortDimension _sortDimension = JobSortDimension.defaultOrder;
   bool _sortAscending = false;
+  bool _departmentMenuOpen = false;
 
   @override
   void initState() {
@@ -129,6 +137,7 @@ class JobsPageState extends State<JobsPage> {
     try {
       final rows = await (widget.loadJobs ?? listJobs)(
         keyword: _search.text.trim(),
+        dept: _departmentFilter,
         status: _statusFilter,
         pageNum: page,
         pageSize: _pageSize,
@@ -249,7 +258,10 @@ class JobsPageState extends State<JobsPage> {
     );
     if (id == null || !mounted) return;
     _search.clear();
-    setState(() => _statusFilter = null);
+    setState(() {
+      _statusFilter = null;
+      _departmentFilter = null;
+    });
     await _load();
     if (!mounted) return;
     final job = _jobs
@@ -278,26 +290,104 @@ class JobsPageState extends State<JobsPage> {
     _load();
   }
 
-  Future<void> _openSort() async {
+  Future<List<String>> _departments() async {
+    if (widget.loadDepartments != null) return widget.loadDepartments!();
+    final options = await getJobPublishingOptions();
+    return (options['departments'] as List? ?? const [])
+        .whereType<String>()
+        .toList();
+  }
+
+  void _defaultSort() {
     _dismissSearchFocus();
-    final selection = await showModalBottomSheet<JobSortSelection>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.canvas,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
-      ),
-      builder: (_) =>
-          JobSortSheet(dimension: _sortDimension, ascending: _sortAscending),
-    );
-    if (selection == null || !mounted) return;
     setState(() {
-      _sortDimension = selection.dimension;
-      _sortAscending = selection.ascending;
+      _sortDimension = JobSortDimension.defaultOrder;
+      _sortAscending = false;
+    });
+  }
+
+  Future<void> _openDepartments(BuildContext anchorContext) async {
+    if (_departmentMenuOpen) return;
+    _dismissSearchFocus();
+    final button = anchorContext.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context, rootOverlay: true).context.findRenderObject()!
+            as RenderBox;
+    final anchor = button.localToGlobal(
+      Offset(0, button.size.height),
+      ancestor: overlay,
+    );
+    final screen = MediaQuery.sizeOf(context);
+    setState(() => _departmentMenuOpen = true);
+    JobDepartmentSelection? selected;
+    try {
+      selected = await showMenu<JobDepartmentSelection>(
+        context: context,
+        useRootNavigator: true,
+        position: RelativeRect.fromRect(
+          Rect.fromLTWH(anchor.dx, anchor.dy, button.size.width, 0),
+          Offset.zero & overlay.size,
+        ),
+        color: AppColors.canvas,
+        elevation: 4,
+        shadowColor: AppColors.homeInk.withValues(alpha: .12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppColors.homeBorder),
+        ),
+        constraints: BoxConstraints(
+          maxWidth: (screen.width - 32).clamp(160, 300).toDouble(),
+        ),
+        items: [
+          PopupMenuItem<JobDepartmentSelection>(
+            enabled: false,
+            padding: EdgeInsets.zero,
+            child: SizedBox(
+              width: (screen.width - 32).clamp(160, 280).toDouble(),
+              child: JobDepartmentMenu(
+                maxHeight: (screen.height * .45).clamp(130, 310).toDouble(),
+                selected: _departmentFilter,
+                loadDepartments: _departments,
+                onSelected: (department) => Navigator.of(
+                  context,
+                  rootNavigator: true,
+                ).pop<JobDepartmentSelection>((department: department)),
+              ),
+            ),
+          ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _departmentMenuOpen = false);
+    }
+    if (!mounted ||
+        selected == null ||
+        selected.department == _departmentFilter) {
+      return;
+    }
+    final department = selected.department;
+    setState(() => _departmentFilter = department);
+    await _load();
+  }
+
+  void _selectSort(JobSortDimension dimension) {
+    _dismissSearchFocus();
+    setState(() {
+      _sortAscending = _sortDimension == dimension ? !_sortAscending : false;
+      _sortDimension = dimension;
     });
   }
 
   int? _sortValue(Map<String, dynamic> job) {
+    if (_sortDimension == JobSortDimension.salary) {
+      num? amount(Object? raw) {
+        final value = num.tryParse('$raw');
+        return value != null && value.isFinite && value > 0 ? value : null;
+      }
+
+      final value = amount(job['salaryMax']) ?? amount(job['salaryMin']);
+      return value == null ? null : (value * 100).round();
+    }
     final raw = job[_sortDimension.field];
     if (_sortDimension == JobSortDimension.applicants) {
       final count = int.tryParse('$raw');
@@ -339,167 +429,56 @@ class JobsPageState extends State<JobsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('岗位')),
-    body: SafeArea(
-      top: false,
-      bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Column(
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact =
-                        constraints.maxWidth < 360 ||
-                        MediaQuery.textScalerOf(context).scale(13) > 19;
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey('jobs-search'),
-                            controller: _search,
-                            focusNode: _searchFocus,
-                            onTapOutside: (_) => _dismissSearchFocus(),
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: (_) => _submitSearch(),
-                            decoration: InputDecoration(
-                              hintText: '搜索岗位或部门',
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 12,
-                              ),
-                              prefixIcon: IconButton(
-                                tooltip: '搜索',
-                                onPressed: _submitSearch,
-                                icon: const Icon(Icons.search, size: 21),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          key: const ValueKey('jobs-publish'),
-                          onPressed: _openCreate,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 46),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (!compact) ...[
-                                const Icon(Icons.add, size: 18),
-                                const SizedBox(width: 4),
-                              ],
-                              const Text(
-                                '发布岗位',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Flexible(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final (label, value) in <(String, int?)>[
-                              ('全部', null),
-                              ('在招', 1),
-                              ('已下线', 0),
-                              ('暂停', 2),
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  key: ValueKey('jobs-filter-$value'),
-                                  label: Text(label),
-                                  selected: _statusFilter == value,
-                                  showCheckmark: false,
-                                  selectedColor: AppColors.interactiveSoft,
-                                  backgroundColor: AppColors.canvas,
-                                  side: BorderSide(
-                                    color: _statusFilter == value
-                                        ? AppColors.interactive
-                                        : AppColors.hairline,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  labelStyle: TextStyle(
-                                    color: _statusFilter == value
-                                        ? AppColors.interactive
-                                        : AppColors.textSecondary,
-                                  ),
-                                  onSelected: (_) => _filter(value),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 76,
-                      child: Tooltip(
-                        message:
-                            '${_sortDimension.label} · '
-                            '${_sortDimension.directionLabel(_sortAscending)}',
-                        child: OutlinedButton(
-                          key: const ValueKey('jobs-sort'),
-                          onPressed: _openSort,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(76, 46),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            foregroundColor: AppColors.interactive,
-                            backgroundColor: AppColors.canvas,
-                            side: const BorderSide(color: AppColors.hairline),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _sortAscending
-                                    ? Icons.arrow_upward
-                                    : Icons.arrow_downward,
-                                size: 16,
-                              ),
-                              const SizedBox(width: 4),
-                              const Flexible(
-                                child: Text(
-                                  '排序',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: AppColors.jobsBackground,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+    child: Scaffold(
+      backgroundColor: AppColors.jobsBackground,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppColors.homeBlueSoft,
+              AppColors.jobsBackground,
+              AppColors.homeBackground,
+            ],
+            stops: [0, .4, 1],
           ),
-          Expanded(child: _body()),
-        ],
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              JobsHeader(
+                search: _search,
+                searchFocus: _searchFocus,
+                onSearch: _submitSearch,
+                onDismissSearch: _dismissSearchFocus,
+                onPublish: _openCreate,
+                status: _statusFilter,
+                onStatus: _filter,
+              ),
+              JobsToolbar(
+                dimension: _sortDimension,
+                ascending: _sortAscending,
+                onSort: _selectSort,
+                onDefault: _defaultSort,
+                onDepartments: _openDepartments,
+                department: _departmentFilter,
+                departmentMenuOpen: _departmentMenuOpen,
+              ),
+              Expanded(child: _body()),
+            ],
+          ),
+        ),
       ),
     ),
   );
@@ -536,13 +515,20 @@ class JobsPageState extends State<JobsPage> {
       return PageMessage(
         icon: Icons.work_off_outlined,
         title: '暂无岗位',
-        message: _search.text.trim().isNotEmpty || _statusFilter != null
+        message:
+            _search.text.trim().isNotEmpty ||
+                _statusFilter != null ||
+                _departmentFilter != null
             ? '没有符合当前搜索/筛选条件的岗位'
             : '点击搜索栏旁的“发布岗位”开始招聘',
         actionLabel: '清除条件',
-        onAction: _search.text.trim().isNotEmpty || _statusFilter != null
+        onAction:
+            _search.text.trim().isNotEmpty ||
+                _statusFilter != null ||
+                _departmentFilter != null
             ? () {
                 _search.clear();
+                _departmentFilter = null;
                 _filter(null);
               }
             : null,
@@ -555,9 +541,9 @@ class JobsPageState extends State<JobsPage> {
         controller: _scrollController,
         key: const ValueKey('jobs-list'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
         itemCount: sortedJobs.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           if (index < sortedJobs.length) {
             final job = sortedJobs[index];

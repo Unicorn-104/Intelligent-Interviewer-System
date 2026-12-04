@@ -58,6 +58,22 @@ Future<void> updateMemberRole(int userId, int roleId) async {
   );
 }
 
+Future<Map<String, dynamic>> loadMemberRoles() async => _mapData(
+  await EnterpriseApiClient().get('/system/enterprise/settings/member-roles'),
+  '角色目录',
+);
+
+Future<Map<String, dynamic>> saveMemberRoles(
+  int userId,
+  Map<String, Object?> body,
+) async => _mapData(
+  await EnterpriseApiClient().put(
+    '/system/enterprise/settings/members/$userId/role-config',
+    body: body,
+  ),
+  '角色保存',
+);
+
 Future<void> updateMemberStatus(int userId, bool enabled) async {
   await EnterpriseApiClient().put(
     '/system/enterprise/settings/members/$userId/status',

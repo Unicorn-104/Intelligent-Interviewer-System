@@ -4,7 +4,8 @@ import 'package:enterprise_recruiter/core/network/api_exception.dart';
 import 'package:enterprise_recruiter/features/enterprise/jobs/jobs_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/jobs/job_detail_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/jobs/widgets/job_list_card.dart';
-import 'package:enterprise_recruiter/features/enterprise/jobs/widgets/job_sort_sheet.dart';
+import 'package:enterprise_recruiter/features/enterprise/jobs/models/job_sort.dart';
+import 'package:enterprise_recruiter/features/enterprise/jobs/widgets/jobs_toolbar.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'package:enterprise_recruiter/widgets/skeleton_list.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +20,7 @@ Future<void> open(
   WidgetBuilder? publishBuilder,
   Size size = const Size(420, 900),
   double textScale = 1,
+  Future<List<String>> Function()? departmentLoader,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -35,6 +37,7 @@ Future<void> open(
       ),
       home: JobsPage(
         loadJobs: source.load,
+        loadDepartments: departmentLoader ?? () async => ['研发', '产品'],
         updateStatus: source.update,
         publishBuilder: publishBuilder,
       ),
@@ -115,16 +118,230 @@ Future<void> chooseSort(
 ) async {
   await tester.tap(find.byKey(const ValueKey('jobs-sort')));
   await tester.pumpAndSettle();
-  final button = find.byKey(
-    ValueKey('jobs-sort-${dimension.name}-${ascending ? 'asc' : 'desc'}'),
-  );
+  if (dimension == JobSortDimension.defaultOrder) return;
+  final button = find.byKey(ValueKey('jobs-order-${dimension.name}'));
   await tester.ensureVisible(button);
-  await tester.pumpAndSettle();
   await tester.tap(button);
   await tester.pumpAndSettle();
+  if (ascending) {
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
+  testWidgets('部门箭头打开下拉，选择立即查询，点击综合仅恢复默认排序', (tester) async {
+    final source = JobsFixture();
+    await open(tester, source, size: const Size(420, 4000));
+    expect(find.byKey(const ValueKey('jobs-filter-open')), findsNothing);
+    final arrow = find.byKey(const ValueKey('jobs-department-open'));
+    await tester.tap(arrow);
+    await tester.pumpAndSettle();
+    expect(find.text('所属部门'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(source.calls, hasLength(1));
+    await tester.tap(arrow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jobs-department-产品')));
+    await tester.pumpAndSettle();
+    expect(source.calls.last.dept, '产品');
+    expect(source.calls.last.status, isNull);
+    await tester.tap(find.byKey(const ValueKey('jobs-order-salary')));
+    await tester.pumpAndSettle();
+    final count = source.calls.length;
+    await tester.tap(find.byKey(const ValueKey('jobs-sort')));
+    await tester.pumpAndSettle();
+    expect(find.text('所属部门'), findsNothing);
+    expect(source.calls, hasLength(count));
+    for (final arrows in tester.widgetList<SortDirectionArrows>(
+      find.byType(SortDirectionArrows),
+    )) {
+      expect(arrows.ascending, isNull);
+    }
+    final refresh = tester
+        .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+        .show();
+    await tester.pumpAndSettle();
+    await refresh;
+    expect(source.calls.last.dept, '产品');
+    await tester.tap(arrow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jobs-department-all')));
+    await tester.pumpAndSettle();
+    expect(source.calls.last.dept, isNull);
+    expect(source.writes, isEmpty);
+  });
+
+  testWidgets('部门读取失败可重试，关闭或返回不会改变筛选', (tester) async {
+    final source = JobsFixture();
+    var failed = true;
+    await open(
+      tester,
+      source,
+      departmentLoader: () async {
+        if (failed) throw StateError('controlled');
+        return ['研发', '产品'];
+      },
+    );
+    await tester.tap(find.byKey(const ValueKey('jobs-department-open')));
+    await tester.pumpAndSettle();
+    expect(find.text('部门读取失败'), findsOneWidget);
+    failed = false;
+    await tester.tap(find.byKey(const ValueKey('jobs-department-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('jobs-department-研发')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(source.calls, hasLength(1));
+  });
+
+  testWidgets('部门下拉与顶部状态、关键词和分页保持组合查询', (tester) async {
+    final source = JobsFixture();
+    source.rows.addAll(
+      List.generate(
+        25,
+        (i) => {
+          ...source.rows.first,
+          'posId': i + 26,
+          'title': '示例岗位 ${i + 26}',
+          'dept': '研发',
+          'status': 1,
+        },
+      ),
+    );
+    await open(tester, source);
+    await tester.tap(find.byKey(const ValueKey('jobs-filter-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jobs-department-open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jobs-department-研发')));
+    await tester.pumpAndSettle();
+    await reach(tester, find.byKey(const ValueKey('jobs-load-more')));
+    await tester.tap(find.byKey(const ValueKey('jobs-load-more')));
+    await tester.pumpAndSettle();
+    expect(
+      (
+        source.calls.last.dept,
+        source.calls.last.status,
+        source.calls.last.page,
+      ),
+      ('研发', 1, 2),
+    );
+    await tester.enterText(find.byKey(const ValueKey('jobs-search')), '示例岗位');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(
+      (
+        source.calls.last.dept,
+        source.calls.last.status,
+        source.calls.last.page,
+      ),
+      ('研发', 1, 1),
+    );
+    expect(source.calls.last.keyword, '示例岗位');
+  });
+
+  testWidgets('最新、投递、薪资双箭头仅高亮当前方向，综合恢复默认顺序', (tester) async {
+    await open(tester, sortingFixture(), size: const Size(420, 4000));
+    final original = displayedJobIds(tester);
+    for (final dimension in [
+      JobSortDimension.published,
+      JobSortDimension.applicants,
+      JobSortDimension.salary,
+    ]) {
+      final target = find.byKey(ValueKey('jobs-order-${dimension.name}'));
+      for (final ascending in [false, true]) {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        for (final option in [
+          JobSortDimension.published,
+          JobSortDimension.applicants,
+          JobSortDimension.salary,
+        ]) {
+          final arrows = find.descendant(
+            of: find.byKey(ValueKey('jobs-order-${option.name}')),
+            matching: find.byType(SortDirectionArrows),
+          );
+          expect(
+            tester.widget<SortDirectionArrows>(arrows).ascending,
+            option == dimension ? ascending : isNull,
+          );
+        }
+      }
+    }
+    expect(find.text('最新'), findsOneWidget);
+    expect(find.text('投递'), findsWidgets);
+    expect(find.text('最新发布'), findsNothing);
+    expect(find.text('投递最多'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('jobs-sort')));
+    await tester.pumpAndSettle();
+    expect(displayedJobIds(tester), original);
+  });
+
+  for (final (size, scale) in [
+    (const Size(320, 640), 1.0),
+    (const Size(320, 640), 2.0),
+    (const Size(900, 420), 1.0),
+  ]) {
+    testWidgets('部门下拉和排序在 $size 字号 $scale 下不溢出', (tester) async {
+      await open(tester, JobsFixture(), size: size, textScale: scale);
+      await tester.tap(find.byKey(const ValueKey('jobs-department-open')));
+      await tester.pumpAndSettle();
+      final option = find.byKey(const ValueKey('jobs-department-研发'));
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await chooseSort(tester, JobSortDimension.salary, true);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('投递刷新跨越热招门槛时更新徽标，下线后不显示', (tester) async {
+    final source = JobsFixture()..rows.removeRange(1, 25);
+    source.rows.first.addAll({'status': 1, 'applicantCount': 4});
+    await open(tester, source);
+    expect(find.byKey(const ValueKey('job-hot-1')), findsNothing);
+    source.rows.first['applicantCount'] = 5;
+    final refresh = tester
+        .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+        .show();
+    await tester.pumpAndSettle();
+    await refresh;
+    expect(find.byKey(const ValueKey('job-hot-1')), findsOneWidget);
+    source.rows.first['status'] = 0;
+    final again = tester
+        .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+        .show();
+    await tester.pumpAndSettle();
+    await again;
+    expect(find.byKey(const ValueKey('job-hot-1')), findsNothing);
+  });
+
+  testWidgets('薪资排序按实际薪资上限和下限切换，缺失值置后且不额外请求', (tester) async {
+    final source = JobsFixture()..rows.removeRange(5, 25);
+    final salaries = [
+      (10000, 30000),
+      (15000, null),
+      (null, null),
+      (-1, 0),
+      (5000, 10000),
+    ];
+    for (final (i, pair) in salaries.indexed) {
+      source.rows[i].addAll({'salaryMin': pair.$1, 'salaryMax': pair.$2});
+    }
+    await open(tester, source, size: const Size(420, 4000));
+    final salary = find.byKey(const ValueKey('jobs-order-salary'));
+    await tester.ensureVisible(salary);
+    await tester.tap(salary);
+    await tester.pumpAndSettle();
+    expect(displayedJobIds(tester), [1, 2, 5, 3, 4]);
+    await tester.tap(salary);
+    await tester.pumpAndSettle();
+    expect(displayedJobIds(tester), [5, 2, 1, 3, 4]);
+    expect(source.calls, hasLength(1));
+  });
+
   for (final size in [
     const Size(320, 640),
     const Size(420, 900),
@@ -165,11 +382,11 @@ void main() {
     }
   }
 
-  testWidgets('搜索和四种筛选传递真实条件；测试岗位不特殊隐藏', (tester) async {
+  testWidgets('搜索和三种筛选传递真实条件；测试岗位不特殊隐藏', (tester) async {
     final source = JobsFixture();
     await open(tester, source);
     expect(source.calls.last.page, 1);
-    for (final value in [1, 0, 2, null]) {
+    for (final value in [1, 0, null]) {
       await tester.tap(find.byKey(ValueKey('jobs-filter-$value')));
       await tester.pumpAndSettle();
       expect(source.calls.last.status, value);
@@ -348,14 +565,12 @@ void main() {
     final originalRows = [for (final row in source.rows) Map.of(row)];
     await open(tester, source, size: const Size(420, 4000));
     expect(displayedJobIds(tester), [2, 1, 7, 3, 4, 5, 6, 8]);
-    expect(find.byTooltip('最新投递 · 新到旧'), findsOneWidget);
     expect(source.calls, hasLength(1));
     expect(source.rows, originalRows);
   });
 
   for (final scenario in <(JobSortDimension, bool, List<int>)>[
-    (JobSortDimension.latestApply, true, [1, 7, 2, 3, 4, 5, 6, 8]),
-    (JobSortDimension.latestApply, false, [2, 1, 7, 3, 4, 5, 6, 8]),
+    (JobSortDimension.defaultOrder, false, [2, 1, 7, 3, 4, 5, 6, 8]),
     (JobSortDimension.published, true, [2, 1, 7, 4, 3, 6, 5, 8]),
     (JobSortDimension.published, false, [6, 3, 4, 1, 7, 2, 5, 8]),
     (JobSortDimension.applicants, true, [3, 1, 7, 2, 4, 5, 6, 8]),
@@ -369,53 +584,15 @@ void main() {
       final requests = source.calls.length;
       await chooseSort(tester, scenario.$1, scenario.$2);
       expect(displayedJobIds(tester), scenario.$3);
-      expect(find.byType(JobSortSheet), findsNothing);
       expect(source.calls.length, requests);
       expect(source.writes, isEmpty);
     });
   }
 
-  testWidgets('排序弹层仅当前维度方向高亮，关闭不改变选择且不请求', (tester) async {
-    final source = sortingFixture();
-    await open(tester, source, size: const Size(420, 4000));
-    await chooseSort(tester, JobSortDimension.applicants, true);
-    final order = displayedJobIds(tester);
-    final requests = source.calls.length;
-    await tester.tap(find.byKey(const ValueKey('jobs-sort')));
-    await tester.pumpAndSettle();
-    for (final dimension in JobSortDimension.values) {
-      for (final ascending in [true, false]) {
-        final button = tester.widget<OutlinedButton>(
-          find.byKey(
-            ValueKey(
-              'jobs-sort-${dimension.name}-${ascending ? 'asc' : 'desc'}',
-            ),
-          ),
-        );
-        expect(
-          button.style!.foregroundColor!.resolve({}),
-          dimension == JobSortDimension.applicants && ascending
-              ? AppColors.interactive
-              : AppColors.textMuted,
-        );
-      }
-    }
-    await tester.tap(find.byKey(const ValueKey('jobs-sort-close')));
-    await tester.pumpAndSettle();
-    expect(displayedJobIds(tester), order);
-    expect(source.calls.length, requests);
-  });
-
   testWidgets('点维度默认降序，刷新后保留所选排序并反映新人数', (tester) async {
     final source = sortingFixture();
     await open(tester, source, size: const Size(420, 4000));
-    await tester.tap(find.byKey(const ValueKey('jobs-sort')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('jobs-sort-dimension-applicants')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('投递人数 · 多到少'), findsOneWidget);
+    await chooseSort(tester, JobSortDimension.applicants, false);
     expect(source.calls, hasLength(1));
     source.rows[2]['applicantCount'] = 30;
     final refresh = tester
@@ -425,7 +602,6 @@ void main() {
     await refresh;
     expect(source.calls, hasLength(2));
     expect(displayedJobIds(tester), [3, 2, 1, 7, 4, 5, 6, 8]);
-    expect(find.byTooltip('投递人数 · 多到少'), findsOneWidget);
   });
 
   testWidgets('筛选重新加载后仍应用当前排序，筛选参数不受排序影响', (tester) async {
@@ -437,7 +613,6 @@ void main() {
     expect(source.calls.last.status, 0);
     expect(source.calls, hasLength(2));
     expect(displayedJobIds(tester), [2, 1, 7, 4, 3, 6, 5, 8]);
-    expect(find.byTooltip('岗位发布时间 · 旧到新'), findsOneWidget);
   });
 
   testWidgets('加载更多后将新数据并入当前排序，排序本身不额外请求', (tester) async {
@@ -458,29 +633,5 @@ void main() {
     expect(source.calls.last.page, 2);
     expect(displayedJobIds(tester).first, 25);
     expect(displayedJobIds(tester).take(5), [25, 24, 23, 22, 21]);
-    expect(find.byTooltip('投递人数 · 多到少'), findsOneWidget);
-  });
-
-  testWidgets('320dp 筛选可滚动，排序按钮固定且弹层不溢出', (tester) async {
-    final source = sortingFixture();
-    await open(tester, source, size: const Size(320, 640));
-    final sort = find.byKey(const ValueKey('jobs-sort'));
-    expect(tester.getSize(sort).width, 76);
-    final before = tester.getRect(sort);
-    final filters = find.ancestor(
-      of: find.byKey(const ValueKey('jobs-filter-null')),
-      matching: find.byType(SingleChildScrollView),
-    );
-    await tester.drag(filters, const Offset(-250, 0));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(sort), before);
-    expect(
-      find.byKey(const ValueKey('jobs-filter-2')).hitTestable(),
-      findsOneWidget,
-    );
-    await chooseSort(tester, JobSortDimension.published, false);
-    expect(tester.takeException(), isNull);
-    expect(source.calls, hasLength(1));
-    expect(tester.getSize(sort).width, 76);
   });
 }

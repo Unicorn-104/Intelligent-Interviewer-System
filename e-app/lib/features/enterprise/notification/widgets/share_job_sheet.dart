@@ -144,13 +144,18 @@ class _ShareJobSheetState extends State<ShareJobSheet> {
           const SizedBox(height: 12),
           TextField(
             controller: input,
+            onTapOutside: (_) =>
+                FocusManager.instance.primaryFocus?.unfocus(),
             maxLength: 100,
             onSubmitted: (_) => load(),
             decoration: InputDecoration(
               labelText: '搜索岗位',
               counterText: '',
               suffixIcon: IconButton(
-                onPressed: () => load(),
+                onPressed: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  load();
+                },
                 icon: const Icon(Icons.search),
               ),
             ),
