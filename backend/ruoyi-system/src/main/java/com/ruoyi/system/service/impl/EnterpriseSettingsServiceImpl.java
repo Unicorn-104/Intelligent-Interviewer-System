@@ -29,6 +29,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
 
     @Autowired
     private DashboardMapper dashboardMapper;
+    @Autowired private EnterpriseMemberRoleService memberRoles;
 
     @Override
     public Long resolveCompanyId(Long userId)
@@ -124,12 +125,9 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Transactional
     public int changeMemberRole(Long companyId, Long userId, Long roleId)
     {
-        if (roleId == null || roleId < 101L || roleId > 103L)
-        {
-            throw new ServiceException("非法角色");
-        }
-        settingsMapper.deleteUserBizRoles(userId);
-        return settingsMapper.insertUserRole(userId, roleId);
+        memberRoles.save(companyId, SecurityUtils.getUserId(), userId,
+                new com.ruoyi.system.domain.EnterpriseRoleEdit(roleId, null, null));
+        return 1;
     }
 
     @Override
@@ -150,11 +148,12 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         {
             throw new ServiceException("登录账号已存在");
         }
+        memberRoles.validateInvitation(companyId, SecurityUtils.getUserId(), roleId);
         String initPassword = "Recruit@" + (int) ((Math.random() * 9 + 1) * 100000);
         settingsMapper.insertUser(userName, nickName, email, SecurityUtils.encryptPassword(initPassword));
         Long userId = settingsMapper.selectUserIdByName(userName);
         settingsMapper.insertBinding(userId, companyId, StringUtils.isEmpty(dept) ? "未分配" : dept);
-        settingsMapper.insertUserRole(userId, roleId == null ? 102L : roleId);
+        memberRoles.assignInvitation(companyId, userId, roleId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("userId", userId);
         result.put("initPassword", initPassword);

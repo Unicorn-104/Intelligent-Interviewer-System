@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.system.service.IEnterpriseSettingsService;
+import com.ruoyi.system.domain.EnterpriseRoleEdit;
+import com.ruoyi.system.service.impl.EnterpriseMemberRoleService;
+import com.ruoyi.framework.web.service.TokenService;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 企业系统设置（通知模板/组织架构/面试集成/用户权限）
@@ -25,6 +29,8 @@ public class EnterpriseSettingsController extends BaseController
 {
     @Autowired
     private IEnterpriseSettingsService settingsService;
+    @Autowired private EnterpriseMemberRoleService memberRoles;
+    @Autowired private TokenService tokenService;
 
     private Long companyId()
     {
@@ -117,26 +123,45 @@ public class EnterpriseSettingsController extends BaseController
     @GetMapping("/members")
     public AjaxResult members()
     {
-        return success(settingsService.listMembers(companyId()));
+        return success(settingsService.listMembers(memberRoles.companyForUser(getUserId())));
+    }
+
+    @GetMapping("/member-roles")
+    public AjaxResult memberRoles()
+    {
+        return success(memberRoles.catalog(memberRoles.companyForUser(getUserId()), getUserId()));
+    }
+
+    @PutMapping("/members/{userId}/role-config")
+    @Transactional
+    public AjaxResult saveRoleConfiguration(@PathVariable Long userId, @RequestBody EnterpriseRoleEdit edit)
+    {
+        Map<String, Object> result = memberRoles.save(memberRoles.companyForUser(getUserId()), getUserId(), userId, edit);
+        if (Boolean.TRUE.equals(result.get("permissionsChanged"))) tokenService.invalidateUserTokens(userId);
+        return success(result);
     }
 
     @PutMapping("/members/{userId}/role")
+    @Transactional
     public AjaxResult changeRole(@PathVariable Long userId, @RequestBody Map<String, Object> body)
     {
-        return toAjax(settingsService.changeMemberRole(companyId(), userId, asLong(body.get("roleId"))));
+        Map<String, Object> result = memberRoles.save(memberRoles.companyForUser(getUserId()), getUserId(), userId,
+                new EnterpriseRoleEdit(asLong(body.get("roleId")), null, null));
+        if (Boolean.TRUE.equals(result.get("permissionsChanged"))) tokenService.invalidateUserTokens(userId);
+        return success(result);
     }
 
     @PutMapping("/members/{userId}/status")
     public AjaxResult changeStatus(@PathVariable Long userId, @RequestBody Map<String, Object> body)
     {
         boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
-        return toAjax(settingsService.changeMemberStatus(companyId(), userId, enabled));
+        return toAjax(settingsService.changeMemberStatus(memberRoles.companyForUser(getUserId()), userId, enabled));
     }
 
     @PostMapping("/members/invite")
     public AjaxResult invite(@RequestBody Map<String, Object> body)
     {
-        Map<String, Object> result = settingsService.inviteMember(companyId(), str(body, "userName"),
+        Map<String, Object> result = settingsService.inviteMember(memberRoles.companyForUser(getUserId()), str(body, "userName"),
                 str(body, "nickName"), str(body, "email"), str(body, "dept"), asLong(body.get("roleId")));
         return success(result);
     }
