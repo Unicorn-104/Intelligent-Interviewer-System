@@ -6,7 +6,9 @@ import 'home_data_source.dart';
 import 'models/home_activity.dart';
 import 'widgets/home_status.dart';
 import 'widgets/home_section.dart';
-import 'widgets/home_today_section.dart';
+import 'widgets/home_activity_header.dart';
+import 'widgets/home_activity_card.dart';
+import 'widgets/home_brief_empty_state.dart';
 
 class HomeActivitiesPage extends StatefulWidget {
   const HomeActivitiesPage({
@@ -27,6 +29,7 @@ class _HomeActivitiesPageState extends State<HomeActivitiesPage> {
   bool _hasMore = true;
   Object? _error;
   int _request = 0;
+  HomeActivityKind? _kind;
   @override
   void initState() {
     super.initState();
@@ -74,92 +77,138 @@ class _HomeActivitiesPageState extends State<HomeActivitiesPage> {
     }
   }
 
+  DateTime _localDay(DateTime time) {
+    final local = time.toUtc().add(const Duration(hours: 8));
+    return DateTime.utc(local.year, local.month, local.day);
+  }
+
+  String _groupLabel(HomeActivity item, DateTime today) {
+    final day = _localDay(item.occurredAt);
+    if (day == today) return '今天';
+    if (day == today.subtract(const Duration(days: 1))) return '昨天';
+    if (day.isAfter(today)) return '${day.month}月${day.day}日';
+    return '更早';
+  }
+
+  String _timeLabel(HomeActivity item, DateTime now, DateTime today) {
+    if (_localDay(item.occurredAt) == today) return item.timeLabel(now);
+    final local = item.occurredAt.toUtc().add(const Duration(hours: 8));
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}';
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.homeBackground,
-    appBar: AppBar(title: const Text('全部招聘动态')),
-    body: SafeArea(
-      top: false,
-      child: RefreshIndicator(
-        onRefresh: () => _load(reset: true),
-        child: ListView(
+  Widget build(BuildContext context) {
+    final now = widget.source.now;
+    final today = _localDay(now);
+    // Filter the records already fetched by the existing cursor API. More
+    // records remain available through the same pagination control.
+    final visible =
+        _items.where((item) => _kind == null || item.kind == _kind).toList()
+          ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    final groups = <String, List<HomeActivity>>{};
+    for (final item in visible) {
+      groups.putIfAbsent(_groupLabel(item, today), () => []).add(item);
+    }
+    final builders = <WidgetBuilder>[
+      (_) => HomeActivityHeader(onBack: () => Navigator.of(context).maybePop()),
+      (_) => HomeActivityFilters(
+        selected: _kind,
+        onSelected: (kind) => setState(() => _kind = kind),
+      ),
+      if (_items.isEmpty && _loading)
+        (_) => const Padding(padding: EdgeInsets.all(20), child: HomeSkeleton())
+      else if (visible.isEmpty && _error == null)
+        (_) => Padding(
           padding: const EdgeInsets.all(20),
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            if (_items.isEmpty && _loading)
-              const HomeSkeleton()
-            else if (_items.isEmpty && _error == null)
-              const HomeStatus(message: '暂无招聘动态', icon: Icons.campaign_outlined)
-            else
-              for (final item in _items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppColors.homeBorder),
-                    ),
-                    child: ListTile(
-                      key: ValueKey('activity-${item.id}'),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      leading: Icon(item.kind.icon, color: item.kind.color),
-                      title: Text(
-                        item.kind.label,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${item.positionTitle}\n${item.timeLabel(widget.source.now)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          height: 1.7,
-                          color: AppColors.homeMuted,
-                        ),
-                      ),
-                      trailing: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppColors.homeMuted,
-                      ),
-                      onTap: () => widget.onOpen(item),
-                    ),
-                  ),
-                ),
-            if (_error != null)
-              HomeStatus(
-                message: '',
-                error: _error,
-                onRetry: () => _load(reset: _items.isEmpty),
-              ),
-            if (_loading && _items.isNotEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator(),
-                ),
-              )
-            else if (_hasMore && _items.isNotEmpty)
-              OutlinedButton(
-                key: const ValueKey('home-activities-more'),
-                onPressed: _load,
-                child: const Text('加载更多'),
-              )
-            else if (_items.isNotEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  '已显示全部动态',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.homeMuted),
-                ),
-              ),
-          ],
+          child: HomeBriefEmptyState(
+            title: _kind == null
+                ? '暂无招聘动态'
+                : '${_hasMore ? '暂未找到' : '暂无'}$_filterName动态',
+            message: _hasMore ? '可以查看更多记录，或切换其他类型' : '后续的招聘进展会在这里汇总',
+          ),
+        ),
+      for (final group in groups.entries) ...[
+        (_) => HomeActivityGroupHeading(
+          label: group.key,
+          count: group.value.length,
+          earlier: group.key == '更早',
+        ),
+        for (final (index, item) in group.value.indexed)
+          (_) => HomeActivityTimelineCard(
+            activity: item,
+            timeLabel: _timeLabel(item, now, today),
+            isLast: index == group.value.length - 1,
+            onOpen: () => widget.onOpen(item),
+          ),
+      ],
+      if (_error != null)
+        (_) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: HomeStatus(
+            message: '',
+            error: _error,
+            onRetry: () => _load(reset: _items.isEmpty),
+          ),
+        ),
+      if (_loading && _items.isNotEmpty)
+        (_) => const Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (_hasMore && _items.isNotEmpty)
+        (_) => Padding(
+          padding: const EdgeInsets.fromLTRB(38, 12, 16, 12),
+          child: OutlinedButton(
+            key: const ValueKey('home-activities-more'),
+            onPressed: _load,
+            child: const Text('加载更多'),
+          ),
+        )
+      else if (visible.isNotEmpty)
+        (_) => const Padding(
+          padding: EdgeInsets.all(20),
+          child: Text(
+            '已显示全部动态',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: AppColors.homeMuted),
+          ),
+        ),
+    ];
+    return Scaffold(
+      backgroundColor: AppColors.homeBackground,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFEAF2FF),
+              AppColors.homeBackground,
+              Color(0xFFEDF3FF),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: () => _load(reset: true),
+            child: ListView.builder(
+              key: const PageStorageKey('home-activities-list'),
+              padding: const EdgeInsets.only(bottom: 20),
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: builders.length,
+              itemBuilder: (context, index) => builders[index](context),
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  String get _filterName => switch (_kind) {
+    HomeActivityKind.application => '投递',
+    HomeActivityKind.interview => '面试',
+    HomeActivityKind.position => '岗位发布',
+    null => '招聘',
+  };
 }

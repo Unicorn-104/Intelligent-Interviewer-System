@@ -232,6 +232,7 @@ class _EnterpriseModuleShellState extends State<EnterpriseModuleShell>
       _FeatureEntry('公告', Icons.campaign_outlined, (_) => const NoticePage());
 
   void _selectTab(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (_index == index) {
       // 重复点当前 Tab：回到该 Tab 嵌套导航的根路由（兜底）
       _navigatorKeys[index].currentState?.popUntil((route) => route.isFirst);

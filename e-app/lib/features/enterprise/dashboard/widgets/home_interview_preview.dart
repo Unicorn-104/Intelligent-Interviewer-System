@@ -6,6 +6,8 @@ import '../../../../theme/app_theme.dart';
 import '../../talent/data/talent_detail_data_source.dart';
 import '../../talent/widgets/talent_interview_reschedule_sheet.dart';
 import '../home_models.dart';
+import 'home_interview_schedule_card.dart';
+import 'home_interview_avatar.dart';
 
 /// Shared appointment card with an injectable future meeting entry point.
 class HomeInterviewPreview extends StatefulWidget {
@@ -16,19 +18,23 @@ class HomeInterviewPreview extends StatefulWidget {
     this.now,
     this.onViewJob,
     this.onViewCandidate,
+    this.onViewDetails,
     this.onReschedule,
     this.rescheduleSource,
     this.onRescheduled,
+    this.scheduleStyle = false,
   });
 
   final HomeInterview interview;
   final VoidCallback onOpen;
   final VoidCallback? onViewJob;
   final VoidCallback? onViewCandidate;
+  final VoidCallback? onViewDetails;
   final VoidCallback? onReschedule;
   final TalentDetailDataSource? rescheduleSource;
   final Future<void> Function()? onRescheduled;
   final DateTime Function()? now;
+  final bool scheduleStyle;
 
   @override
   State<HomeInterviewPreview> createState() => _HomeInterviewPreviewState();
@@ -218,12 +224,107 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
     _hintEntry = null;
   }
 
+  (Widget, Widget) _actions(bool enabled) {
+    final interview = widget.interview;
+    final button = GestureDetector(
+      key: ValueKey('home-interview-action-${interview.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? null : _showStartHint,
+      child: AbsorbPointer(
+        absorbing: !enabled,
+        child: OutlinedButton(
+          key: ValueKey('home-interview-${interview.id}'),
+          onPressed: enabled
+              ? () {
+                  if (interview.canStartAt(_now)) {
+                    widget.onOpen();
+                  } else {
+                    _showStartHint();
+                  }
+                }
+              : null,
+          style: OutlinedButton.styleFrom(
+            minimumSize: Size(0, widget.scheduleStyle ? 36 : 42),
+            tapTargetSize: widget.scheduleStyle
+                ? MaterialTapTargetSize.shrinkWrap
+                : null,
+            textStyle: widget.scheduleStyle
+                ? Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12)
+                : null,
+            shape: widget.scheduleStyle
+                ? RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  )
+                : null,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            backgroundColor: enabled ? AppColors.interactive : AppColors.canvas,
+            foregroundColor: enabled ? AppColors.canvas : AppColors.textMuted,
+            disabledForegroundColor: AppColors.textMuted,
+            side: BorderSide(
+              color: enabled ? AppColors.interactive : AppColors.hairline,
+            ),
+          ),
+          child: const Text('开始面试'),
+        ),
+      ),
+    );
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        if (widget.onViewDetails != null)
+          TextButton(
+            key: ValueKey('home-interview-details-${interview.id}'),
+            onPressed: widget.onViewDetails,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              textStyle: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontSize: 12),
+            ),
+            child: const Text('详情'),
+          ),
+        if (widget.onReschedule != null || widget.rescheduleSource != null)
+          OutlinedButton(
+            key: ValueKey('job-interview-reschedule-${interview.id}'),
+            onPressed: _rescheduling
+                ? null
+                : widget.onReschedule ?? _reschedule,
+            style: OutlinedButton.styleFrom(
+              minimumSize: Size(0, widget.scheduleStyle ? 36 : 42),
+              tapTargetSize: widget.scheduleStyle
+                  ? MaterialTapTargetSize.shrinkWrap
+                  : null,
+              textStyle: widget.scheduleStyle
+                  ? Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(fontSize: 12)
+                  : null,
+              shape: widget.scheduleStyle
+                  ? RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    )
+                  : null,
+              foregroundColor: widget.scheduleStyle
+                  ? AppColors.homePrimary
+                  : null,
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+            ),
+            child: const Text('改期'),
+          ),
+        button,
+      ],
+    );
+    return (button, actions);
+  }
+
   @override
   Widget build(BuildContext context) {
     final interview = widget.interview;
     final now = _now;
     final expired = interview.isExpiredAt(now);
-    final (label, icon, color) = expired
+    final (label, icon, baseColor) = expired
         ? ('已失效', Icons.event_busy_outlined, AppColors.textMuted)
         : switch (interview.status) {
             0 => ('待面试', Icons.schedule, AppColors.warning),
@@ -232,15 +333,20 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
             3 => ('已完成', Icons.task_alt_rounded, AppColors.success),
             _ => ('状态未知', Icons.help_outline, AppColors.textMuted),
           };
+    final color = widget.scheduleStyle
+        ? homeInterviewScheduleColor(interview, now)
+        : baseColor;
     final detailColor = expired ? AppColors.textMuted : AppColors.textSecondary;
     final enabled = interview.canStartAt(now);
     final status = Container(
       key: ValueKey('home-interview-status-${interview.id}'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.canvas.withValues(alpha: .72),
+        color: widget.scheduleStyle
+            ? color.withValues(alpha: .08)
+            : AppColors.canvas.withValues(alpha: .72),
         border: Border.all(color: color.withValues(alpha: .32)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(widget.scheduleStyle ? 14 : 8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -253,6 +359,16 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
         ],
       ),
     );
+    if (widget.scheduleStyle) {
+      final (_, actions) = _actions(enabled);
+      return HomeInterviewScheduleCard(
+        interview: interview,
+        status: status,
+        actions: actions,
+        onViewJob: widget.onViewJob,
+        onViewCandidate: widget.onViewCandidate,
+      );
+    }
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
@@ -300,18 +416,9 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
                             width: 44,
                             height: 44,
                             child: Center(
-                              child: CircleAvatar(
-                                radius: 18,
-                                backgroundColor: expired
-                                    ? AppColors.background
-                                    : AppColors.interactiveSoft,
-                                child: Icon(
-                                  Icons.person_outline,
-                                  color: expired
-                                      ? AppColors.textMuted
-                                      : AppColors.interactive,
-                                  size: 21,
-                                ),
+                              child: HomeInterviewAvatar(
+                                interview: interview,
+                                expired: expired,
                               ),
                             ),
                           ),
@@ -391,68 +498,7 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
                         ),
                       ],
                     );
-                    final button = GestureDetector(
-                      key: ValueKey('home-interview-action-${interview.id}'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: enabled ? null : _showStartHint,
-                      child: AbsorbPointer(
-                        absorbing: !enabled,
-                        child: OutlinedButton(
-                          key: ValueKey('home-interview-${interview.id}'),
-                          onPressed: enabled
-                              ? () {
-                                  if (interview.canStartAt(_now)) {
-                                    widget.onOpen();
-                                  } else {
-                                    _showStartHint();
-                                  }
-                                }
-                              : null,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 42),
-                            padding: const EdgeInsets.symmetric(horizontal: 11),
-                            backgroundColor: enabled
-                                ? AppColors.interactive
-                                : AppColors.canvas,
-                            foregroundColor: enabled
-                                ? AppColors.canvas
-                                : AppColors.textMuted,
-                            disabledForegroundColor: AppColors.textMuted,
-                            side: BorderSide(
-                              color: enabled
-                                  ? AppColors.interactive
-                                  : AppColors.hairline,
-                            ),
-                          ),
-                          child: const Text('开始面试'),
-                        ),
-                      ),
-                    );
-                    final actions = Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        if (widget.onReschedule != null ||
-                            widget.rescheduleSource != null)
-                          OutlinedButton(
-                            key: ValueKey(
-                              'job-interview-reschedule-${interview.id}',
-                            ),
-                            onPressed: _rescheduling
-                                ? null
-                                : widget.onReschedule ?? _reschedule,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 42),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                              ),
-                            ),
-                            child: const Text('改期'),
-                          ),
-                        button,
-                      ],
-                    );
+                    final (button, actions) = _actions(enabled);
                     final scale = MediaQuery.textScalerOf(context).scale(1);
                     if (constraints.maxWidth >= 300 * scale) {
                       return Row(

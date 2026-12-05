@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../api/send_center_api.dart';
 import '../../../core/network/api_exception.dart';
@@ -13,13 +14,14 @@ import 'job_publish_page.dart';
 import 'interested_talent_page.dart';
 import 'models/job_detail_view_data.dart';
 import 'widgets/job_basic_info_tab.dart';
+import 'widgets/job_detail_backdrop.dart';
 import 'widgets/job_candidates_tab.dart';
 import 'widgets/job_exam_invite_page.dart';
 import 'widgets/job_workflow_section.dart';
 import 'widgets/job_workflow_timeline.dart';
 
-/// 岗位详情页浅灰蓝背景，参考 BOSS 直聘风格。
-const jobDetailBackground = Color(0xFFF3F7FA);
+/// 岗位详情页蓝白背景底色。
+const jobDetailBackground = AppColors.publishBackground;
 
 enum _JobDetailAction { interviews, preview, delete, interested }
 
@@ -773,136 +775,146 @@ class _JobDetailPageState extends State<JobDetailPage>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: jobDetailBackground,
-    appBar: AppBar(
-      backgroundColor: jobDetailBackground,
-      title: Text(
-        jobValue(
-          _detail.data?.job['title'] ?? widget.job['title'],
-          fallback: '岗位详情',
+  Widget build(BuildContext context) => JobDetailBackdrop(
+    child: Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
         ),
-      ),
-      actions: [
-        if (_hasExamStage && (_detail.data?.candidates.isNotEmpty ?? false))
-          TextButton.icon(
-            key: const Key('job-start-exam'),
-            onPressed: _openExamInvite,
-            icon: const Icon(Icons.assignment_outlined, size: 18),
-            label: const Text('发起笔试'),
+        title: Text(
+          jobValue(
+            _detail.data?.job['title'] ?? widget.job['title'],
+            fallback: '岗位详情',
           ),
-        PopupMenuButton<_JobDetailAction>(
-          key: const Key('job-action-menu'),
-          icon: const Icon(Icons.add_circle_outline, size: 30),
-          color: AppColors.canvas,
-          elevation: 10,
-          shadowColor: AppColors.brand.withValues(alpha: .18),
-          position: PopupMenuPosition.under,
-          shape: const _JobActionMenuShape(),
-          padding: EdgeInsets.zero,
-          menuPadding: const EdgeInsets.only(top: 8, bottom: 8),
-          offset: const Offset(0, 8),
-          constraints: const BoxConstraints(minWidth: 204),
-          splashRadius: 24,
-          enableFeedback: true,
-          tooltip: '岗位操作',
-          onSelected: _handleAction,
-          itemBuilder: (context) => [
-            _actionMenuItem(
-              key: const Key('job-interviews-entry'),
-              value: _JobDetailAction.interviews,
-              icon: Icons.event_outlined,
-              label: '面试安排',
+        ),
+        actions: [
+          if (_hasExamStage && (_detail.data?.candidates.isNotEmpty ?? false))
+            TextButton.icon(
+              key: const Key('job-start-exam'),
+              onPressed: _openExamInvite,
+              icon: const Icon(Icons.assignment_outlined, size: 18),
+              label: const Text('发起笔试'),
             ),
-            _actionMenuItem(
-              key: const Key('job-preview-entry'),
-              value: _JobDetailAction.preview,
-              icon: Icons.visibility_outlined,
-              label: '预览',
-            ),
-            _actionMenuItem(
-              key: const Key('job-interested-entry'),
-              value: _JobDetailAction.interested,
-              icon: Icons.bookmark_border,
-              label: '感兴趣',
-            ),
-            if (!_deletingJob)
+          PopupMenuButton<_JobDetailAction>(
+            key: const Key('job-action-menu'),
+            icon: const Icon(Icons.add_circle_outline, size: 30),
+            color: AppColors.canvas,
+            elevation: 10,
+            shadowColor: AppColors.brand.withValues(alpha: .18),
+            position: PopupMenuPosition.under,
+            shape: const _JobActionMenuShape(),
+            padding: EdgeInsets.zero,
+            menuPadding: const EdgeInsets.only(top: 8, bottom: 8),
+            offset: const Offset(0, 8),
+            constraints: const BoxConstraints(minWidth: 204),
+            splashRadius: 24,
+            enableFeedback: true,
+            tooltip: '岗位操作',
+            onSelected: _handleAction,
+            itemBuilder: (context) => [
               _actionMenuItem(
-                key: const Key('job-delete-entry'),
-                value: _JobDetailAction.delete,
-                icon: Icons.delete_outline,
-                label: '删除岗位',
-                color: AppColors.error,
+                key: const Key('job-interviews-entry'),
+                value: _JobDetailAction.interviews,
+                icon: Icons.event_outlined,
+                label: '面试安排',
               ),
+              _actionMenuItem(
+                key: const Key('job-preview-entry'),
+                value: _JobDetailAction.preview,
+                icon: Icons.visibility_outlined,
+                label: '预览',
+              ),
+              _actionMenuItem(
+                key: const Key('job-interested-entry'),
+                value: _JobDetailAction.interested,
+                icon: Icons.bookmark_border,
+                label: '感兴趣',
+              ),
+              if (!_deletingJob)
+                _actionMenuItem(
+                  key: const Key('job-delete-entry'),
+                  value: _JobDetailAction.delete,
+                  icon: Icons.delete_outline,
+                  label: '删除岗位',
+                  color: AppColors.error,
+                ),
+            ],
+          ),
+          const SizedBox(width: 6),
+        ],
+        bottom: TabBar(
+          controller: _tabs,
+          labelColor: AppColors.interactive,
+          unselectedLabelColor: AppColors.textMuted,
+          indicatorColor: AppColors.interactive,
+          indicatorWeight: 3,
+          labelStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          unselectedLabelStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+          ),
+          tabs: const [
+            Tab(text: '基础信息'),
+            Tab(text: '求职者'),
           ],
         ),
-        const SizedBox(width: 6),
-      ],
-      bottom: TabBar(
-        controller: _tabs,
-        labelColor: AppColors.interactive,
-        unselectedLabelColor: AppColors.textMuted,
-        indicatorColor: AppColors.interactive,
-        indicatorWeight: 3,
-        labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-        ),
-        tabs: const [
-          Tab(text: '基础信息'),
-          Tab(text: '求职者'),
-        ],
       ),
-    ),
-    body: TabBarView(
-      controller: _tabs,
-      children: [
-        _DetailTab(
-          child: JobBasicInfoTab(
-            detail: _detail,
-            profile: _profile,
-            onReload: _loadDetail,
-            onReloadProfile: _loadProfile,
-            onEdit: _editingJob || _savingWorkflow || _editingWorkflow
-                ? null
-                : _editJob,
-            workflowTimeline: JobWorkflowTimeline(
-              state: _workflow,
-              onReload: _loadWorkflow,
-              enabled:
-                  !_workflow.loading && !_savingWorkflow && !_editingWorkflow,
-              onEditStage: (index) => _editWorkflowStage(index),
-              onAddStage: () => _editWorkflowStage(null),
-              onManage: _editWorkflow,
-            ),
-          ),
-        ),
-        _DetailTab(
-          child: JobCandidatesTab(
-            detail: _detail,
-            scores: _scores,
-            loadResume: widget.source.loadCandidateResume,
-            actionsSource: widget.source.candidateActionsSource,
-            workflowRevision: _workflow.request,
-            job: TalentJobContext(
-              positionId: _positionId,
-              title: jobValue(
-                _detail.data?.job['title'] ?? widget.job['title'],
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+          _DetailTab(
+            child: JobBasicInfoTab(
+              detail: _detail,
+              profile: _profile,
+              onReload: _loadDetail,
+              onReloadProfile: _loadProfile,
+              onEdit: _editingJob || _savingWorkflow || _editingWorkflow
+                  ? null
+                  : _editJob,
+              workflowTimeline: JobWorkflowTimeline(
+                state: _workflow,
+                onReload: _loadWorkflow,
+                enabled:
+                    !_workflow.loading && !_savingWorkflow && !_editingWorkflow,
+                onEditStage: (index) => _editWorkflowStage(index),
+                onAddStage: () => _editWorkflowStage(null),
+                onManage: _editWorkflow,
               ),
             ),
-            screening: _screening,
-            onReloadDetail: _loadDetail,
-            onReloadScores: _loadScores,
-            onScreen: _rescreen,
-            beforeInvite: _beforeInvite,
-            examStageId: _examStageId,
-            onSendExam: (candidate) =>
-                _openExamInvite(candidate: candidate),
-            onOpen: _openCandidate,
           ),
-        ),
-      ],
+          _DetailTab(
+            child: JobCandidatesTab(
+              detail: _detail,
+              scores: _scores,
+              loadResume: widget.source.loadCandidateResume,
+              actionsSource: widget.source.candidateActionsSource,
+              workflowRevision: _workflow.request,
+              job: TalentJobContext(
+                positionId: _positionId,
+                title: jobValue(
+                  _detail.data?.job['title'] ?? widget.job['title'],
+                ),
+              ),
+              screening: _screening,
+              onReloadDetail: _loadDetail,
+              onReloadScores: _loadScores,
+              onScreen: _rescreen,
+              beforeInvite: _beforeInvite,
+              examStageId: _examStageId,
+              onSendExam: (candidate) => _openExamInvite(candidate: candidate),
+              onOpen: _openCandidate,
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

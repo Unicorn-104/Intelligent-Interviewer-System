@@ -304,7 +304,13 @@ void main() {
     await _settleLogin(tester);
     expect(find.text('请输入图形验证码'), findsOneWidget);
     expect(client.authCalls, isEmpty);
-    expect(find.byType(Image), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('enterprise-login-captcha-refresh')),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('enterprise-login-captcha')),
       '  7  ',

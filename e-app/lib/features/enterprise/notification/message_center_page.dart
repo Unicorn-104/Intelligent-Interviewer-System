@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../theme/app_theme.dart';
 import '../../../widgets/skeleton_list.dart';
@@ -8,8 +9,8 @@ import 'data/message_data_source.dart';
 import 'models/message_view_data.dart';
 import 'system_notifications_page.dart';
 import 'conversation_page.dart';
-import 'widgets/message_avatar.dart';
-import 'widgets/system_message_icon.dart';
+import 'widgets/message_center_visuals.dart';
+import 'widgets/message_session_tile.dart';
 import '../assistant/enterprise_ai_launcher.dart';
 import '../assistant/enterprise_ai_page.dart';
 import '../assistant/enterprise_ai_data_source.dart';
@@ -218,32 +219,38 @@ class MessageCenterPageState extends State<MessageCenterPage>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    appBar: AppBar(
-      backgroundColor: AppColors.canvas,
-      title: const Text('消息中心'),
-      actions: [
-        TextButton.icon(
-          key: const Key('messages-read-all'),
-          onPressed:
-              _action ||
-                  _loading ||
-                  _unread == 0 ||
-                  _sessionsError != null ||
-                  _notificationsError != null
-              ? null
-              : _readAll,
-          icon: const Icon(Icons.done_all, size: 16),
-          label: const Text('全部已读', style: TextStyle(fontSize: 12)),
-        ),
-      ],
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
     ),
-    body: EnterpriseAiLauncher(
-      onPressed: _openAssistant,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [Expanded(child: _list())],
+    child: Scaffold(
+      backgroundColor: AppColors.messagesBackground,
+      body: MessageCenterBackdrop(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MessageCenterHeader(
+                onReadAll:
+                    _action ||
+                        _loading ||
+                        _unread == 0 ||
+                        _sessionsError != null ||
+                        _notificationsError != null
+                    ? null
+                    : _readAll,
+              ),
+              Expanded(
+                child: EnterpriseAiLauncher(
+                  onPressed: _openAssistant,
+                  child: _list(),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   );
@@ -256,7 +263,7 @@ class MessageCenterPageState extends State<MessageCenterPage>
       child: ListView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 104),
         children: [
           if (_sessionsError != null || _notificationsError != null)
             Padding(
@@ -282,128 +289,65 @@ class MessageCenterPageState extends State<MessageCenterPage>
                 ),
               ),
             ),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                _row(
-                  key: const Key('messages-system'),
-                  name: '系统消息',
-                  preview: _notificationsError != null
-                      ? '通知暂时无法读取，点击重试'
-                      : latest == null
-                      ? '面试提醒、投递动态、报告通知'
-                      : latest.title,
-                  time: latest?.time,
-                  unread: notifications?.unreadCount ?? 0,
-                  system: true,
-                  onTap: _openSystem,
+          Container(
+            key: const ValueKey('messages-conversation-card'),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.homeBlueDeep.withValues(alpha: .045),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
                 ),
-                for (final item in _sessions) ...[
-                  const Divider(
-                    height: 1,
-                    indent: 76,
-                    color: AppColors.hairline,
-                  ),
-                  _row(
-                    key: ValueKey('message-session-${item.id}'),
-                    name: item.name,
-                    preview: cleanInterviewTitle(item.preview),
-                    time: item.time,
-                    unread: item.unread,
-                    avatar: widget.source.avatarUrl(item.avatar),
-                    onTap: () => _openSession(item),
-                  ),
-                ],
               ],
+            ),
+            child: Material(
+              color: AppColors.canvas.withValues(alpha: .94),
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Column(
+                  children: [
+                    MessageSessionTile(
+                      key: const Key('messages-system'),
+                      name: '系统消息',
+                      preview: _notificationsError != null
+                          ? '通知暂时无法读取，点击重试'
+                          : latest == null
+                          ? '面试提醒、投递动态、报告通知'
+                          : latest.title,
+                      time: latest?.time,
+                      unread: notifications?.unreadCount ?? 0,
+                      system: true,
+                      onTap: _action ? null : _openSystem,
+                    ),
+                    for (final item in _sessions) ...[
+                      const Divider(
+                        height: 1,
+                        indent: 76,
+                        endIndent: 14,
+                        color: AppColors.messagesDivider,
+                      ),
+                      MessageSessionTile(
+                        key: ValueKey('message-session-${item.id}'),
+                        name: item.name,
+                        preview: cleanInterviewTitle(item.preview),
+                        time: item.time,
+                        unread: item.unread,
+                        avatar: widget.source.avatarUrl(item.avatar),
+                        onTap: _action ? null : () => _openSession(item),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
           if (_sessions.isEmpty && _sessionsError == null)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                '暂无聊天会话',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted),
-              ),
-            ),
+            const MessageCenterEmpty(),
         ],
       ),
     );
   }
-
-  Widget _row({
-    required Key key,
-    required String name,
-    required String preview,
-    required DateTime? time,
-    required int unread,
-    required VoidCallback onTap,
-    bool system = false,
-    String? avatar,
-  }) => InkWell(
-    key: key,
-    onTap: _action ? null : onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      child: Row(
-        children: [
-          if (system)
-            const SystemMessageIcon()
-          else
-            MessageAvatar(name: name, url: avatar),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.brand,
-                    fontSize: 15,
-                    fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  preview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                time == null && system ? '' : messageDate(time),
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 10,
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (!system || unread > 0)
-                MessageUnreadBadge(count: unread)
-              else
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: AppColors.textMuted,
-                ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
 }

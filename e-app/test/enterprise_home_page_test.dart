@@ -177,9 +177,13 @@ void main() {
       ..empty = true
       ..unread = 0;
     await mount(tester, source);
-    expect(find.text('当日无面试，可切换日期查看安排'), findsOneWidget);
+    expect(find.text('当日暂无面试安排'), findsOneWidget);
+    expect(find.text('切换上方日期，查看其他面试日程'), findsNothing);
     expect(find.text('暂无岗位投递数据'), findsOneWidget);
-    expect(find.text('今天暂无新的招聘动态'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-briefs-viewport')), findsOneWidget);
+    expect(find.text('暂无新的招聘动态'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-brief-empty-art')), findsOneWidget);
+    expect(find.text('今天暂无新的招聘动态'), findsNothing);
     expect(
       tester
           .widget<Badge>(find.byKey(const ValueKey('home-notice-badge')))

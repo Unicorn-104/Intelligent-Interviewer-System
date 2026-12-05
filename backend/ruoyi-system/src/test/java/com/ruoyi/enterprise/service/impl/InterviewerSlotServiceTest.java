@@ -56,7 +56,7 @@ public class InterviewerSlotServiceTest
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("CREATE ALIAS date_format FOR 'com.ruoyi.enterprise.service.impl.InterviewerSlotServiceTest.dateFormat'");
         for (String sql : List.of(
-            "create table sys_user(user_id bigint primary key, status varchar(1), nick_name varchar(100))",
+            "create table sys_user(user_id bigint primary key, status varchar(1), nick_name varchar(100), avatar varchar(500))",
             "create table t_tal(tal_id bigint primary key, tal_user_id bigint, tal_status int default 0, tal_updated_at timestamp)",
             "create table t_pos(pos_id bigint primary key, pos_company_id bigint, pos_title varchar(100), pos_process_template_id bigint)",
             "create table t_process_instance(pin_candidate_id bigint, pin_position_id bigint, pin_status int default 0)",
@@ -69,7 +69,7 @@ public class InterviewerSlotServiceTest
             "create table t_app_record(app_id bigint auto_increment primary key, app_candidate_id bigint, app_position_id bigint, app_status int, app_created_at timestamp default current_timestamp, app_updated_at timestamp)",
             "create table t_sch_slot(slt_id bigint auto_increment primary key, slt_interviewer_id bigint, slt_position_id bigint, slt_start_time timestamp, slt_end_time timestamp, slt_status int, slt_updated_at timestamp)",
             "create table t_sch_appointment(apt_id bigint auto_increment primary key, apt_candidate_id bigint, apt_position_id bigint, apt_stage_id bigint, apt_stage_name varchar(100), apt_stage_type int, apt_stage_order int, apt_interviewer_id bigint, apt_slot_id bigint, apt_start_time timestamp, apt_end_time timestamp, apt_status int, apt_notified int default 0, apt_meeting_url varchar(255), apt_room_id varchar(100), apt_updated_at timestamp)",
-            "insert into sys_user values(19,'0','面试官'),(20,'0','面试官二'),(11,'0','候选人')",
+            "insert into sys_user(user_id,status,nick_name) values(19,'0','面试官'),(20,'0','面试官二'),(11,'0','候选人')",
             "insert into t_tal(tal_id,tal_user_id) values(11,11)",
             "insert into t_pos values(7,1,'合成岗位',1)",
             "insert into t_process_instance values(11,7,0)",

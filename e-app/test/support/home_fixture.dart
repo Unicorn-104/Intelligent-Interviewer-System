@@ -117,6 +117,13 @@ class HomeFixture extends HomeDataSource {
   }
 
   @override
+  Future<HomePageSlice<HomeInterview>> loadSchedule({
+    int page = 1,
+    DateTime? from,
+    DateTime? to,
+  }) => loadInterviews(page: page, from: from);
+
+  @override
   Future<HomePageSlice<HomeInterview>> loadInterviews({
     int page = 1,
     int minimum = 3,

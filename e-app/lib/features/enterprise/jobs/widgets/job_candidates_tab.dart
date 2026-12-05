@@ -306,6 +306,8 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
               Expanded(
                 child: TextField(
                   controller: _searchController,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   onChanged: (value) => setState(() => _query = value),
                   decoration: InputDecoration(
                     hintText: '搜索姓名 / 求职方向',

@@ -33,6 +33,14 @@ Future<void> tapCalendar(WidgetTester tester, String key) async {
   await tester.pump();
 }
 
+Future<void> refreshHome(WidgetTester tester) async {
+  final scroll = inHome(find.byType(SingleChildScrollView));
+  tester.widget<SingleChildScrollView>(scroll).controller!.jumpTo(0);
+  await tester.pumpAndSettle();
+  await tester.drag(scroll, const Offset(0, 400));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('默认选中今天，点日期查询当天，今天按钮恢复当前日期', (tester) async {
     final source = HomeFixture();
@@ -40,6 +48,19 @@ void main() {
     expect(source.calendarDates.single, DateTime(2030, 1, 2));
     expect(find.text('2030-01-02'), findsOneWidget);
     expect(find.text('4 场面试'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-calendar-refresh')), findsNothing);
+    expect(find.byTooltip('刷新日程'), findsNothing);
+    final summary = tester.getRect(
+      find.byKey(const ValueKey('home-calendar-summary')),
+    );
+    final expand = tester.getRect(
+      find.byKey(const ValueKey('home-calendar-expand')),
+    );
+    final today = tester.getRect(
+      find.byKey(const ValueKey('home-calendar-today')),
+    );
+    expect(expand.right, closeTo(summary.right, .1));
+    expect(today.left, greaterThan(summary.center.dx));
     await tapCalendar(tester, 'home-calendar-day-2030-01-03');
     expect(source.calendarDates.last, DateTime(2030, 1, 3));
     expect(find.text('2030-01-03'), findsOneWidget);
@@ -88,7 +109,7 @@ void main() {
     oldRequest.complete([]);
     await tester.pump();
     expect(find.text('连接超时，请检查网络后重试'), findsOneWidget);
-    expect(find.text('当日无面试，可切换日期查看安排'), findsNothing);
+    expect(find.text('当日暂无面试安排'), findsNothing);
     source.loader = (_) async => [];
     final retry = inHome(find.text('重试'));
     await tester.ensureVisible(retry);
@@ -97,11 +118,11 @@ void main() {
     expect(source.calendarDates.last, DateTime(2030, 1, 4));
     expect(find.text('2030-01-04'), findsOneWidget);
     expect(find.text('0 场面试'), findsOneWidget);
-    expect(find.text('当日无面试，可切换日期查看安排'), findsOneWidget);
+    expect(find.text('当日暂无面试安排'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('刷新保留日期，未来面试禁用，开始后直接使用预留会议回调', (tester) async {
+  testWidgets('首页下拉刷新保留所选日期并更新日程，开始后使用预留会议回调', (tester) async {
     final source = CalendarFixture();
     Map<String, dynamic>? started;
     await mount(
@@ -113,8 +134,10 @@ void main() {
     );
     await tapCalendar(tester, 'home-calendar-day-2030-01-03');
     final beforeRefresh = source.calendarCalls;
-    await tapCalendar(tester, 'home-calendar-refresh');
+    final beforeToday = source.todayCalls;
+    await refreshHome(tester);
     expect(source.calendarCalls, beforeRefresh + 1);
+    expect(source.todayCalls, beforeToday + 1);
     expect(source.calendarDates.last, DateTime(2030, 1, 3));
     final row = tester.widget<HomeInterviewPreview>(
       inHome(find.byType(HomeInterviewPreview)).first,
@@ -124,7 +147,7 @@ void main() {
     );
     expect(tester.widget<OutlinedButton>(start).onPressed, isNull);
     source.clock = DateTime.utc(2030, 1, 3, 2);
-    await tapCalendar(tester, 'home-calendar-refresh');
+    await refreshHome(tester);
     await tester.ensureVisible(start);
     await tester.pumpAndSettle();
     expect(tester.widget<OutlinedButton>(start).onPressed, isNotNull);
@@ -166,6 +189,33 @@ void main() {
     (const Size(320, 640), 2.0),
     (const Size(900, 420), 1.0),
   ]) {
+    testWidgets('空状态在日期与按钮行下方：${sample.$1}、字号 ${sample.$2}', (tester) async {
+      await mount(
+        tester,
+        HomeFixture()..empty = true,
+        size: sample.$1,
+        textScale: sample.$2,
+      );
+      final summary = tester.getRect(
+        find.byKey(const ValueKey('home-calendar-summary')),
+      );
+      final empty = tester.getRect(
+        find.byKey(const ValueKey('home-interview-empty-state')),
+      );
+      final today = tester.getRect(
+        find.byKey(const ValueKey('home-calendar-today')),
+      );
+      final expand = tester.getRect(
+        find.byKey(const ValueKey('home-calendar-expand')),
+      );
+      expect(empty.top, greaterThanOrEqualTo(summary.bottom + 12));
+      expect(empty.top, greaterThanOrEqualTo(today.bottom + 12));
+      expect(empty.top, greaterThanOrEqualTo(expand.bottom + 12));
+      expect(find.text('切换上方日期，查看其他面试日程'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('月历在 ${sample.$1}、字号倍率 ${sample.$2} 不溢出', (tester) async {
       await mount(tester, HomeFixture(), size: sample.$1, textScale: sample.$2);
       await tapCalendar(tester, 'home-calendar-expand');

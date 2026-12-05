@@ -743,6 +743,8 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
         TextField(
           key: const Key('job-exam-search'),
           controller: _searchController,
+          onTapOutside: (_) =>
+              FocusManager.instance.primaryFocus?.unfocus(),
           textInputAction: TextInputAction.search,
           onChanged: (value) => setState(() => _query = value),
           decoration: InputDecoration(

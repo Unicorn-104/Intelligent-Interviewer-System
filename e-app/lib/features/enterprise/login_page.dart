@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../theme/app_theme.dart';
+import 'login/enterprise_login_visuals.dart';
 
 /// 使用企业端原有的令牌存储键；已有业务 API 会从同一位置读取令牌。
 class LoginPage extends StatefulWidget {
@@ -228,7 +229,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     if (_checking) {
-      return const _LoginLayout(
+      return const EnterpriseLoginLayout(
         title: '正在连接工作台',
         subtitle: '正在检查企业账号登录状态',
         child: Padding(
@@ -241,10 +242,10 @@ class _LoginPageState extends State<LoginPage> {
       return widget.authenticatedBuilder(context, _logout);
     }
     if (_error != null && _username.text.isEmpty && !_busy) {
-      return _LoginLayout(
+      return EnterpriseLoginLayout(
         title: '欢迎回来',
         subtitle: '登录后开启高效招聘与人才管理',
-        child: Card(
+        child: EnterpriseLoginSurface(
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -276,11 +277,11 @@ class _LoginPageState extends State<LoginPage> {
         ),
       );
     }
-    return _LoginLayout(
+    return EnterpriseLoginLayout(
       title: '欢迎回来',
       subtitle: '登录后开启高效招聘与人才管理',
       footer: const _RegistrationPrompt(),
-      child: Card(
+      child: EnterpriseLoginSurface(
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -289,8 +290,8 @@ class _LoginPageState extends State<LoginPage> {
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(4),
+                  color: AppColors.loginSky.withValues(alpha: .38),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   children: [
@@ -311,13 +312,13 @@ class _LoginPageState extends State<LoginPage> {
                             style: TextButton.styleFrom(
                               minimumSize: const Size(0, 48),
                               foregroundColor: _smsMode == sms
-                                  ? AppColors.brand
+                                  ? AppColors.loginInk
                                   : AppColors.textMuted,
                               backgroundColor: _smsMode == sms
                                   ? AppColors.canvas
-                                  : AppColors.background,
+                                  : Colors.transparent,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(11),
                               ),
                             ),
                             child: Text(
@@ -429,9 +430,9 @@ class _LoginPageState extends State<LoginPage> {
                                   color: AppColors.canvas,
                                   shape: RoundedRectangleBorder(
                                     side: const BorderSide(
-                                      color: AppColors.hairline,
+                                      color: AppColors.loginBorder,
                                     ),
-                                    borderRadius: BorderRadius.circular(4),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
@@ -515,20 +516,8 @@ class _LoginPageState extends State<LoginPage> {
                         _LoginError(message: _error!),
                       ],
                       const SizedBox(height: 8),
-                      FilledButton(
-                        key: const ValueKey('enterprise-login-submit'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(50),
-                          backgroundColor: AppColors.interactive,
-                          foregroundColor: AppColors.canvas,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
+                      EnterpriseLoginButton(
+                        buttonKey: const ValueKey('enterprise-login-submit'),
                         onPressed:
                             _busy || _captchaLoading || _captchaError != null
                             ? null
@@ -608,12 +597,16 @@ class _RegistrationPrompt extends StatelessWidget {
       ),
       TextButton(
         key: const ValueKey('enterprise-login-register'),
-        onPressed: () =>
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(duration: const Duration(milliseconds: 1500), content: Text('企业账号注册功能开发中'))),
+        onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            duration: Duration(milliseconds: 1500),
+            content: Text('企业账号注册功能开发中'),
+          ),
+        ),
         style: TextButton.styleFrom(
           foregroundColor: AppColors.interactive,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          textStyle: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
         ),
         child: const Text('立即注册'),
       ),
@@ -668,7 +661,8 @@ class _LoginAgreement extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.symmetric(horizontal: 0),
                 foregroundColor: AppColors.interactive,
-                textStyle: const TextStyle(fontSize: 12),
+                textStyle: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontSize: 12),
               ),
               child: const Text('《用户协议》'),
             ),
@@ -684,7 +678,8 @@ class _LoginAgreement extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.symmetric(horizontal: 0),
                 foregroundColor: AppColors.interactive,
-                textStyle: const TextStyle(fontSize: 12),
+                textStyle: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontSize: 12),
               ),
               child: const Text('《隐私政策》'),
             ),
@@ -729,13 +724,17 @@ class _SmsLoginPreview extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 4),
                 child: TextButton(
                   key: const ValueKey('enterprise-login-sms-send'),
-                  onPressed: () => ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(duration: const Duration(milliseconds: 1500), content: Text('短信验证码登录功能开发中'))),
+                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      duration: Duration(milliseconds: 1500),
+                      content: Text('短信验证码登录功能开发中'),
+                    ),
+                  ),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.interactive,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    textStyle: const TextStyle(fontSize: 13),
+                    textStyle: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(fontSize: 13),
                   ),
                   child: const FittedBox(
                     fit: BoxFit.scaleDown,
@@ -750,7 +749,7 @@ class _SmsLoginPreview extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppColors.interactiveSoft,
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: const Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -771,8 +770,8 @@ class _SmsLoginPreview extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 24),
-      const FilledButton(
-        key: ValueKey('enterprise-login-sms-submit'),
+      const EnterpriseLoginButton(
+        buttonKey: ValueKey('enterprise-login-sms-submit'),
         onPressed: null,
         child: Text('登录'),
       ),
@@ -788,126 +787,18 @@ InputDecoration _loginInputDecoration({
   labelStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
   prefixIcon: Icon(icon, color: AppColors.brand, size: 22),
   filled: true,
-  fillColor: AppColors.canvas,
-  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+  fillColor: AppColors.canvas.withValues(alpha: .7),
+  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
   enabledBorder: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(4),
-    borderSide: const BorderSide(color: AppColors.hairline),
+    borderRadius: BorderRadius.circular(10),
+    borderSide: const BorderSide(color: AppColors.loginBorder),
   ),
   focusedBorder: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(4),
-    borderSide: const BorderSide(color: AppColors.interactive, width: 1.5),
+    borderRadius: BorderRadius.circular(10),
+    borderSide: const BorderSide(color: AppColors.loginBlue, width: 1.5),
   ),
 );
-
-class _LoginLayout extends StatelessWidget {
-  const _LoginLayout({
-    required this.title,
-    required this.subtitle,
-    required this.child,
-    this.footer,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget child;
-  final Widget? footer;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    body: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    ExcludeSemantics(
-                      child: Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              AppColors.interactive,
-                              AppColors.brand,
-                              AppColors.brandDeep,
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.auto_awesome_rounded,
-                          color: AppColors.canvas,
-                          size: 30,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '智能面试官',
-                            style: TextStyle(
-                              color: AppColors.brand,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            '企业招聘服务',
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 14,
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 40),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppColors.brand,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 15,
-                    height: 1.6,
-                  ),
-                ),
-                const SizedBox(height: 28),
-                child,
-                if (footer != null) ...[const SizedBox(height: 16), footer!],
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
 
 class _LoginError extends StatelessWidget {
   const _LoginError({required this.message});

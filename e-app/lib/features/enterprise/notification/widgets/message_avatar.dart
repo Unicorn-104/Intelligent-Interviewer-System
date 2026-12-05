@@ -48,10 +48,7 @@ class MessageAvatar extends StatelessWidget {
       width: size,
       height: size,
       child: square
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: content,
-            )
+          ? ClipRRect(borderRadius: BorderRadius.circular(6), child: content)
           : ClipOval(child: content),
     );
   }
@@ -63,11 +60,11 @@ class MessageUnreadBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => count <= 0
       ? const SizedBox(
-          width: 7,
-          height: 7,
+          width: 8,
+          height: 8,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.hairline,
+              color: AppColors.messagesDot,
               shape: BoxShape.circle,
             ),
           ),
@@ -75,8 +72,8 @@ class MessageUnreadBadge extends StatelessWidget {
       : Semantics(
           label: '$count条未读',
           child: Container(
-            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            constraints: const BoxConstraints(minWidth: 21, minHeight: 19),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: AppColors.error,
@@ -86,7 +83,7 @@ class MessageUnreadBadge extends StatelessWidget {
               count > 99 ? '99+' : '$count',
               style: const TextStyle(
                 color: AppColors.canvas,
-                fontSize: 10,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
             ),

@@ -11,6 +11,7 @@ class HomeSection extends StatelessWidget {
     this.subtitle,
     this.wrapInCard = true,
     this.moreLabel = '更多',
+    this.cardPadding = const EdgeInsets.all(10),
   });
   final String title;
   final String? subtitle;
@@ -18,6 +19,7 @@ class HomeSection extends StatelessWidget {
   final VoidCallback? onMore;
   final bool wrapInCard;
   final String moreLabel;
+  final EdgeInsetsGeometry cardPadding;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -51,14 +53,14 @@ class HomeSection extends StatelessWidget {
                       child: Text(
                         title,
                         style: const TextStyle(
-                          fontSize: 18,
+                          fontSize: 16,
                           fontWeight: FontWeight.w600,
                           color: AppColors.homeInk,
                         ),
                       ),
                     ),
                     if (subtitle != null && inlineSubtitle) ...[
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 9),
                       Container(
                         width: 1,
                         height: 12,
@@ -78,7 +80,9 @@ class HomeSection extends StatelessWidget {
                 if (onMore != null)
                   TextButton(
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 44),
+                      minimumSize: const Size(0, 24),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
                       backgroundColor: moreLabel.length > 2
                           ? AppColors.homeBlueSoft
                           : null,
@@ -118,14 +122,15 @@ class HomeSection extends StatelessWidget {
               style: const TextStyle(color: AppColors.homeMuted, fontSize: 12),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           if (wrapInCard)
             Card(
+              margin: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(18),
                 side: const BorderSide(color: AppColors.homeBorder),
               ),
-              child: Padding(padding: const EdgeInsets.all(16), child: child),
+              child: Padding(padding: cardPadding, child: child),
             )
           else
             child,

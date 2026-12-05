@@ -9,6 +9,7 @@ import 'package:enterprise_recruiter/features/enterprise/profile/settings/settin
 import 'package:enterprise_recruiter/features/enterprise/profile/data/profile_data_source.dart';
 import 'package:enterprise_recruiter/features/enterprise/profile/models/profile_view_data.dart';
 import 'package:enterprise_recruiter/features/enterprise/profile/widgets/profile_edit_dialog.dart';
+import 'package:enterprise_recruiter/features/enterprise/profile/widgets/profile_home_visuals.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/talent_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/interview/recording_page.dart';
@@ -247,19 +248,15 @@ void main() {
     expect(find.text('登录账号：synthetic-account'), findsNothing);
     expect(find.text('合成招聘说明'), findsNothing);
     final card = find.byKey(const Key('profile-business-card'));
-    final decor = tester.widget<DecoratedBox>(
-      find.ancestor(of: card, matching: find.byType(DecoratedBox)).first,
-    );
-    expect((decor.decoration as BoxDecoration).gradient, isA<LinearGradient>());
+    expect(find.byType(ProfileHomeBackdrop), findsOneWidget);
     final frame = tester.widget<Material>(
       find.byKey(const Key('profile-card-frame')),
     );
     expect(frame.color, AppColors.canvas);
     expect(frame.elevation, 0);
     final shape = frame.shape! as RoundedRectangleBorder;
-    expect(shape.borderRadius, BorderRadius.circular(8));
-    expect(shape.side.width, 1);
-    expect(shape.side.color, AppColors.interactive.withValues(alpha: .22));
+    expect(shape.borderRadius, BorderRadius.circular(20));
+    expect(shape.side, BorderSide.none);
     await profileTap(tester, card);
     expect(find.byType(ProfileEditPage), findsOneWidget);
     expect(find.byType(ProfilePasswordDialog), findsNothing);
@@ -652,7 +649,7 @@ void main() {
     expect(management, findsOneWidget);
     expect(
       tester.getTopLeft(management).dy - tester.getBottomLeft(card).dy,
-      inInclusiveRange(0, 12),
+      inInclusiveRange(0, 20),
     );
     for (final name in ['部门管理', '成员管理', '通知模板', '集成配置']) {
       expect(find.byKey(ValueKey('profile-management-$name')), findsOneWidget);

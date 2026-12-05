@@ -12,6 +12,7 @@
         date_format(a.apt_end_time, '%Y-%m-%d %H:%i') as endTime,
         a.apt_meeting_url as meetingUrl, a.apt_room_id as roomId,
         u.nick_name as candidateName, t.tal_user_id as candidateUserId,
+        u.avatar as candidateAvatar,
         pos.pos_title as positionTitle, pos.pos_company_id as companyId,
         iu.nick_name as interviewerName,
         (select max(ses_id) from t_int_session where ses_appointment_id = a.apt_id) as sessionId,
