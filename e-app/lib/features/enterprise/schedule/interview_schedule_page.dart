@@ -35,6 +35,18 @@ class RealInterviewSchedulePage extends StatefulWidget {
       _RealInterviewSchedulePageState();
 }
 
+/// 自动化邀约状态：1已自动邀约 2已自动收口 3未参加 5自动邀约失败；0/4 不展示。
+String? _interviewAutoStatusLabel(Object? raw) {
+  final status = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+  return switch (status) {
+    1 => '已自动邀约',
+    2 => '已自动收口',
+    3 => '未参加',
+    5 => '自动邀约失败',
+    _ => null,
+  };
+}
+
 class _RealInterviewSchedulePageState extends State<RealInterviewSchedulePage> {
   bool _loading = true;
   bool _tooMany = false;
@@ -254,6 +266,11 @@ class _RealInterviewSchedulePageState extends State<RealInterviewSchedulePage> {
                 children: [
                   Text('${item['positionTitle'] ?? '岗位未填写'}'),
                   Text('开始：${item['startTime'] ?? '时间未填写'}'),
+                  if (_interviewAutoStatusLabel(item['autoStatus']) != null)
+                    Text(
+                      _interviewAutoStatusLabel(item['autoStatus'])!,
+                      style: const TextStyle(color: Color(0xFF4F46E5)),
+                    ),
                 ],
               ),
               trailing: const Icon(Icons.chevron_right),

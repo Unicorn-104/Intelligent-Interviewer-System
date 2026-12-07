@@ -32,6 +32,8 @@ const dayNames = ['周一','周二','周三','周四','周五','周六','周日'
 // apt_status：0-待确认，1-已确认，2-已取消，3-已完成
 const STATUS_MAP = { 0:'pending', 1:'confirmed', 2:'cancelled', 3:'completed' }
 const statusText = { pending:'待确认', confirmed:'已确认', completed:'已完成', conflict:'冲突', cancelled:'已取消' }
+// 自动化状态：1已自动邀约 2已自动收口 3未参加 5自动邀约失败；0/4 不展示
+const autoText = (item) => ({ 1:'已自动邀约', 2:'已自动收口', 3:'未参加', 5:'自动邀约失败' }[Number(item.autoStatus)] || '')
 
 // 面试官接受状态（t_int_session_interviewer.isi_accept_status）
 const ACCEPT_TEXT = { 0:'待确认', 1:'已确认', 2:'已拒绝' }
@@ -91,6 +93,7 @@ function rebuildBlocks(){
       interviewer: a.interviewerName || '待定',
       interviewers: Array.isArray(a.interviewers) ? a.interviewers : [],
       status: STATUS_MAP[a.status] || 'pending',
+      autoStatus: Number(a.autoStatus || 0),
       meetingUrl: a.meetingUrl || '',
       sessionId: a.sessionId || null,
       hrStatus: a.hrStatus == null ? null : Number(a.hrStatus),
@@ -440,7 +443,7 @@ onMounted(() => { load(); refreshPendingReschedule() })
             <div class="rec-top">
               <MiniAvatar :name="item.candidate" :size="36" color="#635b9b"/>
               <div class="rec-main">
-                <div class="rec-name-row"><b>{{ item.candidate }}</b><span class="pill" :class="item.pending ? 'adjusting' : item.status">{{ item.pending ? '待调整' : statusText[item.status] }}</span></div>
+                <div class="rec-name-row"><b>{{ item.candidate }}</b><span class="pill" :class="item.pending ? 'adjusting' : item.status">{{ item.pending ? '待调整' : statusText[item.status] }}</span><span v-if="autoText(item)" class="pill">{{ autoText(item) }}</span></div>
                 <small>{{ item.position }}</small>
               </div>
             </div>
@@ -460,7 +463,7 @@ onMounted(() => { load(); refreshPendingReschedule() })
               <div class="rec-top">
                 <MiniAvatar :name="item.candidate" :size="36" :color="item.status === 'cancelled' ? '#94a3b8' : '#635b9b'"/>
                 <div class="rec-main">
-                  <div class="rec-name-row"><b>{{ item.candidate }}</b><span class="pill" :class="item.status">{{ statusText[item.status] }}</span></div>
+                  <div class="rec-name-row"><b>{{ item.candidate }}</b><span class="pill" :class="item.status">{{ statusText[item.status] }}</span><span v-if="autoText(item)" class="pill">{{ autoText(item) }}</span></div>
                   <small>{{ item.position }}</small>
                 </div>
               </div>
@@ -517,6 +520,7 @@ onMounted(() => { load(); refreshPendingReschedule() })
                 <p>{{ drawer.position }}</p>
               </div>
               <span class="pill" :class="drawer.status">{{ statusText[drawer.status] }}</span>
+              <span v-if="autoText(drawer)" class="pill">{{ autoText(drawer) }}</span>
               <span v-if="drawer.hrStatus" class="pill green">已终审</span>
               <button class="drawer-close" @click="drawer=null"><X :size="16"/></button>
             </div>

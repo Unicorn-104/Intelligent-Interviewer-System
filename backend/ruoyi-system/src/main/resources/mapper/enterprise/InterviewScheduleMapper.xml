@@ -8,6 +8,7 @@
         coalesce(a.apt_stage_type, psg.psg_type) as stageType,
         a.apt_stage_order as stageOrder, a.apt_interviewer_id as interviewerId,
         a.apt_slot_id as slotId, a.apt_status as status,
+        a.apt_auto_status as autoStatus,
         date_format(a.apt_start_time, '%Y-%m-%d %H:%i') as startTime,
         date_format(a.apt_end_time, '%Y-%m-%d %H:%i') as endTime,
         a.apt_meeting_url as meetingUrl, a.apt_room_id as roomId,

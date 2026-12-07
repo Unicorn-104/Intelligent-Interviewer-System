@@ -182,12 +182,14 @@ class _ConferenceScreenState extends State<ConferenceScreen>
                           ] else if (phase == ConferencePhase.invalid) ...[
                             _status(
                               Icons.event_busy,
-                              c.context['reason'] == 'finished'
-                                  ? '本场面试已结束'
-                                  : '无法进入本场面试',
+                              '${c.context['joinReasonText'] ?? ''}'.trim().isNotEmpty
+                                  ? '${c.context['joinReasonText']}'
+                                  : c.context['reason'] == 'finished'
+                                      ? '本场面试已结束'
+                                      : '无法进入本场面试',
                               c.context['reason'] == 'finished'
                                   ? '请返回消息列表，关注 HR 的后续通知。'
-                                  : '邀请已失效，或当前账号不是本场面试的候选人，请联系 HR 确认。',
+                                  : '请在面试时间内通过邀请链接重新进入，或联系 HR 确认。',
                             ),
                           ] else if (phase == ConferencePhase.ended)
                             ..._result()
