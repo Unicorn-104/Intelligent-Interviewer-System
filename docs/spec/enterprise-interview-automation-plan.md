@@ -350,7 +350,7 @@ cd e-app && flutter analyze && flutter test
 | 5 | `feat(interview): 取消与改期联动自动化任务` | `InterviewScheduleServiceImpl`、状态重置/终止 | 取消不重发，改期按新时间重发 |
 | 6 | `feat(interview): 企业端与候选人端展示自动化状态` | `enterprise_pc`、`e-app`、`c-app`、`user-PC` | 状态展示与重入提示，手工链路不变 |
 
-分支：从最新 `origin/dev` 创建 `feature/interview-automation-MZR`，每个提交独立可验证，完成后统一 PR 到 `dev`。
+分支：从最新 `origin/dev` 创建 `feature/interview-automation-YLX`，每个提交独立可验证，完成后统一 PR 到 `dev`。
 
 ## 12. 执行清单
 

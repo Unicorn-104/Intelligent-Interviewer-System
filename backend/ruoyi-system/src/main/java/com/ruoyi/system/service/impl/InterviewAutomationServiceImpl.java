@@ -1,7 +1,7 @@
 package com.ruoyi.system.service.impl;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,6 +76,10 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
     @Value("${ruoyi.interview.candidate-app-url:http://localhost:8080}")
     private String candidateAppUrl;
 
+    /** 面试自动化时间基准时区，与入口时间窗保持一致 */
+    @Value("${ruoyi.interview.zone:Asia/Shanghai}")
+    private String interviewZoneId;
+
     @Override
     public void releaseStaleLocks()
     {
@@ -85,7 +89,7 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
     @Override
     public List<Long> findInviteCandidates()
     {
-        String windowEnd = TIME.format(now8().plusMinutes(inviteLeadMinutes));
+        String windowEnd = TIME.format(nowInZone().plusMinutes(inviteLeadMinutes));
         List<Map<String, Object>> rows = conferenceMapper.selectInviteCandidates(windowEnd, lockBefore(), batchSize);
         List<Long> ids = new ArrayList<>();
         for (Map<String, Object> row : rows)
@@ -134,6 +138,10 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
             interviewerIds.add(interviewerId);
         }
         int mode = resolveMode(intOf(row.get("stageType")), interviewerIds.size());
+        if (row.get("appointmentStageType") == null)
+        {
+            log.warn("面试预约未固化阶段类型，回退使用流程阶段类型，appointmentId={}", appointmentId);
+        }
         // 纯AI 模式没有人工面试官，保持名单为空；其余模式以预约名单为准
         List<Long> selected = mode == MODE_AI_ONLY ? new ArrayList<>() : interviewerIds;
         Map<String, Object> link = conferenceService.createRoomLink(interviewerId, candidateUserId,
@@ -167,7 +175,7 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
     @Override
     public int closeExpiredAiSessions()
     {
-        String endBefore = TIME.format(now8().minusMinutes(autoFinishGraceMinutes));
+        String endBefore = TIME.format(nowInZone().minusMinutes(autoFinishGraceMinutes));
         List<Map<String, Object>> rows = conferenceMapper.selectExpiredAiSessions(endBefore, batchSize);
         int closed = 0;
         for (Map<String, Object> row : rows)
@@ -198,7 +206,7 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
     @Override
     public int markNoShow()
     {
-        String endBefore = TIME.format(now8().minusMinutes(autoFinishGraceMinutes));
+        String endBefore = TIME.format(nowInZone().minusMinutes(autoFinishGraceMinutes));
         List<Map<String, Object>> rows = conferenceMapper.selectNoShowAppointments(endBefore, batchSize);
         int marked = 0;
         for (Map<String, Object> row : rows)
@@ -293,12 +301,12 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
 
     private String lockBefore()
     {
-        return TIME.format(now8().minusMinutes(retryMinutes));
+        return TIME.format(nowInZone().minusMinutes(retryMinutes));
     }
 
-    private LocalDateTime now8()
+    private LocalDateTime nowInZone()
     {
-        return LocalDateTime.now(ZoneOffset.ofHours(8));
+        return LocalDateTime.now(ZoneId.of(StringUtils.isEmpty(interviewZoneId) ? "Asia/Shanghai" : interviewZoneId));
     }
 
     private String trimTrailingSlash(String url)

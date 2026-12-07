@@ -31,6 +31,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         case when s.ses_mode = 1 then null else ifnull(iu.nick_name, iu.user_name) end as interviewerName,
         date_format(a.apt_start_time, '%Y-%m-%d %H:%i') as appointmentStartAt,
         date_format(a.apt_end_time, '%Y-%m-%d %H:%i')   as appointmentEndAt,
+        date_format(a.apt_start_time, '%Y-%m-%d %H:%i:%s') as appointmentStartText,
+        date_format(a.apt_end_time, '%Y-%m-%d %H:%i:%s')   as appointmentEndText,
         a.apt_status                      as appointmentStatus,
         a.apt_start_time                  as appointmentStart,
         a.apt_end_time                    as appointmentEnd,
@@ -211,7 +213,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         values
             (#{candidateId}, #{positionId}, #{interviewerId}, #{startTime}, #{endTime},
              #{stageId,jdbcType=BIGINT}, #{stageName,jdbcType=VARCHAR},
-             #{stageType,jdbcType=TINYINT}, #{stageOrder,jdbcType=INTEGER},
+             coalesce(#{stageType,jdbcType=TINYINT},
+                      (select psg_type from t_process_stage where psg_id = #{stageId,jdbcType=BIGINT})),
+             #{stageOrder,jdbcType=INTEGER},
              1, sysdate(), sysdate())
     </insert>
 
@@ -973,6 +977,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.apt_stage_id                    as stageId,
                coalesce(a.apt_stage_name, psg.psg_name) as stageName,
                coalesce(a.apt_stage_type, psg.psg_type) as stageType,
+               a.apt_stage_type                  as appointmentStageType,
                a.apt_interviewer_id              as interviewerId,
                a.apt_status                      as appointmentStatus,
                date_format(a.apt_start_time, '%Y-%m-%d %H:%i') as startText,

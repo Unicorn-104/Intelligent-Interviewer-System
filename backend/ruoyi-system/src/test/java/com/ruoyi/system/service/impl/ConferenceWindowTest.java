@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.TimeZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -42,6 +43,9 @@ public class ConferenceWindowTest
         LocalDateTime start = LocalDateTime.ofInstant(Instant.ofEpochMilli(now + startOffsetMin * MINUTE), ZoneId.systemDefault());
         LocalDateTime end = LocalDateTime.ofInstant(Instant.ofEpochMilli(now + endOffsetMin * MINUTE), ZoneId.systemDefault());
         DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        DateTimeFormatter seconds = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        // 时间窗按面试时区换算，不随 JVM 默认时区变化
+        ZoneId interviewZone = ZoneId.of("Asia/Shanghai");
         Map<String, Object> ctx = new LinkedHashMap<>();
         ctx.put("sessionId", 301L);
         ctx.put("candidateUserId", 11L);
@@ -52,6 +56,8 @@ public class ConferenceWindowTest
         ctx.put("appointmentEnd", end);
         ctx.put("appointmentStartAt", start.format(format));
         ctx.put("appointmentEndAt", end.format(format));
+        ctx.put("appointmentStartText", LocalDateTime.ofInstant(Instant.ofEpochMilli(now + startOffsetMin * MINUTE), interviewZone).format(seconds));
+        ctx.put("appointmentEndText", LocalDateTime.ofInstant(Instant.ofEpochMilli(now + endOffsetMin * MINUTE), interviewZone).format(seconds));
         return ctx;
     }
 
@@ -137,5 +143,66 @@ public class ConferenceWindowTest
         when(conferenceMapper.selectSessionByRoomToken("token")).thenReturn(session(-60, -1, 1, 1));
         ServiceException error = assertThrows(ServiceException.class, () -> service.joinByRoomToken(11L, "token"));
         assertTrue(error.getMessage().contains("面试已结束"));
+    }
+
+    @Test
+    void candidateCannotStartBeforeWindow()
+    {
+        Map<String, Object> ctx = session(11, 41, 0, 1);
+        ctx.put("consent", 1);
+        when(conferenceMapper.selectSessionContext(301L)).thenReturn(ctx);
+        ServiceException error = assertThrows(ServiceException.class, () -> service.startSession(11L, 301L));
+        assertTrue(error.getMessage().contains("面试尚未开始"));
+    }
+
+    @Test
+    void candidateCannotReadProgressBeforeStart()
+    {
+        when(conferenceMapper.selectSessionContext(301L)).thenReturn(session(5, 35, 0, 1));
+        ServiceException error = assertThrows(ServiceException.class, () -> service.getProgress(11L, 301L));
+        assertEquals("面试尚未开始", error.getMessage());
+    }
+
+    @Test
+    void candidateCannotSubmitAnswerBeforeStart()
+    {
+        when(conferenceMapper.selectSessionContext(301L)).thenReturn(session(5, 35, 0, 1));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("content", "answer");
+        ServiceException error = assertThrows(ServiceException.class, () -> service.submitAnswer(11L, 301L, body));
+        assertEquals("面试尚未开始", error.getMessage());
+    }
+
+    @Test
+    void startedCandidateCanReenterOutsideWindow()
+    {
+        Map<String, Object> ctx = session(11, 41, 1, 1);
+        ctx.put("role", "CANDIDATE");
+        assertDoesNotThrow(() -> service.assertCandidateWindow(ctx));
+        assertDoesNotThrow(() -> service.assertCandidateStarted(ctx));
+    }
+
+    @Test
+    void hrIsNotBlockedByWindow()
+    {
+        Map<String, Object> ctx = session(11, 41, 0, 1);
+        ctx.put("role", "HR");
+        assertDoesNotThrow(() -> service.assertCandidateWindow(ctx));
+    }
+
+    @Test
+    void windowIsIndependentOfJvmTimeZone()
+    {
+        TimeZone original = TimeZone.getDefault();
+        try
+        {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            assertEquals(true, verify(session(5, 35, 0, 1)).get("valid"));
+            assertEquals("too_early", verify(session(11, 41, 0, 1)).get("reason"));
+        }
+        finally
+        {
+            TimeZone.setDefault(original);
+        }
     }
 }
