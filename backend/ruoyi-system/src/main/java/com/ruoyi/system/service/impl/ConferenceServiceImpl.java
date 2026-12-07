@@ -423,6 +423,11 @@ public class ConferenceServiceImpl implements IConferenceService
         if (newSession)
         {
             conferenceMapper.insertSession(session);
+            if (appointmentId != null)
+            {
+                // 手工从预约发起面试：视为已邀约，避免定时任务重复建场并重复发送
+                conferenceMapper.markAutomationStatus(appointmentId, 1, null, 0);
+            }
         }
 
         // 能否发起面试只看「所选岗位」的投递状态（上方 countSchedulableApplication），

@@ -457,11 +457,6 @@ public interface ConferenceMapper
             @Param("meetingUrl") String meetingUrl);
 
     /**
-     * 改期后重置自动化状态与重试计数，让下一轮扫描按新时间重新邀约
-     */
-    public int resetAutomationForReschedule(@Param("appointmentId") Long appointmentId);
-
-    /**
      * 扫描预约已结束且仍在进行中的纯AI场次（到点自动收口）
      */
     public List<Map<String, Object>> selectExpiredAiSessions(@Param("endBefore") String endBefore,

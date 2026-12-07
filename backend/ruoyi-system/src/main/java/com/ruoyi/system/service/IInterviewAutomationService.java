@@ -57,9 +57,4 @@ public interface IInterviewAutomationService
      * 预约取消或失效：停止自动处理，并终止未结束场次
      */
     public void invalidate(Long appointmentId, String reason);
-
-    /**
-     * 改期后重置自动化状态，让下一轮扫描按新时间重新邀约
-     */
-    public void resetForReschedule(Long appointmentId);
 }

@@ -1045,15 +1045,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update t_sch_appointment set apt_meeting_url = #{meetingUrl} where apt_id = #{appointmentId}
     </update>
 
-    <update id="resetAutomationForReschedule">
-        update t_sch_appointment
-        set apt_auto_status = 0,
-            apt_auto_lock_at = null,
-            apt_auto_attempt = 0,
-            apt_auto_error = null
-        where apt_id = #{appointmentId}
-    </update>
-
     <select id="selectExpiredAiSessions" resultType="java.util.LinkedHashMap">
         select s.ses_id             as sessionId,
                s.ses_appointment_id as appointmentId

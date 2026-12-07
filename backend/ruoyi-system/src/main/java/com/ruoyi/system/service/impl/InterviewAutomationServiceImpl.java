@@ -241,16 +241,6 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
         }
     }
 
-    @Override
-    public void resetForReschedule(Long appointmentId)
-    {
-        if (appointmentId == null)
-        {
-            return;
-        }
-        conferenceMapper.resetAutomationForReschedule(appointmentId);
-    }
-
     /**
      * 按阶段类型推导面试模式：4-纯AI，2-AI+单面试官，3-无AI纯人工；
      * 未识别阶段时按面试官人数回落到 AI+单面试官 / AI+多面试官。
