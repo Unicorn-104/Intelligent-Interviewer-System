@@ -2626,6 +2626,10 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             return new Timestamp(((Date) value).getTime());
         }
+        if (value instanceof java.time.LocalDateTime)
+        {
+            return Timestamp.valueOf((java.time.LocalDateTime) value);
+        }
         if (value == null || String.valueOf(value).isEmpty())
         {
             return null;

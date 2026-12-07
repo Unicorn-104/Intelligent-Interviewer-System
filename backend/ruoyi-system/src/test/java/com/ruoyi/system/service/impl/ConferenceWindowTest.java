@@ -2,8 +2,10 @@ package com.ruoyi.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import java.sql.Timestamp;
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,9 +38,10 @@ public class ConferenceWindowTest
     private Map<String, Object> session(long startOffsetMin, long endOffsetMin, int sessionStatus, int appointmentStatus)
     {
         long now = System.currentTimeMillis();
-        Timestamp start = new Timestamp(now + startOffsetMin * MINUTE);
-        Timestamp end = new Timestamp(now + endOffsetMin * MINUTE);
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+        // MyBatis 在 LinkedHashMap 结果中返回 LocalDateTime，测试必须使用同一类型
+        LocalDateTime start = LocalDateTime.ofInstant(Instant.ofEpochMilli(now + startOffsetMin * MINUTE), ZoneId.systemDefault());
+        LocalDateTime end = LocalDateTime.ofInstant(Instant.ofEpochMilli(now + endOffsetMin * MINUTE), ZoneId.systemDefault());
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
         Map<String, Object> ctx = new LinkedHashMap<>();
         ctx.put("sessionId", 301L);
         ctx.put("candidateUserId", 11L);
@@ -47,8 +50,8 @@ public class ConferenceWindowTest
         ctx.put("appointmentStatus", appointmentStatus);
         ctx.put("appointmentStart", start);
         ctx.put("appointmentEnd", end);
-        ctx.put("appointmentStartAt", format.format(start));
-        ctx.put("appointmentEndAt", format.format(end));
+        ctx.put("appointmentStartAt", start.format(format));
+        ctx.put("appointmentEndAt", end.format(format));
         return ctx;
     }
 
