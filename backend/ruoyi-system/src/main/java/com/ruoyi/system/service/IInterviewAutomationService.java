@@ -7,8 +7,8 @@ import java.util.Map;
  * 企业端面试流程自动化服务
  *
  * 负责预约开始前的自动邀约、失败重试、纯AI场次到点收口与未参加标记；
- * 取消 / 改期时由排期服务调用 {@link #invalidate(Long, String)} 与
- * {@link #resetForReschedule(Long)} 保持自动化状态一致。
+ * 取消时由排期服务调用 {@link #invalidate(Long, String)} 保持自动化状态一致，
+ * 改期由更新预约时间的 SQL 重置自动化字段。
  *
  * @author ruoyi
  */
