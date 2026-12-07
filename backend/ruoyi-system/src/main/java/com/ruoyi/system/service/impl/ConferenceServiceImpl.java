@@ -3,6 +3,7 @@ package com.ruoyi.system.service.impl;
 import java.io.InputStream;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -112,6 +114,10 @@ public class ConferenceServiceImpl implements IConferenceService
     @Autowired
     private com.ruoyi.system.service.IImService imService;
 
+    /** 候选人允许提前进入面试的分钟数（默认 10 分钟） */
+    @Value("${ruoyi.interview.early-join-minutes:10}")
+    private int earlyJoinMinutes;
+
     /** 面试预约口径的投递状态推进（旧「已约面」直接更新已废弃，保留字段仅为兼容） */
     @Autowired
     private ScreeningMapper screeningMapper;
@@ -146,6 +152,10 @@ public class ConferenceServiceImpl implements IConferenceService
         ctx.put("role", userId.equals(toLong(ctx.get("candidateUserId"))) ? "CANDIDATE" : "HR");
         conferenceMapper.ensureMeetingState(toLong(ctx.get("sessionId")));
         decorateInterviewers(ctx, toLong(ctx.get("sessionId")));
+        String windowReason = joinWindowReason(ctx);
+        ctx.put("joinWindowStart", windowStartText(ctx));
+        ctx.put("joinWindowEnd", ctx.get("appointmentEndAt"));
+        ctx.put("canRejoin", toInt(ctx.get("status")) <= 1 && windowReason == null);
         return ctx;
     }
 
@@ -188,11 +198,12 @@ public class ConferenceServiceImpl implements IConferenceService
             return result;
         }
         int status = toInt(ctx.get("status"));
-        boolean valid = status <= 1;
         int mode = toInt(ctx.get("mode"));
+        String windowReason = joinWindowReason(ctx);
+        boolean valid = status <= 1 && windowReason == null;
         result.put("valid", valid);
         result.put("status", status);
-        result.put("reason", valid ? null : "finished");
+        result.put("reason", valid ? null : (status >= 2 ? "finished" : windowReason));
         result.put("mode", mode);
         result.put("modeName", modeName(mode));
         result.put("companyName", ctx.get("companyName"));
@@ -201,7 +212,12 @@ public class ConferenceServiceImpl implements IConferenceService
         result.put("interviewerName", ctx.get("interviewerName"));
         result.put("appointmentStartAt", ctx.get("appointmentStartAt"));
         result.put("appointmentEndAt", ctx.get("appointmentEndAt"));
-        result.put("expiresTip", valid ? "面试结束前均可通过本链接进入" : "本场面试已结束");
+        result.put("joinWindowStart", windowStartText(ctx));
+        result.put("joinWindowEnd", ctx.get("appointmentEndAt"));
+        result.put("canJoin", valid);
+        result.put("joinReason", windowReason);
+        result.put("joinReasonText", joinReasonText(windowReason, status));
+        result.put("expiresTip", valid ? "面试结束前均可通过本链接进入" : joinReasonText(windowReason, status));
         return result;
     }
 
@@ -216,6 +232,27 @@ public class ConferenceServiceImpl implements IConferenceService
         if (toInt(ctx.get("status")) >= 2)
         {
             throw new ServiceException("本场面试已结束");
+        }
+        // 时间窗与预约状态只约束候选人；HR 仍可通过链接提前进入准备，避免影响人工面试。
+        if (userId.equals(toLong(ctx.get("candidateUserId"))))
+        {
+            String windowReason = joinWindowReason(ctx);
+            if ("too_early".equals(windowReason))
+            {
+                throw new ServiceException("面试尚未开始，可在开始前 " + earlyJoinMinutes + " 分钟进入");
+            }
+            if ("expired".equals(windowReason))
+            {
+                throw new ServiceException("面试已结束，无法进入");
+            }
+            if ("cancelled".equals(windowReason))
+            {
+                throw new ServiceException("该面试安排已取消，无法进入");
+            }
+            if ("completed".equals(windowReason))
+            {
+                throw new ServiceException("该面试安排已完成，无法进入");
+            }
         }
         return requireAccess(userId, toLong(ctx.get("sessionId")));
     }
@@ -2440,6 +2477,101 @@ public class ConferenceServiceImpl implements IConferenceService
             return 0;
         }
         return value instanceof Number ? ((Number) value).intValue() : Integer.parseInt(value.toString());
+    }
+
+    /**
+     * 候选人按链接进入的时间窗判定；返回 null 表示窗口内可进入。
+     * 旧数据缺少预约起止时间时不做时间限制，保持原有「结束前均可进入」的行为。
+     */
+    private String joinWindowReason(Map<String, Object> ctx)
+    {
+        int appointmentStatus = toInt(ctx.get("appointmentStatus"));
+        if (appointmentStatus == 2)
+        {
+            return "cancelled";
+        }
+        if (appointmentStatus == 3)
+        {
+            return "completed";
+        }
+        Timestamp start = toTimestamp(ctx.get("appointmentStart"));
+        Timestamp end = toTimestamp(ctx.get("appointmentEnd"));
+        if (start == null || end == null)
+        {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        if (now < start.getTime() - earlyJoinMinutes * 60_000L)
+        {
+            return "too_early";
+        }
+        if (now >= end.getTime())
+        {
+            return "expired";
+        }
+        return null;
+    }
+
+    /** 窗口开始时间文案（预约开始时间 - 允许提前分钟数） */
+    private String windowStartText(Map<String, Object> ctx)
+    {
+        Timestamp start = toTimestamp(ctx.get("appointmentStart"));
+        if (start == null)
+        {
+            return null;
+        }
+        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm")
+                .format(new Date(start.getTime() - earlyJoinMinutes * 60_000L));
+    }
+
+    /** 进入失败原因文案 */
+    private String joinReasonText(String reason, int sessionStatus)
+    {
+        if (sessionStatus >= 2)
+        {
+            return "本场面试已结束";
+        }
+        if ("cancelled".equals(reason))
+        {
+            return "该面试安排已取消";
+        }
+        if ("completed".equals(reason))
+        {
+            return "该面试安排已完成";
+        }
+        if ("too_early".equals(reason))
+        {
+            return "面试尚未开始，可在开始前 " + earlyJoinMinutes + " 分钟进入";
+        }
+        if ("expired".equals(reason))
+        {
+            return "面试已结束，无法进入";
+        }
+        return "面试结束前均可通过本链接进入";
+    }
+
+    private static Timestamp toTimestamp(Object value)
+    {
+        if (value instanceof Timestamp)
+        {
+            return (Timestamp) value;
+        }
+        if (value instanceof Date)
+        {
+            return new Timestamp(((Date) value).getTime());
+        }
+        if (value == null || String.valueOf(value).isEmpty())
+        {
+            return null;
+        }
+        try
+        {
+            return Timestamp.valueOf(String.valueOf(value));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return null;
+        }
     }
 
     /**
