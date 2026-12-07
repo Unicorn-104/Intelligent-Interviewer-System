@@ -728,9 +728,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectRecordingAccessContext" parameterType="Long" resultType="java.util.LinkedHashMap">
         select r.rcd_id           as recordingId,
                r.rcd_session_id   as sessionId,
+               r.rcd_code         as code,
                r.rcd_url          as recUrl,
                r.rcd_access_level as accessLevel,
                r.rcd_status       as status,
+               r.rcd_expires_at   as expiresAt,
                p.pos_company_id   as companyId,
                t.tal_user_id      as candidateUserId,
                s.ses_interviewer_id as interviewerId
@@ -786,6 +788,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             rcd_updated_at = sysdate()
         where rcd_id = #{recordingId}
     </update>
+
+    <select id="countCompanyAdmin" resultType="int">
+        select count(*) from t_cmp_binding
+        where bnd_user_id = #{userId}
+          and bnd_company_id = #{companyId}
+          and bnd_status = 1
+          and bnd_job_title = '企业管理员'
+    </select>
+
+    <select id="selectCompanyIdByEgressId" resultType="Long">
+        select p.pos_company_id
+        from t_int_recording r
+        join t_int_session s on s.ses_id = r.rcd_session_id
+        join t_pos p on p.pos_id = s.ses_position_id
+        where r.rcd_egress_id = #{egressId}
+        limit 1
+    </select>
 
     <select id="selectStoragePolicy" parameterType="Long" resultType="java.util.LinkedHashMap">
         select rcp_id        as policyId,

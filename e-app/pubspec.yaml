@@ -70,6 +70,8 @@ flutter:
   assets:
     - assets/certificates/p14_root.pem
     - assets/images/home-header-reference.png
+    - assets/images/login-recruitment-hero.png
+    - assets/images/profile-feature-atlas.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

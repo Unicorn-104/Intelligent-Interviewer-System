@@ -4,6 +4,93 @@ import 'package:enterprise_recruiter/features/enterprise/dashboard/home_models.d
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('首页预览、单日日历和完整日程均保留候选人头像字段', () async {
+    final source = HomeDataSource(
+      clock: () => DateTime.utc(2030, 1, 2),
+      interviewsLoader:
+          ({
+            int? status,
+            String? from,
+            String? to,
+            required int pageNum,
+            required int pageSize,
+          }) async => [
+            {
+              'appointmentId': 1,
+              'candidateId': 2,
+              'candidateAvatar': '/profile/candidate.png',
+              'startTime': '2030-01-02 10:00',
+              'status': 0,
+            },
+          ],
+    );
+    expect(
+      (await source.loadInterviews()).items.single.candidateAvatar,
+      '/profile/candidate.png',
+    );
+    expect(
+      (await source.loadSchedule()).items.single.candidateAvatar,
+      '/profile/candidate.png',
+    );
+    expect(
+      (await source.loadInterviewsOn(DateTime(2030, 1, 2)))
+          .single
+          .candidateAvatar,
+      '/profile/candidate.png',
+    );
+  });
+  test('完整日程按北京时间日期范围分页，保留历史与全部状态', () async {
+    final requests = <(String?, String?, int)>[];
+    final source = HomeDataSource(
+      interviewsLoader:
+          ({
+            int? status,
+            String? from,
+            String? to,
+            required int pageNum,
+            required int pageSize,
+          }) async {
+            requests.add((from, to, pageNum));
+            expect(status, isNull);
+            return [
+              {
+                'appointmentId': 1,
+                'status': 3,
+                'startTime': '2029-12-02 00:00:00',
+              },
+              {
+                'appointmentId': 2,
+                'status': 2,
+                'startTime': '2029-12-02T15:59:59Z',
+              },
+              {
+                'appointmentId': 3,
+                'status': 0,
+                'startTime': '2029-12-03 00:00:00',
+              },
+              {
+                'appointmentId': 4,
+                'status': 1,
+                'startTime': '2029-12-01 23:59:59',
+              },
+              {'appointmentId': 5, 'status': 1, 'startTime': 'invalid'},
+            ];
+          },
+    );
+    final range = await source.loadSchedule(
+      from: DateTime(2029, 12, 2),
+      to: DateTime.utc(2029, 12, 2),
+      page: 2,
+    );
+    expect(requests.single, ('2029-12-02 00:00:00', '2029-12-02 23:59:59', 2));
+    expect(range.items.map((item) => item.id), ['1', '2']);
+    expect(range.items.map((item) => item.status), [3, 2]);
+    expect(range.nextPage, isNull);
+    final all = await source.loadSchedule();
+    expect(requests.last, (null, null, 1));
+    expect(all.items.map((item) => item.id), ['4', '1', '2', '3']);
+  });
+
   test('企业名读取 publishing options，昵称读取用户字段', () async {
     final source = HomeDataSource(
       userLoader: () async => {'nickName': '示例经理'},

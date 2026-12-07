@@ -6,65 +6,10 @@ import '../../../theme/app_theme.dart';
 import 'home_data_source.dart';
 import 'home_models.dart';
 import 'widgets/home_applications_section.dart';
-import 'widgets/home_interview_section.dart';
 import 'widgets/home_section.dart';
 import 'widgets/home_status.dart';
 
-class HomeInterviewsPage extends StatelessWidget {
-  const HomeInterviewsPage({
-    super.key,
-    required this.source,
-    required this.from,
-    required this.onOpen,
-    this.onSchedule,
-    this.onViewJob,
-    this.onViewCandidate,
-    this.now,
-  });
-  final HomeDataSource source;
-  final DateTime from;
-  final Future<void> Function(HomeInterview) onOpen;
-  final VoidCallback? onSchedule;
-  final Future<void> Function(HomeInterview)? onViewJob;
-  final Future<void> Function(HomeInterview)? onViewCandidate;
-  final DateTime Function()? now;
-  @override
-  Widget build(BuildContext context) => _HomePagedList<HomeInterview>(
-    title: '近期面试',
-    description: '今天起的面试安排 · 到预约时间后可开始',
-    empty: '暂无即将进行的面试',
-    onAll: onSchedule,
-    allLabel: '面试日程',
-    load: (page) => source.loadInterviews(
-      page: page,
-      minimum: HomeDataSource.pageSize,
-      from: from,
-    ),
-    identity: (item) => item.id,
-    itemBuilder: (item, reload) => HomeInterviewRow(
-      interview: item,
-      now: now,
-      rescheduleSource: source.candidateActionsSource,
-      onRescheduled: () async => reload(),
-      onViewCandidate: onViewCandidate == null || item.candidateId == null
-          ? null
-          : () async {
-              await onViewCandidate!(item);
-              reload();
-            },
-      onViewJob: onViewJob == null || item.positionId == null
-          ? null
-          : () async {
-              await onViewJob!(item);
-              reload();
-            },
-      onOpen: () async {
-        await onOpen(item);
-        reload();
-      },
-    ),
-  );
-}
+export 'home_interviews_page.dart';
 
 class HomeApplicationsPage extends StatelessWidget {
   const HomeApplicationsPage({

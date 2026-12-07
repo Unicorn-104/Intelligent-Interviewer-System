@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import java.security.SecureRandom;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,11 +25,14 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
 {
     private static final String EXAM_FORCE_REGENERATE = "enterprise.exam.analysis.force-regenerate";
     private static final String SCREENING_ANALYSIS_MODE = "enterprise.screening.analysis.mode";
+
+    private static final SecureRandom RANDOM = new SecureRandom();
     @Autowired
     private EnterpriseSettingsMapper settingsMapper;
 
     @Autowired
     private DashboardMapper dashboardMapper;
+    @Autowired private EnterpriseMemberRoleService memberRoles;
 
     @Override
     public Long resolveCompanyId(Long userId)
@@ -124,12 +128,9 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Transactional
     public int changeMemberRole(Long companyId, Long userId, Long roleId)
     {
-        if (roleId == null || roleId < 101L || roleId > 103L)
-        {
-            throw new ServiceException("非法角色");
-        }
-        settingsMapper.deleteUserBizRoles(userId);
-        return settingsMapper.insertUserRole(userId, roleId);
+        memberRoles.save(companyId, SecurityUtils.getUserId(), userId,
+                new com.ruoyi.system.domain.EnterpriseRoleEdit(roleId, null, null));
+        return 1;
     }
 
     @Override
@@ -150,11 +151,12 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         {
             throw new ServiceException("登录账号已存在");
         }
-        String initPassword = "Recruit@" + (int) ((Math.random() * 9 + 1) * 100000);
+        memberRoles.validateInvitation(companyId, SecurityUtils.getUserId(), roleId);
+        String initPassword = "Recruit@" + (100000 + RANDOM.nextInt(900000));
         settingsMapper.insertUser(userName, nickName, email, SecurityUtils.encryptPassword(initPassword));
         Long userId = settingsMapper.selectUserIdByName(userName);
         settingsMapper.insertBinding(userId, companyId, StringUtils.isEmpty(dept) ? "未分配" : dept);
-        settingsMapper.insertUserRole(userId, roleId == null ? 102L : roleId);
+        memberRoles.assignInvitation(companyId, userId, roleId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("userId", userId);
         result.put("initPassword", initPassword);

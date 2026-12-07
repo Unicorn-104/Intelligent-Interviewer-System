@@ -263,20 +263,11 @@ export function updateRecordingAccess(sessionId, data) {
   })
 }
 
-// 发送下载验证码
-export function sendDownloadCode(sessionId) {
-  return call({
-    url: '/system/conference/recordings/' + sessionId + '/download-code',
-    method: 'post'
-  })
-}
-
-// 校验下载验证码并返回录制地址
-export function verifyDownloadCode(sessionId, code) {
+// 获取录制下载地址（登录 + 录制权限校验后返回短时签名地址）
+export function downloadRecording(sessionId) {
   return call({
     url: '/system/conference/recordings/' + sessionId + '/download',
-    method: 'post',
-    data: { code: code }
+    method: 'post'
   })
 }
 

@@ -34,8 +34,6 @@ public interface ExamMapper
 
     public int insertQuestion(Map<String, Object> params);
 
-    public int selectLastQuestionId();
-
     public int updateQuestion(Map<String, Object> params);
 
     public int deleteQuestion(@Param("id") Long id, @Param("companyId") Long companyId);
@@ -69,8 +67,6 @@ public interface ExamMapper
 
     public int insertPaper(Map<String, Object> params);
 
-    public int selectLastPaperId();
-
     /** 最近题干（企业可见范围：平台题库 + 本企业题库），用于 AI 命题查重 */
     public List<String> selectRecentQuestionStems(@Param("companyId") Long companyId, @Param("limit") int limit);
 
@@ -99,8 +95,6 @@ public interface ExamMapper
     public Map<String, Object> selectScheduleById(@Param("companyId") Long companyId, @Param("scheduleId") Long scheduleId);
 
     public int insertSchedule(Map<String, Object> params);
-
-    public int selectLastScheduleId();
 
     public int updateSchedule(Map<String, Object> params);
 

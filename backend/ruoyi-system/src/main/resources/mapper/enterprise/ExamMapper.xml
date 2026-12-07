@@ -96,7 +96,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where eqs_id = #{id}
     </select>
 
-    <insert id="insertQuestion">
+    <insert id="insertQuestion" useGeneratedKeys="true" keyProperty="id">
         insert into t_exam_question
             (eqs_type, eqs_type_name, eqs_content, eqs_options_json, eqs_answer, eqs_analysis,
              eqs_score, eqs_difficulty, eqs_skill_tag, eqs_company_id)
@@ -104,10 +104,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             (#{type}, #{typeName}, #{content}, #{optionsJson}, #{answer}, #{analysis},
              #{score}, #{difficulty}, #{skillTag}, #{companyId})
     </insert>
-
-    <select id="selectLastQuestionId" resultType="int">
-        select coalesce(max(eqs_id), 0) from t_exam_question
-    </select>
 
     <!-- 平台题库题目只读，仅本企业题目可修改/删除 -->
     <update id="updateQuestion">
@@ -221,16 +217,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by q.epq_sort_order, q.epq_id
     </select>
 
-    <insert id="insertPaper">
+    <insert id="insertPaper" useGeneratedKeys="true" keyProperty="id">
         insert into t_exam_paper
             (epa_name, epa_position_id, epa_total_score, epa_duration_min, epa_rule_json, epa_status)
         values
             (#{name}, #{positionId}, #{totalScore}, #{durationMin}, #{ruleJson}, 1)
     </insert>
-
-    <select id="selectLastPaperId" resultType="int">
-        select max(epa_id) from t_exam_paper
-    </select>
 
     <select id="selectRecentQuestionStems" resultType="java.lang.String">
         select eqs_content from t_exam_question
@@ -323,7 +315,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where s.esd_id = #{scheduleId} and pos.pos_company_id = #{companyId}
     </select>
 
-    <insert id="insertSchedule">
+    <insert id="insertSchedule" useGeneratedKeys="true" keyProperty="id">
         insert into t_exam_schedule
             (esd_position_id, esd_paper_id, esd_start_at, esd_end_at, esd_max_attempts,
              esd_pass_threshold, esd_stage_id, esd_template_version, esd_stage_snapshot_json,
@@ -335,10 +327,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{forceDualCamera}, #{dualCameraConfig},
              #{submitRule}, #{autoFlow}, 0)
     </insert>
-
-    <select id="selectLastScheduleId" resultType="int">
-        select max(esd_id) from t_exam_schedule
-    </select>
 
     <update id="updateSchedule">
         update t_exam_schedule

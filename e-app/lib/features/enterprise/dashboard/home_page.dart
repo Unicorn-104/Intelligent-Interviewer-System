@@ -14,7 +14,6 @@ import 'home_lists_page.dart';
 import 'home_models.dart';
 import 'home_search_page.dart';
 import 'widgets/home_header.dart';
-import 'widgets/home_recruiting_art.dart';
 import 'widgets/home_applications_section.dart';
 import 'home_activities_page.dart';
 import 'models/home_activity.dart';
@@ -315,7 +314,6 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
           onViewJob: _openInterviewJob,
           onViewCandidate: _openInterviewCandidate,
           now: () => _source.now,
-          onSchedule: widget.onInterviews,
         ),
       ),
     );
@@ -403,7 +401,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
               controller: _scrollController,
               key: const PageStorageKey('enterprise-home-scroll'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 28),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -417,7 +415,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     onFeatures: widget.onFeatures,
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -430,7 +428,6 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             onRetry: () =>
                                 _load(_identity, _source.loadIdentity),
                           ),
-                        const SizedBox(height: 6),
                         HomeSearchBar(
                           onSearch: (keyword) {
                             FocusScope.of(context).unfocus();
@@ -462,10 +459,9 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               onRetry: () => _load(_unread, _source.loadUnread),
                             ),
                           ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 10),
                         HomeSection(
                           title: '今日概览',
-                          subtitle: '新的招聘动态',
                           moreLabel: '查看全部动态',
                           onMore: _moreActivities,
                           wrapInCard: false,
@@ -484,15 +480,20 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   onOpen: _openActivity,
                                 ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 10),
                         HomeSection(
                           title: '近期面试',
                           onMore: _moreInterviews,
+                          cardPadding: const EdgeInsets.fromLTRB(
+                            16,
+                            12,
+                            16,
+                            14,
+                          ),
                           child: HomeInterviewCalendar(
                             selectedDate: _selectedInterviewDate,
                             today: _calendarToday,
                             onDateSelected: _selectInterviewDate,
-                            onRefresh: _loadCalendarInterviews,
                             count:
                                 !_calendarInterviews.loading &&
                                     _calendarInterviews.error == null
@@ -508,31 +509,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   )
                                 : _calendarInterviews.data == null ||
                                       _calendarInterviews.data!.isEmpty
-                                ? const SizedBox(
-                                    width: double.infinity,
-                                    child: Column(
-                                      children: [
-                                        SizedBox(height: 8),
-                                        SizedBox(
-                                          width: 72,
-                                          height: 58,
-                                          child: HomeRecruitingArt(
-                                            calendar: true,
-                                          ),
-                                        ),
-                                        SizedBox(height: 8),
-                                        Text(
-                                          '当日无面试，可切换日期查看安排',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: AppColors.homeMuted,
-                                          ),
-                                        ),
-                                        SizedBox(height: 10),
-                                      ],
-                                    ),
-                                  )
+                                ? const HomeInterviewEmptyState()
                                 : Column(
                                     children: _rows(
                                       _calendarInterviews.data!,
@@ -565,7 +542,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   ),
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 10),
                         _section<HomePageSlice<HomeApplication>>(
                           title: '岗位投递概览',
                           state: _applications,

@@ -169,6 +169,8 @@ class _NotificationTemplatesPageState extends State<NotificationTemplatesPage> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: TextField(
                 controller: _search,
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _load(),
                 decoration: const InputDecoration(

@@ -106,7 +106,7 @@ public class RescheduleRequestServiceTest
             jdbc.execute("CREATE ALIAS " + names[0] + " FOR 'com.ruoyi.enterprise.service.RescheduleRequestServiceTest." + names[1] + "'");
         }
         for (String sql : List.of(
-            "create table sys_user(user_id bigint primary key, status varchar(1), nick_name varchar(100))",
+            "create table sys_user(user_id bigint primary key, status varchar(1), nick_name varchar(100), avatar varchar(500))",
             "create table t_im_session(ims_id bigint auto_increment primary key, ims_user_a_id bigint, ims_user_b_id bigint, ims_last_message varchar(255), ims_last_message_at timestamp, ims_unread_a int default 0, ims_unread_b int default 0, ims_created_at timestamp, ims_updated_at timestamp)",
             "create table t_im_message(imsg_id bigint auto_increment primary key, imsg_session_id bigint, imsg_sender_id bigint, imsg_type int, imsg_content varchar(16000), imsg_attachment_url varchar(500), imsg_is_recalled int default 0, imsg_created_at timestamp)",
             "create table t_msg(msg_id bigint auto_increment primary key, msg_receiver_id bigint, msg_sender_id bigint, msg_type int, msg_title varchar(255), msg_content varchar(4000), msg_is_read int, msg_target_url varchar(500))",
@@ -122,7 +122,7 @@ public class RescheduleRequestServiceTest
             "create table t_app_record(app_id bigint auto_increment primary key, app_candidate_id bigint, app_position_id bigint, app_status int, app_created_at timestamp default current_timestamp, app_updated_at timestamp)",
             "create table t_sch_slot(slt_id bigint auto_increment primary key, slt_interviewer_id bigint, slt_position_id bigint, slt_start_time timestamp, slt_end_time timestamp, slt_status int, slt_updated_at timestamp)",
             "create table t_sch_appointment(apt_id bigint auto_increment primary key, apt_candidate_id bigint, apt_position_id bigint, apt_stage_id bigint, apt_stage_name varchar(100), apt_stage_type int, apt_stage_order int, apt_interviewer_id bigint, apt_slot_id bigint, apt_start_time timestamp, apt_end_time timestamp, apt_status int, apt_notified int default 0, apt_meeting_url varchar(255), apt_room_id varchar(100), apt_auto_status int default 0, apt_auto_lock_at timestamp, apt_auto_attempt int default 0, apt_auto_error varchar(255), apt_updated_at timestamp)",
-            "insert into sys_user values(19,'0','合成面试官'),(20,'0','合成面试官二'),(101,'0','合成候选人'),(102,'0','合成候选人二'),(9,'0','合成HR')",
+            "insert into sys_user(user_id,status,nick_name) values(19,'0','合成面试官'),(20,'0','合成面试官二'),(101,'0','合成候选人'),(102,'0','合成候选人二'),(9,'0','合成HR')",
             "insert into t_tal(tal_id,tal_user_id) values(11,101),(12,102)",
             "insert into t_pos values(7,1,'合成岗位',1),(8,2,'另一企业岗位',2)",
             "insert into t_process_instance values(11,7,0),(12,7,0)",

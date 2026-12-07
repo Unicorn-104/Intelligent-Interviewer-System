@@ -51,7 +51,7 @@ public class InterviewScheduleServiceImplTest
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("CREATE ALIAS date_format FOR 'com.ruoyi.enterprise.service.impl.InterviewScheduleServiceImplTest.dateFormat'");
         for (String sql : List.of(
-            "create table sys_user(user_id bigint primary key, status varchar(1), user_name varchar(100), nick_name varchar(100), email varchar(200))",
+            "create table sys_user(user_id bigint primary key, status varchar(1), user_name varchar(100), nick_name varchar(100), email varchar(200), avatar varchar(500))",
             "create table t_tal(tal_id bigint primary key, tal_user_id bigint, tal_status int default 0, tal_updated_at timestamp)",
             "create table t_pos(pos_id bigint primary key, pos_company_id bigint, pos_title varchar(100), pos_process_template_id bigint)",
             "create table t_process_instance(pin_candidate_id bigint, pin_position_id bigint, pin_status int default 0)",

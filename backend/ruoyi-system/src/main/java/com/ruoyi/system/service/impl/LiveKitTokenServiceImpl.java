@@ -60,10 +60,13 @@ public class LiveKitTokenServiceImpl implements ILiveKitTokenService
         String room = (roomId == null || StringUtils.isEmpty(String.valueOf(roomId)))
                 ? "INTERVIEW-" + sessionId : String.valueOf(roomId);
 
-        // 观察者（OBSERVER）仅入会旁听，禁止发布音视频/数据；候选人/面试官可正常发布
+        // 仅候选人/面试官可入会发布；同企业观察者只能在结束后查看结果，不签发会议令牌
         String role = ctx.get("role") == null ? null : String.valueOf(ctx.get("role"));
-        boolean canPublish = !"OBSERVER".equals(role);
-        return issueTokenForRoom(userId, room, canPublish);
+        if ("OBSERVER".equals(role))
+        {
+            throw new ServiceException("无权加入面试");
+        }
+        return issueTokenForRoom(userId, room, true);
     }
 
     @Override

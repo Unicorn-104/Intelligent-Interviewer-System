@@ -2534,6 +2534,8 @@ class _InterviewerSheetState extends State<_InterviewerSheet> {
               child: TextField(
                 key: const Key('interviewer-search'),
                 controller: _search,
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: '搜索面试官',

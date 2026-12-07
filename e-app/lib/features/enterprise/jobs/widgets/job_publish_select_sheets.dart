@@ -170,6 +170,8 @@ class _JobSelectSheetState extends State<_JobSelectSheet> {
             child: TextField(
               key: widget.searchKey,
               controller: _search,
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: widget.searchHint,

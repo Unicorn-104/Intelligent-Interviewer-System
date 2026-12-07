@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../../../theme/app_theme.dart';
@@ -22,14 +20,12 @@ class HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final scaler = MediaQuery.textScalerOf(context);
-      final compact = constraints.maxWidth < 360 || scaler.scale(1) > 1.3;
-      final textTop = compact ? 62.0 : 28.0;
-      final height = math.max(
-        156.0,
-        textTop + scaler.scale(26) * 1.3 * 2 + scaler.scale(13) * 1.5 * 2 + 24,
-      );
-      return SizedBox(
-        height: height,
+      final compact = constraints.maxWidth < 300 || scaler.scale(1) > 1.3;
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: 96,
+          minWidth: constraints.maxWidth,
+        ),
         child: Stack(
           children: [
             Positioned.fill(
@@ -40,7 +36,7 @@ class HomeHeader extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                  Colors.transparent,
+                      Colors.transparent,
                       AppColors.canvas,
                       AppColors.canvas,
                       Colors.transparent,
@@ -73,10 +69,13 @@ class HomeHeader extends StatelessWidget {
                 ),
               ),
             ),
-            Positioned(
-              left: 20,
-              top: textTop,
-              right: compact ? 20 : constraints.maxWidth * .37,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                compact ? 56 : 20,
+                compact ? 16 : constraints.maxWidth * .35,
+                18,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -85,20 +84,20 @@ class HomeHeader extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 26,
-                      height: 1.3,
+                      fontSize: 22,
+                      height: 1.25,
                       fontWeight: FontWeight.w600,
                       letterSpacing: -.5,
                       color: AppColors.homeInk,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   const Text(
                     '今天也让招聘有序推进',
                     maxLines: 2,
                     style: TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
+                      fontSize: 12,
+                      height: 1.4,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -121,7 +120,7 @@ class HomeHeader extends StatelessWidget {
                       onNotifications,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   _action('更多功能', Icons.apps_rounded, onFeatures),
                 ],
               ),
@@ -138,9 +137,10 @@ class HomeHeader extends StatelessWidget {
     style: IconButton.styleFrom(
       foregroundColor: AppColors.homeBlueDeep,
       backgroundColor: AppColors.canvas.withValues(alpha: .72),
-      minimumSize: const Size(44, 44),
+      minimumSize: const Size(40, 40),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
-    icon: Icon(icon, size: 22),
+    icon: Icon(icon, size: 20),
   );
 }
 
@@ -161,30 +161,33 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
     super.dispose();
   }
 
-  void _search() => widget.onSearch(_query.text.trim());
+  void _search() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    widget.onSearch(_query.text.trim());
+  }
 
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
       color: AppColors.canvas,
       borderRadius: BorderRadius.circular(28),
-      border: Border.all(color: AppColors.homePrimary.withValues(alpha: .55)),
+      border: Border.all(color: AppColors.homePrimary.withValues(alpha: .22)),
       boxShadow: [
         BoxShadow(
-          color: AppColors.homePrimary.withValues(alpha: .04),
-          blurRadius: 16,
-          offset: const Offset(0, 4),
+          color: AppColors.homePrimary.withValues(alpha: .08),
+          blurRadius: 10,
+          offset: const Offset(0, 3),
         ),
       ],
     ),
-    padding: const EdgeInsets.all(4),
+    padding: const EdgeInsets.all(3),
     child: Row(
       children: [
         const Padding(
-          padding: EdgeInsets.only(left: 12, right: 8),
+          padding: EdgeInsets.only(left: 10, right: 7),
           child: Icon(
             Icons.search_rounded,
-            size: 22,
+            size: 20,
             color: AppColors.textSecondary,
           ),
         ),
@@ -192,14 +195,16 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
           child: TextField(
             key: const ValueKey('home-search-input'),
             controller: _query,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             textInputAction: TextInputAction.search,
+            style: const TextStyle(fontSize: 13, height: 1.3),
             onSubmitted: (_) => _search(),
             decoration: const InputDecoration(
               hintText: '搜索岗位 / 面试 / 关键词',
               hintStyle: TextStyle(fontSize: 13, color: AppColors.homeMuted),
               isDense: true,
               filled: false,
-              contentPadding: EdgeInsets.symmetric(vertical: 12),
+              contentPadding: EdgeInsets.symmetric(vertical: 7),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
@@ -210,11 +215,12 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
           onPressed: _search,
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.homePrimary,
-            minimumSize: const Size(64, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            minimumSize: const Size(60, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             shape: const StadiumBorder(),
           ),
-          child: const Text('搜索'),
+          child: const Text('搜索', style: TextStyle(fontSize: 13)),
         ),
       ],
     ),

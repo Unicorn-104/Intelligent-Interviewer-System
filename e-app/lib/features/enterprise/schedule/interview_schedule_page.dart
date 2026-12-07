@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../../../widgets/demo_data_badge.dart';
 
-import '../../../api/schedule_api.dart';
-import '../../../core/network/api_exception.dart';
+import '../dashboard/home_interviews_page.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
-import 'interview_appointment_detail_page.dart';
 import 'interviewer_calendar_page.dart';
 import 'mock_schedule.dart';
 
@@ -27,266 +26,11 @@ String _labelDate(String value) {
 }
 
 /// 正式日程只显示服务端真实记录；演示排期保留为独立入口。
-class RealInterviewSchedulePage extends StatefulWidget {
+class RealInterviewSchedulePage extends StatelessWidget {
   const RealInterviewSchedulePage({super.key});
 
   @override
-  State<RealInterviewSchedulePage> createState() =>
-      _RealInterviewSchedulePageState();
-}
-
-/// 自动化邀约状态：1已自动邀约 2已自动收口 3未参加 5自动邀约失败；0/4 不展示。
-String? _interviewAutoStatusLabel(Object? raw) {
-  final status = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
-  return switch (status) {
-    1 => '已自动邀约',
-    2 => '已自动收口',
-    3 => '未参加',
-    5 => '自动邀约失败',
-    _ => null,
-  };
-}
-
-class _RealInterviewSchedulePageState extends State<RealInterviewSchedulePage> {
-  bool _loading = true;
-  bool _tooMany = false;
-  String? _error;
-  String? _selectedDate;
-  DateTimeRange? _range;
-  int _request = 0;
-  List<Map<String, dynamic>>? _rows;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  String _formatDate(DateTime date) =>
-      '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-  Future<void> _pickRange() async {
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      initialDateRange: _range,
-    );
-    if (range == null || !mounted) return;
-    setState(() {
-      _range = range;
-      _selectedDate = null;
-    });
-    await _load();
-  }
-
-  Future<void> _load() async {
-    final request = ++_request;
-    setState(() {
-      _loading = true;
-      _tooMany = false;
-      _error = null;
-    });
-    try {
-      final range = _range;
-      final from = range == null
-          ? null
-          : '${_formatDate(range.start)} 00:00:00';
-      final to = range == null ? null : '${_formatDate(range.end)} 23:59:59';
-      const pageSize = 50;
-      final rows = await listInterviews(
-        pageNum: 1,
-        pageSize: pageSize,
-        from: from,
-        to: to,
-      );
-      if (rows.length > pageSize) throw const FormatException('分页响应异常');
-      if (rows.length == pageSize) {
-        final second = await listInterviews(
-          pageNum: 2,
-          pageSize: pageSize,
-          from: from,
-          to: to,
-        );
-        if (second.length > pageSize) throw const FormatException('分页响应异常');
-        rows.addAll(second);
-        if (second.length == pageSize) {
-          // 第 3 页第 1 条即第 101 条；探测失败时只显示请求错误。
-          final probe = await listInterviews(
-            pageNum: 3,
-            pageSize: pageSize,
-            from: from,
-            to: to,
-          );
-          if (probe.isNotEmpty) {
-            if (!mounted || request != _request) return;
-            setState(() {
-              _tooMany = true;
-              _rows = null;
-            });
-            return;
-          }
-        }
-      }
-      if (!mounted || request != _request) return;
-      setState(() => _rows = rows);
-    } catch (error) {
-      if (!mounted || request != _request) return;
-      setState(() {
-        _rows = null;
-        _error = error is ApiException ? error.message : '请求失败，请重试';
-      });
-    } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dates =
-        (_rows ?? const <Map<String, dynamic>>[])
-            .map((row) => '${row['startTime']}'.split(' ').first)
-            .where((date) => DateTime.tryParse(date) != null)
-            .toSet()
-            .toList()
-          ..sort();
-    return Scaffold(
-      appBar: MediaQuery.orientationOf(context) == Orientation.landscape
-          ? null
-          : AppBar(title: const Text('面试日程')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _range == null
-                        ? '全部日期'
-                        : '${_formatDate(_range!.start)} ~ ${_formatDate(_range!.end)}',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _pickRange,
-                  icon: const Icon(Icons.date_range),
-                  label: const Text('日期范围'),
-                ),
-                if (_range != null)
-                  IconButton(
-                    tooltip: '清除筛选',
-                    onPressed: () {
-                      setState(() => _range = null);
-                      _load();
-                    },
-                    icon: const Icon(Icons.clear),
-                  ),
-              ],
-            ),
-          ),
-          if (dates.isNotEmpty && MediaQuery.sizeOf(context).height >= 450)
-            SizedBox(
-              height: 46,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  ChoiceChip(
-                    label: const Text('全部'),
-                    selected: _selectedDate == null,
-                    onSelected: (_) => setState(() => _selectedDate = null),
-                  ),
-                  for (final date in dates)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: ChoiceChip(
-                        label: Text(_labelDate(date)),
-                        selected: _selectedDate == date,
-                        onSelected: (_) => setState(() => _selectedDate = date),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          Expanded(child: _buildResults()),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildResults() {
-    if (_loading) return const SkeletonList(rows: 4);
-    if (_error != null) {
-      return PageMessage(
-        icon: Icons.cloud_off_outlined,
-        title: '加载失败',
-        message: _error!,
-        actionLabel: '重试',
-        onAction: _load,
-      );
-    }
-    if (_tooMany) {
-      return PageMessage(
-        icon: Icons.filter_alt_outlined,
-        title: '数据量过大，请缩小范围',
-        message: '面试记录超过 100 条，请选择更短的日期范围',
-        actionLabel: '选择日期范围',
-        onAction: _pickRange,
-      );
-    }
-    final rows = (_rows ?? const <Map<String, dynamic>>[])
-        .where(
-          (row) =>
-              _selectedDate == null ||
-              '${row['startTime']}'.startsWith(_selectedDate!),
-        )
-        .toList();
-    if (rows.isEmpty) {
-      return const PageMessage(
-        icon: Icons.event_busy_outlined,
-        title: '暂无面试安排',
-        message: '当前日期范围内暂无真实面试记录',
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
-        itemCount: rows.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final item = rows[index];
-          return Card(
-            child: ListTile(
-              title: Text('${item['candidateName'] ?? '候选人未填写'}'),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${item['positionTitle'] ?? '岗位未填写'}'),
-                  Text('开始：${item['startTime'] ?? '时间未填写'}'),
-                  if (_interviewAutoStatusLabel(item['autoStatus']) != null)
-                    Text(
-                      _interviewAutoStatusLabel(item['autoStatus'])!,
-                      style: const TextStyle(color: Color(0xFF4F46E5)),
-                    ),
-                ],
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      InterviewAppointmentDetailPage(appointment: item),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const HomeInterviewsPage();
 }
 
 /// 模块三：智能预约调度 - 面试日程列表页（P3，时间轴 + 日期条）。
@@ -438,7 +182,10 @@ class _DemoInterviewSchedulePageState extends State<InterviewSchedulePage> {
     );
     if (created == true) {
       messenger.showSnackBar(
-        const SnackBar(duration: const Duration(milliseconds: 1500), content: Text('面试邀约已发送（模拟），候选人将收到专属预约链接')),
+        const SnackBar(
+          duration: Duration(milliseconds: 1500),
+          content: Text('面试邀约已发送（模拟），候选人将收到专属预约链接'),
+        ),
       );
       await _load();
     }
@@ -464,7 +211,10 @@ class _DemoInterviewSchedulePageState extends State<InterviewSchedulePage> {
             onPressed: () {
               Navigator.pop(context);
               messenger.showSnackBar(
-                SnackBar(duration: const Duration(milliseconds: 1500), content: Text('已向「${item['candidateName']}」发送提醒（模拟）')),
+                SnackBar(
+                  duration: const Duration(milliseconds: 1500),
+                  content: Text('已向「${item['candidateName']}」发送提醒（模拟）'),
+                ),
               );
             },
             child: const Text('发送'),
