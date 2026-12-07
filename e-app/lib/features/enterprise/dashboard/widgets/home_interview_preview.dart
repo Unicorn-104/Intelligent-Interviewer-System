@@ -9,6 +9,18 @@ import '../home_models.dart';
 import 'home_interview_schedule_card.dart';
 import 'home_interview_avatar.dart';
 
+/// 自动化邀约状态：1已自动邀约 2已自动收口 3未参加 5自动邀约失败；0/4 不展示。
+String? _autoStatusLabel(Object? raw) {
+  final status = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+  return switch (status) {
+    1 => '已自动邀约',
+    2 => '已自动收口',
+    3 => '未参加',
+    5 => '自动邀约失败',
+    _ => null,
+  };
+}
+
 /// Shared appointment card with an injectable future meeting entry point.
 class HomeInterviewPreview extends StatefulWidget {
   const HomeInterviewPreview({
@@ -455,6 +467,21 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
                               fontWeight: FontWeight.w500,
                             ),
                           ),
+                          if (_autoStatusLabel(interview.raw['autoStatus']) !=
+                              null) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              _autoStatusLabel(interview.raw['autoStatus'])!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: expired
+                                    ? AppColors.textMuted
+                                    : AppColors.brand,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

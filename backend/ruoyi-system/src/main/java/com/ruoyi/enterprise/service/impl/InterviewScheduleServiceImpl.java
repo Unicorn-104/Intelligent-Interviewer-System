@@ -18,6 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.ruoyi.common.enums.ApplicationStatus;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.PageUtils;
@@ -34,11 +38,13 @@ import com.ruoyi.enterprise.service.TalStatusService;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.EnterpriseJobMapper;
 import com.ruoyi.system.service.EmailService;
+import com.ruoyi.system.service.IInterviewAutomationService;
 
 /** 企业端阶段邀约与改期。所有写入在锁定候选人、面试官后进行，冲突时整笔回滚。 */
 @Service
 public class InterviewScheduleServiceImpl implements IInterviewScheduleService
 {
+    private static final Logger log = LoggerFactory.getLogger(InterviewScheduleServiceImpl.class);
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     @Autowired private InterviewScheduleMapper scheduleMapper;
     @Autowired private RescheduleRequestMapper rescheduleRequestMapper;
@@ -50,6 +56,7 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
     @Autowired private ApplicationStatusMapper applicationStatusMapper;
     @Autowired private ProcessStageInstanceService stageInstanceService;
     @Autowired(required = false) private EmailService emailService;
+    @Autowired private IInterviewAutomationService interviewAutomationService;
 
     private Long company(Long userId)
     {
@@ -634,6 +641,43 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
         return result;
     }
 
+    /**
+     * 取消提交后再失效自动化并终止未结束场次：
+     * 避免终止失败回滚取消失败，也避免在持有预约锁时反向加场次锁。
+     */
+    private void invalidateAutomationAfterCommit(Long appointmentId, String reason)
+    {
+        if (appointmentId == null)
+        {
+            return;
+        }
+        Runnable task = () -> {
+            try
+            {
+                interviewAutomationService.invalidate(appointmentId, reason);
+            }
+            catch (Exception e)
+            {
+                log.warn("预约取消后终止自动化处理失败，appointmentId={}", appointmentId, e);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    task.run();
+                }
+            });
+        }
+        else
+        {
+            task.run();
+        }
+    }
+
     /** 候选人行锁 → 预约行锁，与创建/改期/改期申请审批保持同一锁顺序。 */
     private void lockCandidateAndAppointment(Map<String, Object> row)
     {
@@ -654,8 +698,11 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
     {
         int current = integer(row.get("status"), -1);
         if (current == 2)
+        {
+            invalidateAutomationAfterCommit(appointmentId, "预约已取消");
             return strict ? idempotentCancel(candidateId, positionId, appointmentId)
                     : skippedCancel(appointmentId, "该面试安排已取消，已跳过");
+        }
         if (current == 3)
         {
             if (strict) throw new ServiceException("该面试安排已完成，无法变更状态");
@@ -673,6 +720,8 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
                         : skippedCancel(appointmentId, "该面试安排已取消，已跳过");
             throw new ServiceException("该面试安排状态已变化，请刷新后重试");
         }
+        // 事务提交后再失效自动化并终止未结束场次，避免终止失败回滚取消结果
+        invalidateAutomationAfterCommit(appointmentId, "预约已取消");
         Long slotId = nullableId(row.get("slotId"));
         boolean slotReleased = false;
         if (slotId != null)

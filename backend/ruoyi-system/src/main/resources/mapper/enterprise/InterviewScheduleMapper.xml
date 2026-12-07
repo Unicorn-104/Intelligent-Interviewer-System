@@ -8,6 +8,7 @@
         coalesce(a.apt_stage_type, psg.psg_type) as stageType,
         a.apt_stage_order as stageOrder, a.apt_interviewer_id as interviewerId,
         a.apt_slot_id as slotId, a.apt_status as status,
+        a.apt_auto_status as autoStatus,
         date_format(a.apt_start_time, '%Y-%m-%d %H:%i') as startTime,
         date_format(a.apt_end_time, '%Y-%m-%d %H:%i') as endTime,
         a.apt_meeting_url as meetingUrl, a.apt_room_id as roomId,
@@ -211,7 +212,9 @@
             (apt_candidate_id, apt_position_id, apt_stage_id, apt_stage_name, apt_stage_type,
              apt_stage_order, apt_interviewer_id, apt_slot_id, apt_start_time, apt_end_time,
              apt_meeting_url, apt_status)
-        values (#{candidateId}, #{positionId}, #{stageId}, #{stageName}, #{stageType},
+        values (#{candidateId}, #{positionId}, #{stageId,jdbcType=BIGINT}, #{stageName},
+                coalesce(#{stageType,jdbcType=TINYINT},
+                         (select psg_type from t_process_stage where psg_id = #{stageId,jdbcType=BIGINT})),
                 #{stageOrder}, #{interviewerId}, #{slotId}, #{startTime}, #{endTime}, #{meetingUrl}, 0)
     </insert>
     <insert id="insertAppointmentInterviewer">
@@ -226,7 +229,8 @@
         update t_sch_appointment
         set apt_interviewer_id = #{interviewerId}, apt_slot_id = #{slotId},
             apt_start_time = #{startTime}, apt_end_time = #{endTime}, apt_status = 0,
-            apt_notified = 0, apt_updated_at = now()
+            apt_notified = 0, apt_auto_status = 0, apt_auto_lock_at = null,
+            apt_auto_attempt = 0, apt_auto_error = null, apt_updated_at = now()
         where apt_id = #{appointmentId}
     </update>
     <!-- 确认/取消面试安排：仅未取消(2)、未完成(3)的预约可变更 -->

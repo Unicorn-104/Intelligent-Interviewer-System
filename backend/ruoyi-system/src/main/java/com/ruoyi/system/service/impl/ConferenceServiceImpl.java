@@ -17,7 +17,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -129,6 +133,14 @@ public class ConferenceServiceImpl implements IConferenceService
     @Autowired
     private com.ruoyi.system.service.IImService imService;
 
+    /** 候选人允许提前进入面试的分钟数（默认 10 分钟） */
+    @Value("${ruoyi.interview.early-join-minutes:10}")
+    private int earlyJoinMinutes;
+
+    /** 面试时间基准时区：入口窗口与自动化任务统一使用该时区 */
+    @Value("${ruoyi.interview.zone:Asia/Shanghai}")
+    private String interviewZoneId;
+
     /** 面试预约口径的投递状态推进（旧「已约面」直接更新已废弃，保留字段仅为兼容） */
     @Autowired
     private ScreeningMapper screeningMapper;
@@ -163,6 +175,10 @@ public class ConferenceServiceImpl implements IConferenceService
         ctx.put("role", userId.equals(toLong(ctx.get("candidateUserId"))) ? "CANDIDATE" : "HR");
         conferenceMapper.ensureMeetingState(toLong(ctx.get("sessionId")));
         decorateInterviewers(ctx, toLong(ctx.get("sessionId")));
+        String windowReason = joinWindowReason(ctx);
+        ctx.put("joinWindowStart", windowStartText(ctx));
+        ctx.put("joinWindowEnd", ctx.get("appointmentEndAt"));
+        ctx.put("canRejoin", toInt(ctx.get("status")) <= 1 && windowReason == null);
         return ctx;
     }
 
@@ -205,11 +221,12 @@ public class ConferenceServiceImpl implements IConferenceService
             return result;
         }
         int status = toInt(ctx.get("status"));
-        boolean valid = status <= 1;
         int mode = toInt(ctx.get("mode"));
+        String windowReason = joinWindowReason(ctx);
+        boolean valid = status <= 1 && windowReason == null;
         result.put("valid", valid);
         result.put("status", status);
-        result.put("reason", valid ? null : "finished");
+        result.put("reason", valid ? null : (status >= 2 ? "finished" : windowReason));
         result.put("mode", mode);
         result.put("modeName", modeName(mode));
         result.put("companyName", ctx.get("companyName"));
@@ -218,7 +235,12 @@ public class ConferenceServiceImpl implements IConferenceService
         result.put("interviewerName", maskName(str(ctx.get("interviewerName"))));
         result.put("appointmentStartAt", ctx.get("appointmentStartAt"));
         result.put("appointmentEndAt", ctx.get("appointmentEndAt"));
-        result.put("expiresTip", valid ? "面试结束前均可通过本链接进入" : "本场面试已结束");
+        result.put("joinWindowStart", windowStartText(ctx));
+        result.put("joinWindowEnd", ctx.get("appointmentEndAt"));
+        result.put("canJoin", valid);
+        result.put("joinReason", windowReason);
+        result.put("joinReasonText", joinReasonText(windowReason, status));
+        result.put("expiresTip", valid ? "面试结束前均可通过本链接进入" : joinReasonText(windowReason, status));
         return result;
     }
 
@@ -233,6 +255,27 @@ public class ConferenceServiceImpl implements IConferenceService
         if (toInt(ctx.get("status")) >= 2)
         {
             throw new ServiceException("本场面试已结束");
+        }
+        // 时间窗与预约状态只约束候选人；HR 仍可通过链接提前进入准备，避免影响人工面试。
+        if (userId.equals(toLong(ctx.get("candidateUserId"))))
+        {
+            String windowReason = joinWindowReason(ctx);
+            if ("too_early".equals(windowReason))
+            {
+                throw new ServiceException("面试尚未开始，可在开始前 " + earlyJoinMinutes + " 分钟进入");
+            }
+            if ("expired".equals(windowReason))
+            {
+                throw new ServiceException("面试已结束，无法进入");
+            }
+            if ("cancelled".equals(windowReason))
+            {
+                throw new ServiceException("该面试安排已取消，无法进入");
+            }
+            if ("completed".equals(windowReason))
+            {
+                throw new ServiceException("该面试安排已完成，无法进入");
+            }
         }
         return requireAccess(userId, toLong(ctx.get("sessionId")));
     }
@@ -364,7 +407,8 @@ public class ConferenceServiceImpl implements IConferenceService
         }
 
         // 从已有预约开始时，预约上已保存的多人名单是权威来源；调用方额外传入的 ID 做并集。
-        if (appointmentId != null)
+        // 纯AI 模式没有人工面试官，忽略预约名单，避免自动邀约时被「纯AI无需面试官」校验拦截。
+        if (appointmentId != null && interviewMode != MODE_AI_ONLY)
         {
             LinkedHashSet<Long> merged = new LinkedHashSet<>(
                     conferenceMapper.selectAppointmentInterviewerIds(appointmentId));
@@ -402,6 +446,11 @@ public class ConferenceServiceImpl implements IConferenceService
         if (newSession)
         {
             conferenceMapper.insertSession(session);
+            if (appointmentId != null)
+            {
+                // 手工从预约发起面试：视为已邀约，避免定时任务重复建场并重复发送
+                conferenceMapper.markAutomationStatus(appointmentId, 1, null, 0);
+            }
         }
 
         // 能否发起面试只看「所选岗位」的投递状态（上方 countSchedulableApplication），
@@ -1074,6 +1123,7 @@ public class ConferenceServiceImpl implements IConferenceService
     public Map<String, Object> startSession(Long userId, Long sessionId)
     {
         Map<String, Object> ctx = requireParticipant(userId, sessionId, false);
+        assertCandidateWindow(ctx);
         if (toInt(ctx.get("consent")) != 1)
         {
             throw new ServiceException("候选人尚未同意面试录制告知");
@@ -1106,7 +1156,8 @@ public class ConferenceServiceImpl implements IConferenceService
     @Override
     public Map<String, Object> getProgress(Long userId, Long sessionId)
     {
-        requireAccess(userId, sessionId);
+        Map<String, Object> ctx = requireAccess(userId, sessionId);
+        assertCandidateStarted(ctx);
         Map<String, Object> state = meetingState(sessionId);
         // 题目总数实时统计：异步自动出题晚于会议状态创建时也能正确显示
         int total = conferenceMapper.countOutlineQuestions(sessionId);
@@ -1135,7 +1186,8 @@ public class ConferenceServiceImpl implements IConferenceService
     @Transactional
     public Map<String, Object> submitAnswer(Long userId, Long sessionId, Map<String, Object> body)
     {
-        requireParticipant(userId, sessionId, true);
+        Map<String, Object> ctx = requireParticipant(userId, sessionId, true);
+        assertCandidateStarted(ctx);
         String content = str(body.get("content"));
         if (StringUtils.isEmpty(content))
         {
@@ -1522,6 +1574,66 @@ public class ConferenceServiceImpl implements IConferenceService
         Map<String, Object> result = buildSessionResult(sessionId);
         result.put("abortReason", StringUtils.isEmpty(reason) ? "silence" : reason);
         return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> finishBySystem(Long sessionId, String endReason)
+    {
+        // 无用户上下文：定时任务在预约结束后收口纯AI场次，与 finishSession 共用行锁与报告事件
+        conferenceMapper.lockSessionForUpdate(sessionId);
+        Map<String, Object> latest = conferenceMapper.selectSessionContext(sessionId);
+        if (latest == null || latest.isEmpty())
+        {
+            throw new ServiceException("面试场次不存在");
+        }
+        int status = toInt(latest.get("status"));
+        if (status == 0 || status == 1)
+        {
+            settleActiveRecording(latest, sessionId, false);
+            Map<String, Object> params = new HashMap<>();
+            params.put("sessionId", sessionId);
+            params.put("status", 2);
+            if (conferenceMapper.finishSession(params) != 1)
+            {
+                throw new ServiceException("面试状态已变化，请刷新后重试");
+            }
+            eventPublisher.publishEvent(new InterviewFinishedEvent(sessionId));
+        }
+        Map<String, Object> result = buildSessionResult(sessionId);
+        result.put("endReason", StringUtils.isEmpty(endReason) ? "auto_finish" : endReason);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void abortByAppointment(Long appointmentId, String reason)
+    {
+        Long sessionId = conferenceMapper.selectActiveSessionIdByAppointment(appointmentId);
+        if (sessionId == null)
+        {
+            return;
+        }
+        conferenceMapper.lockSessionForUpdate(sessionId);
+        Map<String, Object> ctx = conferenceMapper.selectSessionContext(sessionId);
+        int status = toInt(ctx.get("status"));
+        if (status != 0 && status != 1)
+        {
+            return;
+        }
+        settleActiveRecording(ctx, sessionId, true);
+        if (conferenceMapper.abortSession(sessionId) != 1)
+        {
+            return;
+        }
+        Map<String, Object> params = new HashMap<>();
+        params.put("sessionId", sessionId);
+        params.put("order", conferenceMapper.selectNextDialogueOrder(sessionId));
+        params.put("role", ROLE_AI);
+        params.put("type", 3);
+        params.put("intent", "appointment_invalid");
+        params.put("content", "【系统】面试安排已取消或失效，场次已终止。");
+        conferenceMapper.insertDialogue(params);
     }
 
     @Override
@@ -2590,6 +2702,160 @@ public class ConferenceServiceImpl implements IConferenceService
             return 0;
         }
         return value instanceof Number ? ((Number) value).intValue() : Integer.parseInt(value.toString());
+    }
+
+    /**
+     * 候选人按链接进入的时间窗判定；返回 null 表示窗口内可进入。
+     * 旧数据缺少预约起止时间时不做时间限制，保持原有「结束前均可进入」的行为。
+     */
+    private String joinWindowReason(Map<String, Object> ctx)
+    {
+        int appointmentStatus = toInt(ctx.get("appointmentStatus"));
+        if (appointmentStatus == 2)
+        {
+            return "cancelled";
+        }
+        if (appointmentStatus == 3)
+        {
+            return "completed";
+        }
+        Long startMillis = appointmentMillis(ctx, "appointmentStartText", "appointmentStart");
+        Long endMillis = appointmentMillis(ctx, "appointmentEndText", "appointmentEnd");
+        if (startMillis == null || endMillis == null)
+        {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        if (now < startMillis - earlyJoinMinutes * 60_000L)
+        {
+            return "too_early";
+        }
+        if (now >= endMillis)
+        {
+            return "expired";
+        }
+        return null;
+    }
+
+    /**
+     * 候选人尚未开始的场次必须在入口时间窗内：防止绕过邀约链接、直接用场次 ID 调用场次接口提前进入。
+     * 已开始的场次放行，保证退出重入与超时重连不受影响。
+     */
+    void assertCandidateWindow(Map<String, Object> ctx)
+    {
+        if (!"CANDIDATE".equals(ctx.get("role")) || toInt(ctx.get("status")) >= 1)
+        {
+            return;
+        }
+        String reason = joinWindowReason(ctx);
+        if (reason != null)
+        {
+            throw new ServiceException(joinReasonText(reason, toInt(ctx.get("status"))));
+        }
+    }
+
+    /** 候选人未开始时不允许读取题目或提交作答，避免提前拿题、刷题推进 */
+    void assertCandidateStarted(Map<String, Object> ctx)
+    {
+        if ("CANDIDATE".equals(ctx.get("role")) && toInt(ctx.get("status")) < 1)
+        {
+            throw new ServiceException("面试尚未开始");
+        }
+    }
+
+    /**
+     * 预约时间毫秒。优先解析数据库返回的墙上时间文本并按配置时区换算，
+     * 避免 JVM 默认时区与数据库时区不一致导致窗口整体偏移；旧查询缺失时回落到 JDBC 时间。
+     */
+    private Long appointmentMillis(Map<String, Object> ctx, String textKey, String timestampKey)
+    {
+        String text = str(ctx.get(textKey));
+        if (StringUtils.isNotEmpty(text))
+        {
+            try
+            {
+                return LocalDateTime.parse(text, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                        .atZone(interviewZone()).toInstant().toEpochMilli();
+            }
+            catch (DateTimeException ignored)
+            {
+                // 文本格式异常时回落到 JDBC 时间
+            }
+        }
+        Timestamp time = toTimestamp(ctx.get(timestampKey));
+        return time == null ? null : time.getTime();
+    }
+
+    /** 窗口开始时间文案（预约开始时间 - 允许提前分钟数） */
+    private String windowStartText(Map<String, Object> ctx)
+    {
+        Long startMillis = appointmentMillis(ctx, "appointmentStartText", "appointmentStart");
+        if (startMillis == null)
+        {
+            return null;
+        }
+        return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(interviewZone())
+                .format(Instant.ofEpochMilli(startMillis - earlyJoinMinutes * 60_000L));
+    }
+
+    /** 面试时间基准时区：入口窗口与自动化任务统一使用 */
+    private ZoneId interviewZone()
+    {
+        return ZoneId.of(StringUtils.isEmpty(interviewZoneId) ? "Asia/Shanghai" : interviewZoneId);
+    }
+
+    /** 进入失败原因文案 */
+    private String joinReasonText(String reason, int sessionStatus)
+    {
+        if (sessionStatus >= 2)
+        {
+            return "本场面试已结束";
+        }
+        if ("cancelled".equals(reason))
+        {
+            return "该面试安排已取消";
+        }
+        if ("completed".equals(reason))
+        {
+            return "该面试安排已完成";
+        }
+        if ("too_early".equals(reason))
+        {
+            return "面试尚未开始，可在开始前 " + earlyJoinMinutes + " 分钟进入";
+        }
+        if ("expired".equals(reason))
+        {
+            return "面试已结束，无法进入";
+        }
+        return "面试结束前均可通过本链接进入";
+    }
+
+    private static Timestamp toTimestamp(Object value)
+    {
+        if (value instanceof Timestamp)
+        {
+            return (Timestamp) value;
+        }
+        if (value instanceof Date)
+        {
+            return new Timestamp(((Date) value).getTime());
+        }
+        if (value instanceof java.time.LocalDateTime)
+        {
+            return Timestamp.valueOf((java.time.LocalDateTime) value);
+        }
+        if (value == null || String.valueOf(value).isEmpty())
+        {
+            return null;
+        }
+        try
+        {
+            return Timestamp.valueOf(String.valueOf(value));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return null;
+        }
     }
 
     /**
