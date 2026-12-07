@@ -1072,7 +1072,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and a.apt_end_time &lt;= #{endBefore}
           and not exists (
               select 1 from t_int_session s
-              where s.ses_appointment_id = a.apt_id and s.ses_status in (0, 1)
+              where s.ses_appointment_id = a.apt_id and s.ses_status in (1, 2)
           )
         order by a.apt_end_time, a.apt_id
         limit #{limit}
