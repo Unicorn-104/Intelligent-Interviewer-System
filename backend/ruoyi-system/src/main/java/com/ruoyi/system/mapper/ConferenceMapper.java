@@ -415,4 +415,72 @@ public interface ConferenceMapper
      * 查询本企业全部在职用户（HR 发起面试时选择面试官）
      */
     public List<Map<String, Object>> selectCompanyEmployees(Map<String, Object> params);
+
+    /**
+     * 自动化邀约所需的预约上下文（含候选人账号、岗位、阶段与面试官）
+     */
+    public Map<String, Object> selectAppointmentForAutomation(@Param("appointmentId") Long appointmentId);
+
+    /**
+     * 扫描进入邀约窗口、尚未自动处理的预约
+     */
+    public List<Map<String, Object>> selectInviteCandidates(@Param("windowEnd") String windowEnd,
+            @Param("lockBefore") String lockBefore, @Param("limit") int limit);
+
+    /**
+     * 条件认领预约的自动处理权，只有更新 1 行的实例继续执行
+     */
+    public int claimAutomation(@Param("appointmentId") Long appointmentId, @Param("lockBefore") String lockBefore,
+            @Param("maxAttempts") int maxAttempts);
+
+    /**
+     * 推进自动化状态：成功置 1/2/3/4，异常置 5；fromStatus 非空时仅允许从该状态推进
+     */
+    public int markAutomationStatus(@Param("appointmentId") Long appointmentId, @Param("status") int status,
+            @Param("error") String error, @Param("fromStatus") Integer fromStatus);
+
+    /**
+     * 记录自动处理失败原因，达到最大尝试次数时置为异常待人工处理
+     */
+    public int recordAutomationError(@Param("appointmentId") Long appointmentId, @Param("error") String error,
+            @Param("maxAttempts") int maxAttempts);
+
+    /**
+     * 回收超时未完成的自动处理认领，允许失败后受控重试
+     */
+    public int releaseStaleAutomationLocks(@Param("lockBefore") String lockBefore);
+
+    /**
+     * 回写预约的会议链接（供邮件提醒等外部通道复用）
+     */
+    public int saveAppointmentMeetingUrl(@Param("appointmentId") Long appointmentId,
+            @Param("meetingUrl") String meetingUrl);
+
+    /**
+     * 改期后重置自动化状态与重试计数，让下一轮扫描按新时间重新邀约
+     */
+    public int resetAutomationForReschedule(@Param("appointmentId") Long appointmentId);
+
+    /**
+     * 扫描预约已结束且仍在进行中的纯AI场次（到点自动收口）
+     */
+    public List<Map<String, Object>> selectExpiredAiSessions(@Param("endBefore") String endBefore,
+            @Param("limit") int limit);
+
+    /**
+     * 扫描窗口结束仍未产生有效场次的预约（未参加）
+     */
+    public List<Map<String, Object>> selectNoShowAppointments(@Param("endBefore") String endBefore,
+            @Param("limit") int limit);
+
+    /**
+     * 查询预约对应的待开始 / 进行中场次（取消或失效时终止）
+     */
+    public Long selectActiveSessionIdByAppointment(@Param("appointmentId") Long appointmentId);
+
+    /**
+     * 写一条系统站内消息（发送人为系统 0）
+     */
+    public int insertSystemMessage(@Param("receiverId") Long receiverId, @Param("title") String title,
+            @Param("content") String content);
 }

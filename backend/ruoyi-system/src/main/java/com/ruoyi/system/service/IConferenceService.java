@@ -209,6 +209,16 @@ public interface IConferenceService
     public Map<String, Object> abortSession(Long userId, Long sessionId, String reason);
 
     /**
+     * 系统结束场次（无用户上下文）：预约结束后自动收口纯AI面试，复用正常结束与报告事件
+     */
+    public Map<String, Object> finishBySystem(Long sessionId, String endReason);
+
+    /**
+     * 按预约终止未结束场次（预约取消或失效时调用，避免旧链接继续可用）
+     */
+    public void abortByAppointment(Long appointmentId, String reason);
+
+    /**
      * 面试结果（时长、完成题目数、报告状态）
      */
     public Map<String, Object> getSessionResult(Long userId, Long sessionId);

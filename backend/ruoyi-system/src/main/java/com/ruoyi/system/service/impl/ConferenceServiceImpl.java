@@ -384,7 +384,8 @@ public class ConferenceServiceImpl implements IConferenceService
         }
 
         // 从已有预约开始时，预约上已保存的多人名单是权威来源；调用方额外传入的 ID 做并集。
-        if (appointmentId != null)
+        // 纯AI 模式没有人工面试官，忽略预约名单，避免自动邀约时被「纯AI无需面试官」校验拦截。
+        if (appointmentId != null && interviewMode != MODE_AI_ONLY)
         {
             LinkedHashSet<Long> merged = new LinkedHashSet<>(
                     conferenceMapper.selectAppointmentInterviewerIds(appointmentId));
@@ -1533,6 +1534,66 @@ public class ConferenceServiceImpl implements IConferenceService
         Map<String, Object> result = buildSessionResult(sessionId);
         result.put("abortReason", StringUtils.isEmpty(reason) ? "silence" : reason);
         return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> finishBySystem(Long sessionId, String endReason)
+    {
+        // 无用户上下文：定时任务在预约结束后收口纯AI场次，与 finishSession 共用行锁与报告事件
+        conferenceMapper.lockSessionForUpdate(sessionId);
+        Map<String, Object> latest = conferenceMapper.selectSessionContext(sessionId);
+        if (latest == null || latest.isEmpty())
+        {
+            throw new ServiceException("面试场次不存在");
+        }
+        int status = toInt(latest.get("status"));
+        if (status == 0 || status == 1)
+        {
+            settleActiveRecording(latest, sessionId, false);
+            Map<String, Object> params = new HashMap<>();
+            params.put("sessionId", sessionId);
+            params.put("status", 2);
+            if (conferenceMapper.finishSession(params) != 1)
+            {
+                throw new ServiceException("面试状态已变化，请刷新后重试");
+            }
+            eventPublisher.publishEvent(new InterviewFinishedEvent(sessionId));
+        }
+        Map<String, Object> result = buildSessionResult(sessionId);
+        result.put("endReason", StringUtils.isEmpty(endReason) ? "auto_finish" : endReason);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void abortByAppointment(Long appointmentId, String reason)
+    {
+        Long sessionId = conferenceMapper.selectActiveSessionIdByAppointment(appointmentId);
+        if (sessionId == null)
+        {
+            return;
+        }
+        conferenceMapper.lockSessionForUpdate(sessionId);
+        Map<String, Object> ctx = conferenceMapper.selectSessionContext(sessionId);
+        int status = toInt(ctx.get("status"));
+        if (status != 0 && status != 1)
+        {
+            return;
+        }
+        settleActiveRecording(ctx, sessionId, true);
+        if (conferenceMapper.abortSession(sessionId) != 1)
+        {
+            return;
+        }
+        Map<String, Object> params = new HashMap<>();
+        params.put("sessionId", sessionId);
+        params.put("order", conferenceMapper.selectNextDialogueOrder(sessionId));
+        params.put("role", ROLE_AI);
+        params.put("type", 3);
+        params.put("intent", "appointment_invalid");
+        params.put("content", "【系统】面试安排已取消或失效，场次已终止。");
+        conferenceMapper.insertDialogue(params);
     }
 
     @Override
