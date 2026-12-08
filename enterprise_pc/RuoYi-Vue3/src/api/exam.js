@@ -248,6 +248,15 @@ export function getExamProctorToken(recordId) {
   })
 }
 
+// 监考总览卡片：按「考生 × 场次」聚合未开始/进行中/已结束/已取消
+export function listMonitorOverview(query) {
+  return request({
+    url: '/enterprise/exam/monitor/overview',
+    method: 'get',
+    params: query
+  })
+}
+
 // 笔试通知卡片：按考试安排+候选人查询最新考试记录状态（无记录=待开始）
 export function getScheduleExamStatus(scheduleId, candidateUserId) {
   return request({
