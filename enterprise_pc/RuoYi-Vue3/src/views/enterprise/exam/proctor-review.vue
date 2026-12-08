@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, RotateCw, FileCheck2, AlertTriangle, Video } from '@/views/enterprise/components/icons'
 import MiniAvatar from '@/views/enterprise/components/MiniAvatar.vue'
 import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
-import { getExamResult } from '@/api/exam'
+import { getExamResult, getExamRecording } from '@/api/exam'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,6 +15,33 @@ function notify(m) { toast.value = m; setTimeout(() => { toast.value = '' }, 240
 const loading = ref(true)
 const report = ref(null)
 const error = ref('')
+
+// 录制回放：status 为 null 未录制 / 0 录制中 / 1 已完成 / 2 异常；playUrl 为后端签名地址
+const recording = ref({ loaded: false, status: null, playUrl: '', error: '', sizeText: '' })
+const playError = ref(false)
+
+function assetUrl(url) {
+  if (!url) return ''
+  return url.startsWith('http') ? url : import.meta.env.VITE_APP_BASE_API + url
+}
+
+async function loadRecording() {
+  if (!recordId.value) return
+  try {
+    const res = await getExamRecording(recordId.value)
+    const d = res.data || {}
+    recording.value = {
+      loaded: true,
+      status: d.recordingStatus ?? null,
+      playUrl: d.playUrl || '',
+      error: d.recordingError || '',
+      sizeText: d.recordingSizeText || ''
+    }
+    playError.value = false
+  } catch (e) {
+    recording.value = { loaded: true, status: null, playUrl: '', error: '', sizeText: '' }
+  }
+}
 
 const TYPE_LABEL = { 1: '单选题', 2: '多选题', 3: '判断题', 4: '简答题', 5: '编程题', 6: '自定义题型' }
 const PASS_LABEL = { 0: '未通过', 1: '通过', 2: '待终判' }
@@ -39,7 +66,10 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadRecording()
+})
 </script>
 
 <template>
@@ -47,7 +77,7 @@ onMounted(load)
     <div class="page-heading">
       <div>
         <h1><FileCheck2 :size="20" /> 笔试详情 · {{ report?.candidateName || '已结束' }}</h1>
-        <p>查看考试结果、违规记录与逐题作答；录制回放将在录制功能完成后开放</p>
+        <p>查看考试结果、违规记录与逐题作答；支持回放考试过程与屏幕共享内容</p>
       </div>
       <div class="head-ops">
         <button class="btn" @click="load"><RotateCw :size="15" />刷新</button>
@@ -92,8 +122,17 @@ onMounted(load)
       </section>
 
       <section class="card block">
-        <div class="block-title"><Video :size="16" />录制回放</div>
-        <p class="tip">录制回放将在录制功能完成后开放，届时可在此回看考试过程与屏幕共享内容。</p>
+        <div class="block-title">
+          <Video :size="16" />录制回放
+          <span v-if="recording.status === 1 && recording.sizeText" class="rec-meta">{{ recording.sizeText }}</span>
+        </div>
+        <div v-if="recording.status === 1 && recording.playUrl && !playError" class="rec-player">
+          <video class="rec-video" :src="assetUrl(recording.playUrl)" controls preload="metadata" @error="playError = true"></video>
+        </div>
+        <p v-else-if="recording.status === 1 && playError" class="tip warn-tip">录制文件加载失败（可能已过期或尚未就绪），请稍后刷新重试。</p>
+        <p v-else-if="recording.status === 0" class="tip">本场考试正在录制中，结束后可回放。</p>
+        <p v-else-if="recording.status === 2" class="tip warn-tip">录制异常：{{ recording.error || '录制过程出现异常，暂无回放文件' }}</p>
+        <p v-else class="tip">本场考试暂无录制文件（可能未开考、缺考或录制未开启）。</p>
       </section>
 
       <section class="card block">
@@ -155,6 +194,10 @@ onMounted(load)
 .qa-content{font-size:13px;color:#2c3e57;line-height:1.65}
 .qa-answer label{font-size:11px;color:var(--subtle);display:block;margin-bottom:4px}
 .qa-answer pre{margin:0;background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12px;color:#3c4e66;white-space:pre-wrap;word-break:break-word}
+.rec-player{width:100%;border-radius:12px;overflow:hidden;background:#0b0f18}
+.rec-video{width:100%;max-height:520px;display:block;background:#0b0f18}
+.rec-meta{margin-left:auto;font-size:11px;font-weight:500;color:var(--subtle)}
+.warn-tip{color:#c0392b}
 .tip{margin:0;font-size:11.5px;color:var(--subtle);line-height:1.7}
 @media(max-width:1100px){.info-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:760px){.page-heading{flex-direction:column;align-items:flex-start}.info-grid{grid-template-columns:1fr}}
