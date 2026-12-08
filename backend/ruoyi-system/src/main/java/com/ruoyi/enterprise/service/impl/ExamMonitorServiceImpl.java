@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.PageUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.enterprise.mapper.ExamMonitorMapper;
 import com.ruoyi.enterprise.service.IExamMonitorService;
@@ -162,6 +163,37 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
     }
 
     @Override
+    public List<Map<String, Object>> overview(Long userId, String examState, String keyword,
+            Integer pageNum, Integer pageSize)
+    {
+        Long companyId = resolveCompanyId(userId);
+        String state = normalizeExamState(examState);
+        String kw = StringUtils.isEmpty(keyword) ? null : keyword.trim();
+        PageUtils.startPage(pageNum, pageSize);
+        List<Map<String, Object>> list = examMonitorMapper.selectOverview(companyId, state, kw);
+        for (Map<String, Object> row : list)
+        {
+            LocalDateTime startAt = asTime(row.get("startAt"));
+            LocalDateTime deadlineAt = asTime(row.get("deadlineAt"));
+            LocalDateTime heartbeat = asTime(row.get("subHeartbeatAt"));
+            row.put("startAt", formatTime(startAt));
+            row.put("deadlineAt", formatTime(deadlineAt));
+            row.put("subHeartbeatAt", formatTime(heartbeat));
+            row.putIfAbsent("recordId", null);
+            row.putIfAbsent("applicationId", null);
+            row.putIfAbsent("score", null);
+            row.put("subOnline", isSubOnline(asInt(row.get("subStatus")), heartbeat));
+            row.put("overdue", asInt(row.get("overdue")) == 1);
+            // 屏幕共享：仅进行中且共享中为 true；录制状态保留 null（未录制）/0/1/2
+            row.put("screenShareOnline", "ongoing".equals(String.valueOf(row.get("examState")))
+                    && asInt(row.get("screenShareStatus")) == 1);
+            Object recRaw = row.get("recordingStatus");
+            row.put("recordingStatus", recRaw == null ? null : asInt(recRaw));
+        }
+        return list;
+    }
+
+    @Override
     public Map<String, Object> scheduleStatus(Long userId, Long scheduleId, Long candidateUserId)
     {
         if (scheduleId == null)
@@ -208,6 +240,8 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         result.put("url", livekitUrl);
         result.put("token", issueExamToken(room, identity, false));
         result.put("identity", identity);
+        result.put("talId", record.get("talId"));
+        result.put("scheduleId", record.get("scheduleId"));
         result.put("candidateName", record.get("candidateName"));
         result.put("positionTitle", record.get("positionTitle"));
         result.put("paperName", record.get("paperName"));
@@ -377,6 +411,18 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         return name.substring(0, 1) + "**";
     }
 
+    /** 总览状态筛选：空或 all 不过滤，其余仅接受四类卡片状态 */
+    private String normalizeExamState(String examState)
+    {
+        String state = StringUtils.isEmpty(examState) ? "all" : examState.trim().toLowerCase();
+        if (!"all".equals(state) && !"pending".equals(state) && !"ongoing".equals(state)
+                && !"finished".equals(state) && !"cancelled".equals(state))
+        {
+            throw new ServiceException("考试状态筛选不合法");
+        }
+        return state;
+    }
+
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
@@ -391,6 +437,14 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
 
     private LocalDateTime asTime(Object value)
     {
+        if (value instanceof LocalDateTime)
+        {
+            return (LocalDateTime) value;
+        }
+        if (value instanceof java.sql.Timestamp)
+        {
+            return ((java.sql.Timestamp) value).toLocalDateTime();
+        }
         String s = asString(value);
         if (s == null)
         {
@@ -441,5 +495,10 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
     private String asString(Object v)
     {
         return v == null ? null : String.valueOf(v).trim();
+    }
+
+    private String formatTime(LocalDateTime time)
+    {
+        return time == null ? null : TIME_FORMAT.format(time);
     }
 }

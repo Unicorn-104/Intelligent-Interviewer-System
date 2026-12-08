@@ -127,7 +127,52 @@
           </div>
         </div>
       </div>
+      <!-- 屏幕共享中断：不可关闭遮罩，必须恢复共享或交卷 -->
+      <div v-if="shareLost" class="mask">
+        <div class="dialog">
+          <h3>屏幕共享已停止，请立即恢复</h3>
+          <p>监考需要你持续共享整个屏幕，共享中断不会暂停答题计时。</p>
+          <p class="warn" v-if="shareLostSec > 0">
+            已中断 {{ shareLostSec }} 秒{{ shareLostSec >= 30 ? '，本场已记录一次违规' : '，超过 30 秒将记为违规' }}
+          </p>
+          <div class="dialog-actions">
+            <button type="button" class="solid" :disabled="sharing" @click="shareScreen">{{ sharing ? '请在弹窗中选择…' : '重新共享屏幕' }}</button>
+            <button type="button" class="ghost" @click="confirmOpen = true">交 卷</button>
+          </div>
+        </div>
+      </div>
     </template>
+
+    <!-- 开考准备：必须先共享屏幕 -->
+    <div v-else-if="stage === 'precheck'" class="center">
+      <div class="center-card precheck-card">
+        <h2>开考准备</h2>
+        <p class="precheck-sub">{{ paper.positionTitle }} · {{ paper.paperName }}</p>
+        <div class="precheck-video-wrap" v-show="mainStatus === 'live'">
+          <video ref="preMainVideo" class="precheck-video" autoplay muted playsinline></video>
+        </div>
+        <ul class="precheck-list">
+          <li :class="{ ok: mainStatus === 'live' }"><i>{{ mainStatus === 'live' ? '✓' : '·' }}</i>主机位摄像头已开启</li>
+          <li v-if="forceDual" :class="{ ok: subInfo.subOnline }"><i>{{ subInfo.subOnline ? '✓' : '·' }}</i>副机位手机已连接</li>
+          <li :class="{ ok: screenShared }"><i>{{ screenShared ? '✓' : '·' }}</i>屏幕共享已开启（本场必须共享）</li>
+        </ul>
+        <p v-if="!screenSupported" class="warn precheck-tip">当前浏览器不支持屏幕共享，请使用桌面版 Chrome / Edge 并在 HTTPS 下打开后重试。</p>
+        <p v-else-if="mainStatus === 'error'" class="warn precheck-tip">{{ mainError || '主机位开启失败' }}</p>
+        <div class="precheck-share">
+          <button type="button" class="solid" :disabled="sharing || !screenSupported" @click="shareScreen">
+            {{ screenShared ? '重新选择共享屏幕' : sharing ? '请在弹窗中选择屏幕…' : '共享屏幕' }}
+          </button>
+          <span class="precheck-hint">共享整个屏幕，考试全过程将被录制</span>
+        </div>
+        <p v-if="beginError" class="warn precheck-tip">{{ beginError }}</p>
+        <div class="precheck-actions">
+          <button type="button" class="solid" :disabled="!canBegin || beginning" @click="doBegin">
+            {{ beginning ? '正在开始…' : canBegin ? '开始考试（开始计时）' : beginBlockedText }}
+          </button>
+          <a :href="appHref('/exam')" class="ghost-link">返回笔试列表</a>
+        </div>
+      </div>
+    </div>
 
     <!-- 加载 / 已交卷 / 出错 -->
     <div v-else class="center">
@@ -153,7 +198,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { useRoute, useRouter } from 'vue-router'
 import { Room, Track, RoomEvent } from 'livekit-client'
 import QRCode from 'qrcode'
-import { getExamEntry, getExamMonitor, reportExamViolation, saveExamAnswers, startExam, submitExam } from '@/api/agent/exam'
+import { getExamEntry, getExamMonitor, prepareExam, reportExamViolation, saveExamAnswers, startExam, submitExam } from '@/api/agent/exam'
 import { appHref } from '@/utils/agentNavigation'
 import FaceGuideOverlay from '@/views/agent/components/FaceGuideOverlay.vue'
 import { userAppUrl } from '@/utils/appLink'
@@ -194,6 +239,20 @@ const subUrl = ref('')
 let lkRoom = null
 let subPollTimer = null
 
+// 开考准备与屏幕共享
+const preMainVideo = ref(null)
+const screenSupported = ref(!!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia))
+const screenShared = ref(false)
+const sharing = ref(false)
+const beginning = ref(false)
+const beginError = ref('')
+const shareLost = ref(false)
+const shareLostSec = ref(0)
+let screenTrack = null
+let shareLostTimer = null
+let violationReported = false
+let autosaveIntervalMs = 30000
+
 let tickTimer = null
 let autosaveTimer = null
 const onlineHandler = () => { if (dirty.value) flushSave() }
@@ -233,6 +292,15 @@ const unanswered = computed(() => questions.value.length - answeredCount.value)
 const saveStateText = computed(() => ({
   idle: '', saving: '保存中...', saved: '已保存', offline: '网络断开，恢复后自动续传'
 }[saveState.value]))
+const canBegin = computed(() => screenSupported.value && mainStatus.value === 'live'
+  && (!forceDual.value || subInfo.value.subOnline) && screenShared.value)
+const beginBlockedText = computed(() => {
+  if (!screenSupported.value) return '当前浏览器不支持屏幕共享'
+  if (mainStatus.value !== 'live') return '请先开启主机位摄像头'
+  if (forceDual.value && !subInfo.value.subOnline) return '请先连接副机位'
+  if (!screenShared.value) return '请先共享屏幕'
+  return ''
+})
 
 function typeName(t) {
   return { 1: '单选题', 2: '多选题', 3: '判断题', 4: '简答题', 5: '编程题' }[t] || '题目'
@@ -432,12 +500,15 @@ async function startMainCamera() {
         nextTick(() => { if (subVideo.value) track.attach(subVideo.value) })
       })
       lkRoom.on(RoomEvent.TrackUnsubscribed, () => { subVideoLive.value = false })
+      // 本地屏幕共享被停止（浏览器“停止共享”或轨道结束）时进入中断告警
+      lkRoom.on(RoomEvent.LocalTrackUnpublished, (pub) => {
+        if (pub && pub.source === Track.Source.ScreenShare) onScreenShareStopped()
+      })
     }
     await lkRoom.connect(resolveLivekitUrl(monitorInfo.url), monitorInfo.token)
     await lkRoom.localParticipant.setCameraEnabled(true)
-    const track = lkRoom.localParticipant.getTrackPublication(Track.Source.Camera)?.track
-    if (track && mainVideo.value) track.attach(mainVideo.value)
     mainStatus.value = 'live'
+    attachCameraTrack()
   } catch (e) {
     mainStatus.value = 'error'
     mainError.value = e?.message || '摄像头连接失败'
@@ -446,10 +517,135 @@ async function startMainCamera() {
 
 function teardownMonitor() {
   subVideoLive.value = false
+  clearShareLostTimer()
+  shareLost.value = false
+  screenShared.value = false
+  if (screenTrack) {
+    try { screenTrack.stop() } catch (e) { /* ignore */ }
+    screenTrack = null
+  }
   if (lkRoom) {
     try { lkRoom.localParticipant.setCameraEnabled(false) } catch (e) { /* ignore */ }
     try { lkRoom.disconnect() } catch (e) { /* ignore */ }
     lkRoom = null
+  }
+}
+
+function clearShareLostTimer() {
+  if (shareLostTimer) {
+    clearInterval(shareLostTimer)
+    shareLostTimer = null
+  }
+}
+
+function triggerShareLost() {
+  shareLost.value = true
+  if (shareLostTimer) return
+  shareLostSec.value = 0
+  violationReported = false
+  shareLostTimer = setInterval(() => {
+    shareLostSec.value += 1
+    // 中断超过 30 秒未恢复：记录一次违规（type=screen），落库后监考端可见
+    if (shareLostSec.value >= 30 && !violationReported && recordId.value) {
+      violationReported = true
+      reportExamViolation(recordId.value, 'screen', 30).catch(() => { violationReported = false })
+    }
+  }, 1000)
+}
+
+async function shareScreen() {
+  if (!lkRoom || !screenSupported.value || sharing.value) return
+  sharing.value = true
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+    const track = stream.getVideoTracks()[0]
+    if (!track) throw new Error('未获取到屏幕画面')
+    if (screenTrack) {
+      try { await lkRoom.localParticipant.unpublishTrack(screenTrack) } catch (e) { /* ignore */ }
+      try { screenTrack.stop() } catch (e) { /* ignore */ }
+      screenTrack = null
+    }
+    await lkRoom.localParticipant.publishTrack(track, { source: Track.Source.ScreenShare })
+    screenTrack = track
+    screenShared.value = true
+    shareLost.value = false
+    clearShareLostTimer()
+    // 浏览器“停止共享”时轨道结束，交由 LocalTrackUnpublished 统一处理
+    track.addEventListener('ended', () => { onScreenShareStopped() })
+  } catch (e) {
+    // 用户取消选择或无权限：保持未共享状态，按钮文案继续提示需共享
+  } finally {
+    sharing.value = false
+  }
+}
+
+function onScreenShareStopped() {
+  screenShared.value = false
+  screenTrack = null
+  if (stage.value === 'doing') {
+    triggerShareLost()
+  }
+}
+
+function attachCameraTrack() {
+  const track = lkRoom?.localParticipant.getTrackPublication(Track.Source.Camera)?.track
+  if (!track) return
+  const el = stage.value === 'precheck' ? preMainVideo.value : mainVideo.value
+  if (el) track.attach(el)
+}
+
+// 进入答题页后把已发布的摄像头、副机位画面挂到答题页的视频元素上
+function attachDoingVideos() {
+  attachCameraTrack()
+  lkRoom?.remoteParticipants.forEach((p) => {
+    p.trackPublications.forEach((pub) => {
+      if (pub.track && pub.track.kind === Track.Kind.Video) {
+        if (subVideo.value) pub.track.attach(subVideo.value)
+        subVideoLive.value = true
+      }
+    })
+  })
+  // 开考准备阶段答题页尚未渲染，二维码画布切到答题页后补画
+  if (subQr.value && subUrl.value) {
+    QRCode.toCanvas(subQr.value, subUrl.value, { width: 150, margin: 1 }).catch(() => {})
+  }
+}
+
+async function doBegin() {
+  if (!canBegin.value || beginning.value) return
+  beginning.value = true
+  beginError.value = ''
+  try {
+    const res = await startExam(scheduleId)
+    const d = res.data || {}
+    if (d.submitted) {
+      autoSubmitted.value = !!d.auto
+      stage.value = 'done'
+      teardownMonitor()
+      return
+    }
+    recordId.value = d.recordId
+    paper.value = d
+    questions.value = d.questions || []
+    questions.value.forEach(q => { answers[q.questionId] = q.answer || '' })
+    remainingSec.value = d.remainingSec || 0
+    stage.value = 'doing'
+    await nextTick()
+    attachDoingVideos()
+    tickTimer = setInterval(() => {
+      remainingSec.value--
+      if (offlineSince.value) offlineSec.value = Math.floor((Date.now() - offlineSince.value) / 1000)
+      if (remainingSec.value <= 0) {
+        stopTimers()
+        doSubmit(true)
+      }
+    }, 1000)
+    autosaveTimer = setInterval(() => { if (dirty.value) flushSave() }, autosaveIntervalMs)
+    window.addEventListener('online', onlineHandler)
+  } catch (e) {
+    beginError.value = e?.message || e?.msg || '开始考试失败，请重试'
+  } finally {
+    beginning.value = false
   }
 }
 
@@ -463,7 +659,9 @@ async function init() {
     // 强制双机位：续考或直接打开答题页时，副机位未在线必须先回设备检测页
     const entryRes = await getExamEntry(scheduleId)
     const entry = entryRes.data || {}
-    if (Number(entry.forceDualCamera) === 1) {
+    paper.value = { ...entry }
+    forceDual.value = Number(entry.forceDualCamera) === 1
+    if (forceDual.value) {
       if (!entry.recordId) {
         router.replace({ path: '/exam-prep', query: { scheduleId } })
         return
@@ -474,37 +672,25 @@ async function init() {
         return
       }
     }
-    const res = await startExam(scheduleId)
-    const d = res.data || {}
-    if (d.submitted) {
-      autoSubmitted.value = !!d.auto
-      stage.value = 'done'
-      return
-    }
-    recordId.value = d.recordId
-    paper.value = d
-    questions.value = d.questions || []
-    questions.value.forEach(q => { answers[q.questionId] = q.answer || '' })
-    remainingSec.value = d.remainingSec || 0
-    stage.value = 'doing'
 
     // 交卷规则：自动保存间隔 / 是否允许提前交卷（兼容新旧键名）
     const rule = entry.submitRule || {}
     const interval = Number(rule.autosaveInterval ?? rule.saveIntervalSec ?? 30)
+    autosaveIntervalMs = Math.max(5, interval) * 1000
     allowEarly.value = rule.allowEarly !== false && rule.allowEarlySubmit !== false
 
-    tickTimer = setInterval(() => {
-      remainingSec.value--
-      if (offlineSince.value) offlineSec.value = Math.floor((Date.now() - offlineSince.value) / 1000)
-      if (remainingSec.value <= 0) {
-        stopTimers()
-        doSubmit(true)
-      }
-    }, 1000)
-    autosaveTimer = setInterval(() => { if (dirty.value) flushSave() }, Math.max(5, interval) * 1000)
-    window.addEventListener('online', onlineHandler)
+    // 确保存在设备检测记录：用于开考前获取监考令牌、副机位与发布屏幕共享
+    let rid = entry.recordId
+    if (!rid) {
+      const prep = await prepareExam(scheduleId)
+      rid = prep.data?.recordId
+    }
+    if (!rid) throw new Error('考试记录创建失败，请重试')
+    recordId.value = rid
+
+    // 进入开考准备：设备就绪并强制共享屏幕后才可开始计时
+    stage.value = 'precheck'
     await loadMonitor()
-    // 设备检测阶段已授权摄像头，进入答题后自动恢复主机位，避免监控中断
     startMainCamera()
   } catch (e) {
     loadError.value = e?.message || '进入考试失败'
@@ -619,5 +805,21 @@ onBeforeUnmount(() => {
 .center-card a{display:inline-block;padding:9px 20px;border:1px solid #C8D9F0;border-radius:8px;color:#2B7FFF;font-size:12px;font-weight:700;text-decoration:none}
 .done-icon{width:56px;height:56px;margin:0 auto 14px;display:grid;place-items:center;border-radius:50%;color:#20A36F;background:#E9F7F1;font-size:26px;font-weight:800}
 .center-card.error h2{color:#D94B55}
+.precheck-card{max-width:520px;text-align:left}
+.precheck-sub{margin:0 0 14px !important;color:#647894;font-size:13px}
+.precheck-video-wrap{margin:0 0 14px;border-radius:10px;overflow:hidden;background:#0F1722;aspect-ratio:16/9}
+.precheck-video{width:100%;height:100%;object-fit:cover}
+.precheck-list{list-style:none;display:flex;flex-direction:column;gap:8px;margin:0 0 14px;padding:0;color:#8A97AB;font-size:12px}
+.precheck-list li{display:flex;align-items:center;gap:8px}
+.precheck-list li i{width:18px;height:18px;display:grid;place-items:center;border-radius:50%;background:#EEF2F7;color:#8A97AB;font-style:normal;font-size:11px}
+.precheck-list li.ok{color:#15803D}
+.precheck-list li.ok i{background:#E7F8EE;color:#15803D}
+.precheck-tip{margin:0 0 12px !important;font-size:12px}
+.precheck-share{display:flex;align-items:center;gap:12px;margin:0 0 16px;flex-wrap:wrap}
+.precheck-share .solid{background:#2B7FFF}
+.precheck-hint{color:#96A3B5;font-size:11px}
+.precheck-actions{display:flex;align-items:center;gap:16px}
+.precheck-actions .solid:disabled{background:#C3CEDD;cursor:not-allowed}
+.ghost-link{color:#728096;font-size:12px;text-decoration:none}
 @media(max-width:960px){.body{grid-template-columns:1fr}.side{position:static}}
 </style>
