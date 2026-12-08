@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../api/notification_api.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
 import 'department_management_page.dart';
@@ -31,7 +31,7 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
 
   String get _title => switch (widget.section) {
     EnterpriseManagementSection.departments => '部门管理',
-    EnterpriseManagementSection.members => '成员管理',
+    EnterpriseManagementSection.members => '招聘团队',
     EnterpriseManagementSection.templates => '通知模板',
   };
 
@@ -79,11 +79,8 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
               widget.section == EnterpriseManagementSection.departments
               ? AppColors.profileBackground
               : AppColors.background,
-          appBar: AppBar(
-            title: Text(_title),
-            backgroundColor: AppColors.canvas,
-            surfaceTintColor: Colors.transparent,
-            systemOverlayStyle: SystemUiOverlayStyle.dark,
+          appBar: ModulePageAppBar(
+            title: _title,
             actions: [
               if (!_loading &&
                   widget.section == EnterpriseManagementSection.templates)
@@ -419,6 +416,7 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
     child: TextField(
       controller: controller,
       maxLines: maxLines,
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       decoration: InputDecoration(labelText: label, hintText: hint),
     ),
   );

@@ -83,7 +83,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectMembers" resultType="java.util.LinkedHashMap">
         select u.user_id as "userId", u.nick_name as "nickName", u.user_name as "userName",
-               b.bnd_department as dept, b.bnd_job_title as "jobTitle",
+               u.avatar as "avatar", b.bnd_department as dept, b.bnd_job_title as "jobTitle",
                coalesce(cr.role_id, (select min(ur.role_id) from sys_user_role ur
                  where ur.user_id = u.user_id and ur.role_id in (101,102,103))) as "roleId",
                coalesce(cr.role_name, (select r.role_name from sys_user_role ur join sys_role r on r.role_id=ur.role_id

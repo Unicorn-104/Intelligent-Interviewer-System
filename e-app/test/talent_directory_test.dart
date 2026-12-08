@@ -288,7 +288,8 @@ void main() {
     final source = DirectorySource();
     await mount(tester, source, DirectoryContact());
     expect(find.text('人才库'), findsOneWidget);
-    expect(find.text('发现全站已注册求职者'), findsOneWidget);
+    expect(find.text('发现全站已注册求职者'), findsNothing);
+    expect(find.text('仅展示基础资料与求职期望'), findsNothing);
     expect(find.byKey(const Key('discovery-user-101')), findsOneWidget);
     noJobBoundContent();
     expect(find.text('期望岗位：合成Java岗位'), findsOneWidget);

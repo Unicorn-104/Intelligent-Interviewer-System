@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
+import '../notification/conversation_page.dart';
 import 'data/member_management_data_source.dart';
-import 'member_role_page.dart';
 import 'widgets/member_management_filters.dart';
 import 'widgets/member_management_sheets.dart';
 import 'widgets/member_management_visuals.dart';
 
+/// 企业招聘团队通讯录。
+///
+/// E-App 面向招聘者，仅展示当前企业已启用的招聘成员并发起沟通；
+/// 成员的添加、启停和角色配置统一由管理端完成。
 class MemberManagementPage extends StatefulWidget {
   const MemberManagementPage({
     super.key,
     this.source = const MemberManagementDataSource(),
+    this.chatPageBuilder,
   });
   final MemberManagementDataSource source;
+
+  /// 企业成员聊天页（可注入以隔离网络，测试用）；默认构建真实 ChatPage。
+  final Widget Function(Map<String, dynamic> session)? chatPageBuilder;
   @override
   State<MemberManagementPage> createState() => _MemberManagementPageState();
 }
@@ -23,6 +31,7 @@ class MemberManagementPage extends StatefulWidget {
 class _MemberManagementPageState extends State<MemberManagementPage> {
   late final _controller = MemberManagementController(widget.source);
   final _search = TextEditingController();
+  final _sectionKeys = <String, GlobalKey>{};
   MemberFilters _filters = allMemberFilters;
   @override
   void initState() {
@@ -37,345 +46,299 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     super.dispose();
   }
 
-  void _message(String message) {
-    if (mounted) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.removeCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(milliseconds: 1500),
-        ),
-      );
-    }
+  GlobalKey _sectionKey(String letter) =>
+      _sectionKeys.putIfAbsent(letter, () => GlobalKey());
+
+  Future<void> _jumpTo(String letter) async {
+    final sectionContext = _sectionKeys[letter]?.currentContext;
+    if (sectionContext == null) return;
+    await Scrollable.ensureVisible(
+      sectionContext,
+      alignment: 0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
   }
 
-  Future<void> _invite() async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    MemberRoleCatalog catalog;
-    try {
-      catalog = await widget.source.loadRoles();
-    } catch (error) {
-      _message(memberFailure(error));
+  Future<void> _chat(Map<String, dynamic> member) async {
+    final id = memberId(member['userId']);
+    final me = _controller.currentUserId;
+    if (id == null || me == null || id == me || !memberEnabled(member)) {
       return;
     }
-    if (!mounted) return;
-    final result = await showMemberSheet<Map<String, dynamic>>(
-      context,
-      MemberInviteSheet(
-        onInvite: _controller.invite,
-        roles: {
-          for (final role in catalog.roles)
-            if (catalog.canManage || role.id != 101) role.id: role.name,
-        },
-      ),
-    );
-    if (result == null || !mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.canvas,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('添加成功'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            '初始密码：${memberText(result['initPassword'], '后端未返回')}\n请通知成员登录后立即修改密码。',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _role(Map<String, dynamic> member) async {
-    final id = memberId(member['userId']);
-    if (id == null || _controller.busyIds.contains(id)) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (_) => MemberRolePage(
-          member: member,
-          source: widget.source,
-          onSave: (edit) => _controller.saveRoles(id, edit),
-        ),
+    final session = <String, dynamic>{
+      'peerId': id,
+      'peerName': memberText(
+        member['nickName'],
+        memberText(member['userName'], '企业成员'),
       ),
+      'peerAvatar': memberText(member['avatar'], ''),
+      'fromMemberManagement': true,
+    };
+    final builder = widget.chatPageBuilder ?? _defaultChatPage;
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<void>(MaterialPageRoute(builder: (_) => builder(session)));
+  }
+
+  Widget _memberCard(Map<String, dynamic> member) {
+    final id = memberId(member['userId']);
+    final isSelf = id != null && id == _controller.currentUserId;
+    return MemberListCard(
+      member: member,
+      isSelf: isSelf,
+      onChat: id == null || isSelf || _controller.currentUserId == null
+          ? null
+          : () => _chat(member),
     );
-    if (changed == true) _message('成员角色已更新');
   }
 
-  Future<void> _status(int id, bool enabled) async {
-    if (_controller.busyIds.contains(id)) return;
-    try {
-      final changed = await _controller.changeStatus(id, enabled);
-      if (changed) _message(enabled ? '成员已启用' : '成员已停用');
-    } catch (error) {
-      _message(memberFailure(error));
-    }
-  }
+  static Widget _defaultChatPage(Map<String, dynamic> session) =>
+      ChatPage(session: session);
 
-  Future<void> _filter(List<String> departments) async {
+  Future<void> _filter(List<String> departments, Map<int, String> roles) async {
     FocusManager.instance.primaryFocus?.unfocus();
     final filters = await showMemberSheet<MemberFilters>(
       context,
       MemberFilterSheet(
         filters: _filters,
         departments: departments,
-        roles: _controller.roleNames,
+        roles: roles,
       ),
     );
     if (mounted && filters != null) setState(() => _filters = filters);
   }
 
-  void _reset() {
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _search.clear();
-      _filters = allMemberFilters;
-    });
-  }
+  Widget _section(MemberSection section) => Column(
+    key: _sectionKey(section.letter),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      MemberSectionHeader(
+        key: ValueKey('member-section-${section.letter}'),
+        letter: section.letter,
+      ),
+      const SizedBox(height: 4),
+      for (var index = 0; index < section.members.length; index++) ...[
+        if (index > 0) const SizedBox(height: 4),
+        _memberCard(section.members[index]),
+      ],
+      const SizedBox(height: 6),
+    ],
+  );
+
+  Widget _searchHeader({
+    required List<String> departments,
+    required Map<int, String> roles,
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('member-search'),
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: '搜索招聘者姓名 / 账号',
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.homeMuted,
+                  ),
+                  filled: true,
+                  fillColor: AppColors.memberSearch,
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    size: 23,
+                    color: AppColors.brand,
+                  ),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '清空搜索',
+                          onPressed: () {
+                            _search.clear();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            IconButton(
+              key: const Key('member-filter'),
+              tooltip: '筛选招聘者',
+              onPressed: () => _filter(departments, roles),
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.memberSearch,
+                minimumSize: const Size(46, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+              icon: Badge(
+                isLabelVisible: _filters != allMemberFilters,
+                smallSize: 6,
+                backgroundColor: AppColors.interactive,
+                child: const Icon(
+                  Icons.filter_alt_outlined,
+                  size: 23,
+                  color: AppColors.brandDeep,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_controller.error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '刷新失败：${_controller.error}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.error),
+                ),
+                TextButton(
+                  onPressed: _controller.refresh,
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _controller,
     builder: (context, _) {
-      final compactHeader =
-          MediaQuery.sizeOf(context).width < 360 ||
-          MediaQuery.textScalerOf(context).scale(14) > 20;
-      final rows = filterMembers(_controller.members, _search.text, _filters);
-      final departments =
-          _controller.members.map(memberDepartment).toSet().toList()..sort();
+      final recruiters = _controller.members.where(memberEnabled).toList();
+      final rows = filterMembers(recruiters, _search.text, _filters);
+      final sections = groupMembersByInitial(rows);
+      final departments = recruiters.map(memberDepartment).toSet().toList()
+        ..sort();
+      final roles = <int, String>{
+        ...memberRoles,
+        for (final member in recruiters)
+          if (memberId(member['roleId']) != null && member['roleName'] != null)
+            memberId(member['roleId'])!: '${member['roleName']}',
+      };
+      final resultSummary = Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: Text(
+          rows.length == recruiters.length
+              ? '共 ${recruiters.length} 位招聘者'
+              : '当前 ${rows.length} 位 · 共 ${recruiters.length} 位',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: AppColors.homeMuted),
+        ),
+      );
+      final bottomSpacer = SizedBox(
+        height: 28 + MediaQuery.paddingOf(context).bottom,
+      );
       return MemberManagementBackground(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: const Text(
-              '成员管理',
-              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
-            ),
-            foregroundColor: AppColors.brandDeep,
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            systemOverlayStyle: SystemUiOverlayStyle.dark,
-            scrolledUnderElevation: 0,
-            actions: [
-              if (compactHeader)
-                IconButton(
-                  key: const Key('enterprise-management-invite'),
-                  tooltip: '添加成员',
-                  onPressed: _invite,
-                  icon: const Icon(
-                    Icons.person_add_alt_1_outlined,
-                    size: 24,
-                    color: AppColors.interactive,
-                  ),
-                )
-              else
-                TextButton.icon(
-                  key: const Key('enterprise-management-invite'),
-                  onPressed: _invite,
-                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 23),
-                  label: const Text(
-                    '添加成员',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              const SizedBox(width: 8),
-            ],
-          ),
+          appBar: const ModulePageAppBar(title: '招聘团队'),
           body: !_controller.loaded
               ? _controller.error == null
                     ? const SkeletonList(rows: 5)
                     : PageMessage(
                         icon: Icons.people_outline_rounded,
-                        title: '成员加载失败',
+                        title: '招聘团队加载失败',
                         message: _controller.error!,
                         onAction: _controller.refresh,
                       )
-              : RefreshIndicator(
-                  onRefresh: _controller.refresh,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        sliver: SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              MemberOverview(members: _controller.members),
-                              const SizedBox(height: 22),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      key: const Key('member-search'),
-                                      controller: _search,
-                                      onChanged: (_) => setState(() {}),
-                                      onSubmitted: (_) => FocusManager
-                                          .instance
-                                          .primaryFocus
-                                          ?.unfocus(),
-                                      onTapOutside: (_) => FocusManager
-                                          .instance
-                                          .primaryFocus
-                                          ?.unfocus(),
-                                      textInputAction: TextInputAction.search,
-                                      decoration: InputDecoration(
-                                        hintText: '搜索成员姓名 / 账号',
-                                        hintStyle: const TextStyle(
-                                          fontSize: 13,
-                                          color: AppColors.homeMuted,
-                                        ),
-                                        filled: true,
-                                        fillColor: AppColors.memberSearch,
-                                        prefixIcon: const Icon(
-                                          Icons.search_rounded,
-                                          size: 23,
-                                          color: AppColors.brand,
-                                        ),
-                                        suffixIcon: _search.text.isEmpty
-                                            ? null
-                                            : IconButton(
-                                                tooltip: '清空搜索',
-                                                onPressed: () {
-                                                  _search.clear();
-                                                  setState(() {});
-                                                },
-                                                icon: const Icon(
-                                                  Icons.close_rounded,
-                                                  size: 18,
-                                                ),
-                                              ),
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
-                                          ),
-                                          borderSide: BorderSide.none,
-                                        ),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
-                                          ),
-                                          borderSide: BorderSide.none,
-                                        ),
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              vertical: 14,
+              : Column(
+                  children: [
+                    _searchHeader(departments: departments, roles: roles),
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          RefreshIndicator(
+                            onRefresh: _controller.refresh,
+                            child: CustomScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              slivers: [
+                                if (rows.isEmpty)
+                                  SliverFillRemaining(
+                                    hasScrollBody: false,
+                                    child: Column(
+                                      children: [
+                                        Expanded(
+                                          child: Center(
+                                            child: MemberEmptyState(
+                                              hasRecruiters:
+                                                  recruiters.isNotEmpty,
                                             ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  IconButton(
-                                    key: const Key('member-filter'),
-                                    tooltip: '筛选成员',
-                                    onPressed: () => _filter(departments),
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: AppColors.memberSearch,
-                                      minimumSize: const Size(46, 46),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(13),
-                                      ),
-                                    ),
-                                    icon: Badge(
-                                      isLabelVisible:
-                                          _filters != allMemberFilters,
-                                      smallSize: 6,
-                                      backgroundColor: AppColors.interactive,
-                                      child: const Icon(
-                                        Icons.filter_alt_outlined,
-                                        size: 23,
-                                        color: AppColors.brandDeep,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              if (_controller.error != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  child: Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        '刷新失败：${_controller.error}',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.error,
+                                          ),
                                         ),
+                                        resultSummary,
+                                        bottomSpacer,
+                                      ],
+                                    ),
+                                  )
+                                else ...[
+                                  SliverPadding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      2,
+                                      34,
+                                      0,
+                                    ),
+                                    sliver: SliverToBoxAdapter(
+                                      child: Column(
+                                        children: [
+                                          for (final section in sections)
+                                            _section(section),
+                                        ],
                                       ),
-                                      TextButton(
-                                        onPressed: _controller.refresh,
-                                        child: const Text('重试'),
-                                      ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              const SizedBox(height: 16),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (rows.isEmpty)
-                        SliverToBoxAdapter(
-                          child: MemberEmptyState(
-                            hasMembers: _controller.members.isNotEmpty,
-                            onAction: _controller.members.isEmpty
-                                ? _invite
-                                : _reset,
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          sliver: SliverList.separated(
-                            itemCount: rows.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (context, index) {
-                              final member = rows[index];
-                              final id = memberId(member['userId']);
-                              return MemberListCard(
-                                member: member,
-                                busy: _controller.busyIds.contains(id),
-                                onRole: id == null ? null : () => _role(member),
-                                onStatus: id == null
-                                    ? null
-                                    : (enabled) => _status(id, enabled),
-                              );
-                            },
-                          ),
-                        ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 24),
-                          child: Text(
-                            rows.length == _controller.members.length
-                                ? '共 ${_controller.members.length} 人'
-                                : '当前 ${rows.length} 人 · 共 ${_controller.members.length} 人',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.homeMuted,
+                                  SliverToBoxAdapter(child: resultSummary),
+                                  SliverToBoxAdapter(child: bottomSpacer),
+                                ],
+                              ],
                             ),
                           ),
-                        ),
+                          if (rows.isNotEmpty)
+                            Positioned(
+                              right: 2,
+                              top: 8,
+                              bottom: 8,
+                              child: MemberAlphabetRail(
+                                available: {
+                                  for (final section in sections)
+                                    section.letter,
+                                },
+                                onSelected: _jumpTo,
+                              ),
+                            ),
+                        ],
                       ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 36 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
         ),
       );

@@ -36,7 +36,7 @@ public class EnterpriseCompanyInfoTest
         jdbc = new JdbcTemplate(source);
         jdbc.execute("""
             create table t_cmp (cmp_id bigint primary key, cmp_name varchar(100), cmp_industry varchar(50),
-                cmp_size varchar(20), cmp_city varchar(50), cmp_address varchar(200),
+                cmp_size varchar(20), cmp_city varchar(1000), cmp_address varchar(200),
                 cmp_website varchar(255), cmp_intro varchar(4000), cmp_logo_url varchar(255),
                 cmp_verify_status int, cmp_status int, cmp_updated_at timestamp)
             """);
@@ -94,6 +94,20 @@ public class EnterpriseCompanyInfoTest
     }
 
     @Test
+    void updatesMultipleCities()
+    {
+        String cities = "杭州、上海、北京、深圳、广州、成都、南京、武汉、西安、苏州、"
+                + "呼和浩特、乌鲁木齐、巴音郭楞蒙古自治州、阿坝藏族羌族自治州、"
+                + "黔东南苗族侗族自治州、博尔塔拉蒙古自治州、伊犁哈萨克自治州、湘西土家族苗族自治州";
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("name", "测试企业");
+        form.put("city", cities);
+        Map<String, Object> updated = service.updateCompanyInfo(2L, form);
+        assertEquals(cities, updated.get("city"));
+        assertEquals(cities, jdbc.queryForObject("select cmp_city from t_cmp where cmp_id = 2", String.class));
+    }
+
+    @Test
     void blankNameIsRejected()
     {
         Map<String, Object> form = new LinkedHashMap<>();
@@ -113,6 +127,10 @@ public class EnterpriseCompanyInfoTest
         industry.put("name", "测试企业");
         industry.put("industry", "y".repeat(51));
         assertThrows(ServiceException.class, () -> service.updateCompanyInfo(2L, industry));
+        Map<String, Object> city = new LinkedHashMap<>();
+        city.put("name", "测试企业");
+        city.put("city", "城".repeat(1001));
+        assertThrows(ServiceException.class, () -> service.updateCompanyInfo(2L, city));
         assertEquals("互联网", jdbc.queryForObject("select cmp_industry from t_cmp where cmp_id = 2", String.class));
     }
 

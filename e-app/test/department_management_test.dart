@@ -80,6 +80,7 @@ void main() {
   });
   testWidgets('首页只显示直属部门，行内无操作图标，统计紧凑', (tester) async {
     await mountDepartments(tester, FakeDepartmentSource());
+    expect(tester.widget<AppBar>(find.byType(AppBar)).centerTitle, isFalse);
     expect(row(2), findsOneWidget);
     expect(row(5), findsOneWidget);
     expect(row(3), findsNothing);

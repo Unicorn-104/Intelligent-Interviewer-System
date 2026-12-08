@@ -9,6 +9,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/resource_url.dart';
 import '../../../../core/network/enterprise_api_client.dart';
 import '../models/profile_view_data.dart';
+import 'avatar_camera.dart';
 
 class ProfileAvatar {
   ProfileAvatar({required String name, required Uint8List bytes})
@@ -136,6 +137,13 @@ class ProfileDataSource {
       throw const FormatException('图片读取不完整，请重新选择');
     }
     return ProfileAvatar(name: file.name, bytes: bytes);
+  }
+
+  /// 调用系统相机拍摄头像；取消返回 null。
+  Future<ProfileAvatar?> captureAvatar() async {
+    final captured = await captureAvatarImage();
+    if (captured == null) return null;
+    return ProfileAvatar(name: captured.name, bytes: captured.bytes);
   }
 
   Future<ProfilePreferences> loadPreferences(int userId) async =>

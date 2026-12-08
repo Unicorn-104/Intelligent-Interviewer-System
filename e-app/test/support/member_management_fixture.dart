@@ -61,104 +61,27 @@ List<Map<String, dynamic>> memberFixtures() => [
 ];
 
 class FakeMemberSource extends MemberManagementDataSource {
-  List<MemberRole> customRoles = [];
-  final edits = <MemberRoleEdit>[];
-  bool catalogFails = false;
-  bool canManage = true;
-  int nextRoleId = 1000;
-  @override
-  Future<MemberRoleCatalog> loadRoles() async {
-    if (catalogFails) throw const ApiException('角色加载失败');
-    return MemberRoleCatalog([
-      for (final entry in memberRoles.entries)
-        MemberRole(entry.key, entry.value),
-      ...customRoles,
-    ], canManage: canManage);
-  }
+  int? selfId = 1;
+  String selfAvatar = '';
+  Map<int, String> peerAvatars = const {};
 
   @override
-  Future<Map<String, dynamic>> saveRoles(int id, MemberRoleEdit edit) async {
-    edits.add(edit);
-    // changeRole owns the failure/gate in the existing regression fixture.
-    await changeRole(id, edit.roleId);
-    customRoles.removeWhere((role) => edit.deleteRoleIds.contains(role.id));
-    final ids = <int, int>{};
-    for (final role in edit.createRoles) {
-      final saved = MemberRole(nextRoleId++, role.name, custom: true);
-      customRoles.add(saved);
-      ids[role.id] = saved.id;
-    }
-    final selected = ids[edit.roleId] ?? edit.roleId;
-    final name = (await loadRoles()).names[selected]!;
-    rows = rows
-        .map(
-          (member) => member['userId'] == id
-              ? {...member, 'roleId': selected, 'roleName': name}
-              : member,
-        )
-        .toList();
-    return {'roleId': selected, 'roleName': name};
-  }
+  Future<MemberAvatarHints> loadAvatarHints() async => MemberAvatarHints(
+    currentUserId: selfId,
+    currentAvatar: selfAvatar,
+    peers: peerAvatars,
+  );
 
   List<Map<String, dynamic>> rows = memberFixtures();
   int loads = 0;
-  bool loadFails = false,
-      roleFails = false,
-      statusFails = false,
-      inviteFails = false;
-  Completer<void>? roleGate, statusGate, inviteGate;
+  bool loadFails = false;
   final loadGates = <Completer<List<Map<String, dynamic>>>>[];
-  final roles = <(int, int)>[],
-      statuses = <(int, bool)>[],
-      invites = <Map<String, Object?>>[];
+
   @override
   Future<List<Map<String, dynamic>>> load() async {
     loads++;
     if (loadGates.isNotEmpty) return loadGates.removeAt(0).future;
-    if (loadFails) throw const ApiException('示例成员加载失败');
+    if (loadFails) throw const ApiException('示例招聘团队加载失败');
     return rows.map((member) => Map<String, dynamic>.from(member)).toList();
-  }
-
-  @override
-  Future<void> changeRole(int id, int role) async {
-    roles.add((id, role));
-    await roleGate?.future;
-    if (roleFails) throw const ApiException('角色保存失败');
-    rows = rows
-        .map(
-          (member) =>
-              member['userId'] == id ? {...member, 'roleId': role} : member,
-        )
-        .toList();
-  }
-
-  @override
-  Future<void> changeStatus(int id, bool enabled) async {
-    statuses.add((id, enabled));
-    await statusGate?.future;
-    if (statusFails) throw const ApiException('状态保存失败');
-    rows = rows
-        .map(
-          (member) =>
-              member['userId'] == id ? {...member, 'enabled': enabled} : member,
-        )
-        .toList();
-  }
-
-  @override
-  Future<Map<String, dynamic>> invite(Map<String, Object?> fields) async {
-    invites.add(Map.from(fields));
-    await inviteGate?.future;
-    if (inviteFails) throw const ApiException('账号已存在');
-    rows.add({
-      ...fields,
-      'userId': 20 + invites.length,
-      'jobTitle': '',
-      'enabled': 1,
-    });
-    return {
-      'userId': 20 + invites.length,
-      'initPassword': 'synthetic-only-password',
-    };
   }
 }

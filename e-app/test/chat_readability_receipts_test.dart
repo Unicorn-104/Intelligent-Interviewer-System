@@ -177,7 +177,7 @@ void main() {
       row(2, mine: true, status: 'read'),
       row(3, mine: true),
     ];
-    await tester.tap(find.byKey(const Key('chat-refresh')));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pumpAndSettle();
     expect(find.text('送达'), findsNothing);
     expect(find.text('已读'), findsOneWidget);

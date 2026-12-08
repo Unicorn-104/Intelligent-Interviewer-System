@@ -264,24 +264,21 @@ class JobsPageState extends State<JobsPage> {
     });
     await _load();
     if (!mounted) return;
-    final job = _jobs
-        .where((row) => int.tryParse('${row['posId']}') == id)
-        .firstOrNull;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(milliseconds: 1500),
-        content: Text(
-          id == 0
-              ? '请在岗位列表核对发布结果'
-              : _error == null
-              ? '岗位发布成功，已更新岗位列表'
-              : '岗位已发布，列表加载失败，请刷新',
+    if (id == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(milliseconds: 1500),
+          content: Text('请在岗位列表核对发布结果'),
         ),
-        action: job == null
-            ? null
-            : SnackBarAction(label: '查看岗位', onPressed: () => _openJob(job)),
-      ),
-    );
+      );
+    } else if (_error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1500),
+          content: const Text('岗位已发布，列表加载失败，请刷新'),
+        ),
+      );
+    }
   }
 
   void _filter(int? status) {

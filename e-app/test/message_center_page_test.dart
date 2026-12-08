@@ -193,6 +193,7 @@ Future<void> mountMessages(
   bool chat = false,
   Size size = const Size(430, 900),
   Duration poll = Duration.zero,
+  Map<String, dynamic>? session,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -202,7 +203,11 @@ Future<void> mountMessages(
     MaterialApp(
       theme: AppTheme.light,
       home: chat
-          ? ChatPage(session: sessionJson(), source: source, pollInterval: poll)
+          ? ChatPage(
+              session: session ?? sessionJson(),
+              source: source,
+              pollInterval: poll,
+            )
           : MessageCenterPage(
               source: source,
               assistantSource: FakeEnterpriseAiSource(),
@@ -308,9 +313,21 @@ void main() {
     );
   });
 
+  testWidgets('聊天页右上角只保留通话，不再显示刷新按钮', (tester) async {
+    await mountMessages(tester, FakeMessageSource(), chat: true);
+    expect(find.byKey(const Key('chat-call')), findsOneWidget);
+    expect(find.byKey(const Key('chat-refresh')), findsNothing);
+    expect(find.byTooltip('刷新聊天记录'), findsNothing);
+  });
+
   testWidgets('招聘者资料失败保留文字头像并允许发送，刷新聊天不重复读取资料', (tester) async {
     final source = FakeMessageSource()..recruiterProfileFail = true;
-    await mountMessages(tester, source, chat: true);
+    await mountMessages(
+      tester,
+      source,
+      chat: true,
+      poll: const Duration(seconds: 8),
+    );
     await tester.enterText(find.byType(TextField), '合成招聘者消息');
     await tester.pump();
     await tester.tap(find.byKey(const Key('chat-send')));
@@ -322,7 +339,7 @@ void main() {
       findsOneWidget,
     );
     expect(source.sends, ['合成招聘者消息']);
-    await tester.tap(find.byKey(const Key('chat-refresh')));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pumpAndSettle();
     expect(source.recruiterProfileCalls, 1);
     expect(tester.takeException(), isNull);
@@ -526,7 +543,7 @@ void main() {
       isNull,
     );
     source.historyFail = false;
-    await tester.tap(find.byKey(const Key('chat-refresh')));
+    await tester.tap(find.text('重试加载聊天记录'));
     await tester.pumpAndSettle();
     source.sendFailure = const ApiException('合成发送拒绝', code: 500);
     await tester.enterText(find.byKey(const Key('chat-input')), '保留的消息');

@@ -13,28 +13,33 @@ import 'support/jd_http_fixture.dart';
 Map<String, dynamic> syntheticRequest({
   int id = 1,
   String status = 'pending',
+  String source = 'candidate',
+  String? reason,
+  String? requesterName,
 }) => {
   'requestId': id,
   'appointmentId': 21,
   'status': status,
+  'source': source,
   'candidateName': '合成候选人',
   'positionName': '合成岗位',
   'originalStartTime': '2099-01-02 09:00:00',
   'originalEndTime': '2099-01-02 09:45:00',
   'newStartTime': '2099-01-03 09:00:00',
   'newEndTime': '2099-01-03 09:45:00',
-  'reason': '合成申请原因',
+  'reason': reason ?? '合成申请原因',
   'requestedAt': '2026-10-23 10:00:00',
   'interviewerName': '合成面试官',
+  'requesterName': ?requesterName,
   if (status != 'pending') ...{
-    'reviewNote': '合成审批说明',
+    'reviewNote': source == 'interviewer' ? '面试官直接调整面试安排' : '合成审批说明',
     'reviewedAt': '2026-10-23 11:00:00',
     'reviewerName': '合成HR',
   },
 };
 
 class ReviewFixture extends RescheduleReviewDataSource {
-  final calls = <(String?, int)>[];
+  final calls = <(String?, String?, int)>[];
   final decisions = <(int, String, String?)>[];
   List<RescheduleRequest> rows = [
     RescheduleRequest.fromJson(syntheticRequest()),
@@ -43,22 +48,46 @@ class ReviewFixture extends RescheduleReviewDataSource {
   Completer<RescheduleRequest>? reviewGate;
   final pending = <String, Completer<RescheduleReviewResult>>{};
   bool paginate = false;
+
   @override
-  Future<RescheduleReviewResult> load({String? status, int page = 1}) async {
-    calls.add((status, page));
+  Future<RescheduleReviewResult> load({
+    String? status,
+    String? source,
+    int page = 1,
+  }) async {
+    calls.add((status, source, page));
     if (loadError != null) throw loadError!;
-    if (pending[status] case final gate?) return gate.future;
+    final key = '${status ?? 'all'}|${source ?? 'all'}';
+    if (pending[key] case final gate?) return gate.future;
     final filtered = rows
-        .where((row) => status == null || row.status == status)
+        .where(
+          (row) =>
+              (status == null || row.status == status) &&
+              (source == null || row.source == source),
+        )
         .toList();
     if (paginate) {
       return RescheduleReviewResult(
-        rows: [RescheduleRequest.fromJson(syntheticRequest(id: page))],
+        rows: [
+          RescheduleRequest.fromJson(
+            syntheticRequest(id: page, source: source ?? 'candidate'),
+          ),
+        ],
         total: 2,
       );
     }
     return RescheduleReviewResult(rows: filtered, total: filtered.length);
   }
+
+  @override
+  Future<int> pendingCount({String source = 'candidate'}) async {
+    final result = await load(status: 'pending', source: source);
+    return result.total;
+  }
+
+  @override
+  Future<Map<String, dynamic>> detail(int id, {int? candidateUserId}) async =>
+      syntheticRequest(id: id);
 
   @override
   Future<RescheduleRequest> review(
@@ -96,13 +125,18 @@ void main() {
         'rows': [syntheticRequest()],
         'total': 21,
       };
-      final result = await source.load(status: 'pending', page: 2);
+      final result = await source.load(
+        status: 'pending',
+        source: 'candidate',
+        page: 2,
+      );
       expect(result.total, 21);
       expect(result.rows.single.id, 1);
       final request = http.adapter.requests.single;
       expect(request.path, '/enterprise/interview/reschedule-requests');
       expect(request.queryParameters, {
         'status': 'pending',
+        'source': 'candidate',
         'pageNum': 2,
         'pageSize': 20,
       });
@@ -111,6 +145,39 @@ void main() {
         'Bearer synthetic-token',
       );
     });
+    test('面试官来源使用真实 source 参数，并拒绝服务端未应用筛选', () async {
+      http.adapter.body = {
+        'code': 200,
+        'rows': [
+          syntheticRequest(
+            id: 3,
+            status: 'approved',
+            source: 'interviewer',
+            reason: '面试官发起改期',
+            requesterName: '合成面试官',
+          ),
+        ],
+        'total': 1,
+      };
+      final result = await source.load(source: 'interviewer');
+      expect(result.rows.single.isInterviewer, isTrue);
+      expect(http.adapter.requests.single.queryParameters, {
+        'source': 'interviewer',
+        'pageNum': 1,
+        'pageSize': 20,
+      });
+
+      http.adapter.body = {
+        'code': 200,
+        'rows': [syntheticRequest(source: 'enterprise')],
+        'total': 1,
+      };
+      await expectLater(
+        source.load(source: 'interviewer'),
+        throwsFormatException,
+      );
+    });
+
     test('通过和驳回PUT到专用审批接口，不调用直接改期接口', () async {
       for (final decision in ['approved', 'rejected']) {
         http.adapter.body = {
@@ -212,11 +279,45 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('新顶部无汇总卡和刷新，待审批角标可进入面试官发起记录', (tester) async {
+    final source = ReviewFixture()
+      ..rows.add(
+        RescheduleRequest.fromJson(
+          syntheticRequest(
+            id: 3,
+            status: 'approved',
+            source: 'interviewer',
+            reason: '面试官发起改期',
+            requesterName: '合成面试官',
+          ),
+        ),
+      );
+    await mount(tester, source);
+    expect(find.text('集中处理面试时间变更'), findsNothing);
+    expect(find.byKey(const Key('reschedule-review-refresh')), findsNothing);
+    expect(
+      find.byKey(const Key('reschedule-review-pending-badge')),
+      findsOneWidget,
+    );
+    await tap(tester, 'reschedule-review-interviewer-entry');
+    expect(find.text('面试官发起的改期'), findsOneWidget);
+    expect(find.text('直接生效，仅查看变更记录'), findsOneWidget);
+    expect(
+      find.byKey(const Key('interviewer-reschedule-card-3')),
+      findsOneWidget,
+    );
+    expect(find.text('已生效'), findsOneWidget);
+    expect(find.text('变更说明：面试官直接调整面试安排'), findsOneWidget);
+    expect(find.text('同意'), findsNothing);
+    expect(find.text('拒绝'), findsNothing);
+  });
+
   testWidgets('展示真实返回，不标演示；取消不发请求，通过后刷新真实状态', (tester) async {
     final source = ReviewFixture();
     await mount(tester, source);
     expect(find.text('演示数据'), findsNothing);
-    expect(find.text('合成候选人 · 合成岗位'), findsOneWidget);
+    expect(find.text('合成候选人'), findsOneWidget);
+    expect(find.text('合成岗位'), findsOneWidget);
     await tap(tester, 'reschedule-review-approve-1');
     expect(source.decisions, isEmpty);
     await tester.tap(find.text('取消'));
@@ -270,7 +371,7 @@ void main() {
     await mount(tester, source);
     await tap(tester, 'reschedule-review-approve-1');
     await tap(tester, 'reschedule-review-confirm');
-    expect(find.text('合成时段冲突'), findsOneWidget);
+    expect(find.textContaining('合成时段冲突'), findsWidgets);
     final restore = find.widgetWithText(TextButton, '人工核对后恢复操作');
     expect(tester.widget<TextButton>(restore).onPressed, isNull);
     await tap(tester, 'reschedule-review-check-1');
@@ -279,7 +380,9 @@ void main() {
     await tester.tap(restore);
     await tester.pumpAndSettle();
     expect(source.decisions, hasLength(1));
-    await tester.tap(find.text('已核对，恢复操作'));
+    await tester.tap(
+      find.byKey(const Key('reschedule-review-restore-confirm')),
+    );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('reschedule-review-approve-1')),
@@ -291,22 +394,22 @@ void main() {
   testWidgets('状态切换隔离迟到响应，关闭后不setState', (tester) async {
     final source = ReviewFixture();
     await mount(tester, source);
-    source.pending['pending'] = Completer<RescheduleReviewResult>();
+    source.pending['pending|candidate'] = Completer<RescheduleReviewResult>();
     await tester.tap(find.byKey(const Key('reschedule-review-filter-1')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('reschedule-review-filter-2')));
     await tester.pumpAndSettle();
-    expect(find.text('暂无改期申请'), findsOneWidget);
-    source.pending['pending']!.complete(
+    expect(find.text('暂无已同意记录'), findsOneWidget);
+    source.pending['pending|candidate']!.complete(
       RescheduleReviewResult(rows: source.rows, total: 1),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('reschedule-review-card-1')), findsNothing);
-    source.pending['rejected'] = Completer<RescheduleReviewResult>();
+    source.pending['rejected|candidate'] = Completer<RescheduleReviewResult>();
     await tester.tap(find.byKey(const Key('reschedule-review-filter-3')));
     await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
-    source.pending['rejected']!.complete(
+    source.pending['rejected|candidate']!.complete(
       const RescheduleReviewResult(rows: [], total: 0),
     );
     await tester.pumpAndSettle();
@@ -315,17 +418,21 @@ void main() {
   testWidgets('分页、错误重试和真实空态均可达', (tester) async {
     final source = ReviewFixture()..loadError = const ApiException('合成错误');
     await mount(tester, source);
-    expect(find.text('审批记录加载失败'), findsOneWidget);
+    expect(find.text('改期申请加载失败'), findsOneWidget);
     source.loadError = null;
     source.paginate = true;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     await tap(tester, 'reschedule-review-more');
-    expect(source.calls.last, (null, 2));
+    expect(source.calls, contains((null, 'candidate', 2)));
     expect(find.byKey(const Key('reschedule-review-card-2')), findsOneWidget);
     source.paginate = false;
     source.rows = [];
-    await tap(tester, 'reschedule-review-refresh');
+    await tester.tap(find.byKey(const Key('reschedule-review-filter-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无待审批申请'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reschedule-review-filter-0')));
+    await tester.pumpAndSettle();
     expect(find.text('暂无改期申请'), findsOneWidget);
   });
   for (final size in [const Size(320, 700), const Size(900, 420)]) {

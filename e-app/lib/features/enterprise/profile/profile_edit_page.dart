@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/media/gallery_saver.dart';
 import '../../../theme/app_theme.dart';
 import 'data/profile_data_source.dart';
 import 'models/profile_view_data.dart';
+import 'widgets/avatar_preview_page.dart';
 import 'widgets/profile_avatar_view.dart';
 
 /// 个人资料总览：微信式分组列表，逐项进入独立页面编辑，保存即生效。
@@ -25,7 +27,7 @@ class ProfileEditPage extends StatefulWidget {
 
 class _ProfileEditPageState extends State<ProfileEditPage> {
   late Map<String, Object?> _values;
-  bool _avatarUploading = false, _changed = false, _leaving = false;
+  bool _changed = false, _leaving = false;
   String? _avatarUrl;
 
   @override
@@ -64,28 +66,38 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     Navigator.pop(context, _changed);
   }
 
-  Future<void> _avatar() async {
-    if (_avatarUploading) return;
-    setState(() => _avatarUploading = true);
-    try {
-      final file = await widget.source.pickAvatar();
-      if (!mounted || file == null) return;
-      final path = await widget.source.uploadAvatar(file);
-      if (!mounted) return;
-      setState(() {
-        _avatarUrl = widget.source.avatarUrl(path);
-        _changed = true;
-      });
-      _message('头像已更新');
-    } catch (error) {
-      if (mounted) _message(profileError(error));
-    } finally {
-      if (mounted) setState(() => _avatarUploading = false);
-    }
+  Future<void> _openAvatarPreview() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AvatarPreviewPage(
+          title: '头像',
+          name: widget.profile.name,
+          imageUrl:
+              _avatarUrl ?? widget.source.avatarUrl(widget.profile.avatar),
+          onPickImage: _changeAvatar,
+        ),
+      ),
+    );
   }
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  Future<String?> _changeAvatar(AvatarPickSource source) async {
+    final file = source == AvatarPickSource.camera
+        ? await widget.source.captureAvatar()
+        : await widget.source.pickAvatar();
+    if (file == null) return null;
+    final path = await widget.source.uploadAvatar(file);
+    final url = widget.source.avatarUrl(path);
+    if (url == null) {
+      throw const AvatarActionException('头像地址无效，请刷新资料后重试');
+    }
+    if (mounted) {
+      setState(() {
+        _avatarUrl = url;
+        _changed = true;
+      });
+    }
+    return url;
+  }
 
   Future<void> _openField(String field) async {
     switch (field) {
@@ -214,26 +226,18 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             _row(
               key: const Key('profile-avatar'),
               label: '头像',
-              onTap: _avatar,
+              onTap: _openAvatarPreview,
               trailing: SizedBox(
                 width: 40,
                 height: 40,
-                child: _avatarUploading
-                    ? const Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : ProfileAvatarView(
-                        name: widget.profile.name,
-                        url:
-                            _avatarUrl ??
-                            widget.source.avatarUrl(widget.profile.avatar),
-                        revision: _avatarUrl == null ? 0 : 1,
-                        size: 40,
-                      ),
+                child: ProfileAvatarView(
+                  name: widget.profile.name,
+                  url:
+                      _avatarUrl ??
+                      widget.source.avatarUrl(widget.profile.avatar),
+                  revision: _avatarUrl == null ? 0 : 1,
+                  size: 40,
+                ),
               ),
               valueGap: 4,
             ),
@@ -490,7 +494,8 @@ class _ProfileTextEditPageState extends State<_ProfileTextEditPage> {
                   child: TextField(
                     key: const Key('profile-field-input'),
                     controller: _input,
-                    autofocus: true,
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     enabled: !_saving,
                     maxLength: widget.maxLength,
                     maxLines: widget.multiline ? 5 : 1,
@@ -501,6 +506,9 @@ class _ProfileTextEditPageState extends State<_ProfileTextEditPage> {
                     style: const TextStyle(color: AppColors.ink, fontSize: 16),
                     decoration: InputDecoration(
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
                       hintText: widget.hint,
                       counterText: '',
                       isDense: true,

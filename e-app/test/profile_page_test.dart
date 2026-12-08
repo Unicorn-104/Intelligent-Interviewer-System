@@ -501,6 +501,29 @@ void main() {
     expect(find.byType(ProfilePasswordDialog), findsNothing);
     expect(find.byType(ChangePasswordPage), findsNothing);
   });
+  testWidgets('个人资料编辑页进入不自动聚焦，点击输入框才聚焦且点击外部收起', (tester) async {
+    final source = FakeProfileSource();
+    await mountProfile(tester, source);
+    await profileTap(tester, find.byKey(const Key('profile-business-card')));
+    await openField(tester, 'profile-edit-nickName');
+    final field = find.byKey(const Key('profile-field-input'));
+    final decoration = tester.widget<TextField>(field).decoration;
+    expect(decoration?.enabledBorder, InputBorder.none);
+    expect(decoration?.focusedBorder, InputBorder.none);
+    EditableText editable() => tester.widget<EditableText>(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    );
+    expect(editable().focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(editable().focusNode.hasFocus, isTrue);
+    await tester.tapAt(const Offset(200, 700));
+    await tester.pumpAndSettle();
+    expect(editable().focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('通知偏好保存后重新进入可回读，切换偏好不会覆盖其他选项', (tester) async {
     final source = FakeProfileSource();
     await mountProfile(tester, source);
@@ -512,7 +535,21 @@ void main() {
     await tester.pumpAndSettle();
     await profileTap(tester, find.byKey(const Key('profile-tab-1')));
     await profileTap(tester, find.byKey(const Key('profile-pref-duration')));
-    expect(find.byKey(const Key('profile-duration-input')), findsOneWidget);
+    final duration = find.byKey(const Key('profile-duration-input'));
+    expect(duration, findsOneWidget);
+    final durationDecoration = tester.widget<TextField>(duration).decoration;
+    expect(durationDecoration?.enabledBorder, InputBorder.none);
+    expect(durationDecoration?.focusedBorder, InputBorder.none);
+    EditableText durationInput() => tester.widget<EditableText>(
+      find.descendant(of: duration, matching: find.byType(EditableText)),
+    );
+    expect(durationInput().focusNode.hasFocus, isFalse);
+    await tester.tap(duration);
+    await tester.pumpAndSettle();
+    expect(durationInput().focusNode.hasFocus, isTrue);
+    await tester.tapAt(const Offset(200, 800));
+    await tester.pumpAndSettle();
+    expect(durationInput().focusNode.hasFocus, isFalse);
     await tester.enterText(
       find.byKey(const Key('profile-duration-input')),
       '4',
@@ -555,6 +592,13 @@ void main() {
     expect(find.byType(ProfileEditPage), findsOneWidget);
     expect(find.text('个人资料'), findsOneWidget);
     await profileTap(tester, find.byKey(const Key('profile-avatar')));
+    expect(find.text('头像'), findsOneWidget);
+    expect(find.byKey(const Key('avatar-preview-more')), findsOneWidget);
+    await profileTap(tester, find.byKey(const Key('avatar-preview-more')));
+    expect(find.byKey(const Key('avatar-action-camera')), findsOneWidget);
+    expect(find.byKey(const Key('avatar-action-gallery')), findsOneWidget);
+    expect(find.byKey(const Key('avatar-action-save')), findsNothing);
+    await profileTap(tester, find.byKey(const Key('avatar-action-gallery')));
     expect(source.picks, 1);
     expect(source.uploads, 0);
     source.picked = ProfileAvatar(
@@ -562,13 +606,21 @@ void main() {
       bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]),
     );
     source.uploadFails = true;
-    await profileTap(tester, find.byKey(const Key('profile-avatar')));
+    await profileTap(tester, find.byKey(const Key('avatar-preview-more')));
+    await profileTap(tester, find.byKey(const Key('avatar-action-gallery')));
     expect(find.text('合成上传失败'), findsOneWidget);
     expect(source.loads, 1);
     source.uploadFails = false;
-    await profileTap(tester, find.byKey(const Key('profile-avatar')));
+    await profileTap(tester, find.byKey(const Key('avatar-preview-more')));
+    await profileTap(tester, find.byKey(const Key('avatar-action-gallery')));
     expect(source.uploads, 2);
     expect(source.loads, 1);
+    await profileTap(tester, find.byKey(const Key('avatar-preview-more')));
+    await tester.tap(find.byKey(const Key('avatar-action-cancel')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileEditPage), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(source.loads, 2);
@@ -651,7 +703,7 @@ void main() {
       tester.getTopLeft(management).dy - tester.getBottomLeft(card).dy,
       inInclusiveRange(0, 20),
     );
-    for (final name in ['部门管理', '成员管理', '通知模板', '集成配置']) {
+    for (final name in ['部门管理', '招聘团队', '通知模板', '集成配置']) {
       expect(find.byKey(ValueKey('profile-management-$name')), findsOneWidget);
     }
     expect(find.text('Web 端查看'), findsNothing);
@@ -707,7 +759,7 @@ void main() {
       await mountProfile(tester, FakeProfileSource(), size: Size(width, 1000));
       expect(find.byKey(const Key('profile-management-row')), findsOneWidget);
       final entries = [
-        for (final name in ['部门管理', '成员管理', '通知模板', '集成配置'])
+        for (final name in ['部门管理', '招聘团队', '通知模板', '集成配置'])
           find.byKey(ValueKey('profile-management-$name')),
       ];
       final firstTop = tester.getTopLeft(entries.first).dy;
@@ -752,7 +804,7 @@ void main() {
     testWidgets('我的和独立编辑页在 $size 与键盘场景下无溢出', (tester) async {
       await mountProfile(tester, FakeProfileSource(), size: size);
       expect(tester.takeException(), isNull);
-      for (final name in ['部门管理', '成员管理', '通知模板', '集成配置']) {
+      for (final name in ['部门管理', '招聘团队', '通知模板', '集成配置']) {
         final entry = find.byKey(ValueKey('profile-management-$name'));
         await tester.scrollUntilVisible(
           entry,

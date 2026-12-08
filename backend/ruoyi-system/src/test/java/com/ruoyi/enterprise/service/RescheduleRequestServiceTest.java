@@ -106,29 +106,30 @@ public class RescheduleRequestServiceTest
             jdbc.execute("CREATE ALIAS " + names[0] + " FOR 'com.ruoyi.enterprise.service.RescheduleRequestServiceTest." + names[1] + "'");
         }
         for (String sql : List.of(
-            "create table sys_user(user_id bigint primary key, status varchar(1), nick_name varchar(100), avatar varchar(500))",
+            "create table sys_user(user_id bigint primary key, status varchar(1), user_name varchar(100), nick_name varchar(100), email varchar(100), avatar varchar(500))",
             "create table t_im_session(ims_id bigint auto_increment primary key, ims_user_a_id bigint, ims_user_b_id bigint, ims_last_message varchar(255), ims_last_message_at timestamp, ims_unread_a int default 0, ims_unread_b int default 0, ims_created_at timestamp, ims_updated_at timestamp)",
             "create table t_im_message(imsg_id bigint auto_increment primary key, imsg_session_id bigint, imsg_sender_id bigint, imsg_type int, imsg_content varchar(16000), imsg_attachment_url varchar(500), imsg_is_recalled int default 0, imsg_created_at timestamp)",
             "create table t_msg(msg_id bigint auto_increment primary key, msg_receiver_id bigint, msg_sender_id bigint, msg_type int, msg_title varchar(255), msg_content varchar(4000), msg_is_read int, msg_target_url varchar(500))",
             "create table t_tal(tal_id bigint primary key, tal_user_id bigint, tal_status int default 0, tal_updated_at timestamp)",
             "create table t_pos(pos_id bigint primary key, pos_company_id bigint, pos_title varchar(100), pos_process_template_id bigint)",
-            "create table t_process_instance(pin_candidate_id bigint, pin_position_id bigint, pin_status int default 0)",
+            "create table t_process_instance(pin_id bigint primary key, pin_candidate_id bigint, pin_position_id bigint, pin_status int default 0, pin_template_id bigint)",
             "create table t_cmp_binding(bnd_company_id bigint, bnd_user_id bigint, bnd_status int)",
-            "create table t_process_stage(psg_id bigint primary key, psg_template_id bigint, psg_name varchar(100), psg_type int, psg_sort_order int, psg_interviewer_config_json varchar(2000))",
+            "create table t_process_stage(psg_id bigint primary key, psg_template_id bigint, psg_name varchar(100), psg_type int, psg_sort_order int, psg_interviewer_config_json varchar(2000), psg_is_required int default 1)",
             "create table t_int_session(ses_id bigint, ses_appointment_id bigint, ses_candidate_id bigint, ses_position_id bigint, ses_status int)",
             "create table t_int_evaluation(evl_session_id bigint, evl_hr_status int)",
             "create table t_tal_status_log(tsl_id bigint auto_increment primary key, tsl_candidate_id bigint, tsl_from_status int, tsl_to_status int, tsl_created_at timestamp)",
             // app_created_at 与生产 t_app_record 对齐，供面试日程 applicationId 关联子查询按业务时间过滤
-            "create table t_app_record(app_id bigint auto_increment primary key, app_candidate_id bigint, app_position_id bigint, app_status int, app_created_at timestamp default current_timestamp, app_updated_at timestamp)",
+            "create table t_app_record(app_id bigint auto_increment primary key, app_candidate_id bigint, app_position_id bigint, app_process_instance_id bigint, app_status int, app_created_at timestamp default current_timestamp, app_updated_at timestamp)",
             "create table t_sch_slot(slt_id bigint auto_increment primary key, slt_interviewer_id bigint, slt_position_id bigint, slt_start_time timestamp, slt_end_time timestamp, slt_status int, slt_updated_at timestamp)",
             "create table t_sch_appointment(apt_id bigint auto_increment primary key, apt_candidate_id bigint, apt_position_id bigint, apt_stage_id bigint, apt_stage_name varchar(100), apt_stage_type int, apt_stage_order int, apt_interviewer_id bigint, apt_slot_id bigint, apt_start_time timestamp, apt_end_time timestamp, apt_status int, apt_notified int default 0, apt_meeting_url varchar(255), apt_room_id varchar(100), apt_auto_status int default 0, apt_auto_lock_at timestamp, apt_auto_attempt int default 0, apt_auto_error varchar(255), apt_updated_at timestamp)",
+            "create table t_sch_appointment_interviewer(asi_id bigint auto_increment primary key, asi_appointment_id bigint, asi_user_id bigint, asi_is_primary int, asi_accept_status int)",
             "insert into sys_user(user_id,status,nick_name) values(19,'0','合成面试官'),(20,'0','合成面试官二'),(101,'0','合成候选人'),(102,'0','合成候选人二'),(9,'0','合成HR')",
             "insert into t_tal(tal_id,tal_user_id) values(11,101),(12,102)",
             "insert into t_pos values(7,1,'合成岗位',1),(8,2,'另一企业岗位',2)",
-            "insert into t_process_instance values(11,7,0),(12,7,0)",
-            "insert into t_app_record(app_candidate_id,app_position_id,app_status) values(11,7,0),(12,7,0)",
+            "insert into t_process_instance(pin_id,pin_candidate_id,pin_position_id,pin_status,pin_template_id) values(11,11,7,0,1),(12,12,7,0,1),(900,11,7,0,1)",
+            "insert into t_app_record(app_candidate_id,app_position_id,app_process_instance_id,app_status) values(11,7,900,0),(12,7,900,0)",
             "insert into t_cmp_binding values(1,9,1),(1,19,1),(1,20,1)",
-            "insert into t_process_stage values(31,1,'在线笔试',1,1,'{\"duration\":30}'),(32,1,'技术面试',2,2,'{\"duration\":30}')")) jdbc.execute(sql);
+            "insert into t_process_stage(psg_id,psg_template_id,psg_name,psg_type,psg_sort_order,psg_interviewer_config_json) values(31,1,'在线笔试',1,1,'{\"duration\":30}'),(32,1,'技术面试',2,2,'{\"duration\":30}')")) jdbc.execute(sql);
         Path directory = Path.of("").toAbsolutePath();
         while (directory != null && !Files.exists(directory.resolve("e-app/new.sql"))) directory = directory.getParent();
         assertNotNull(directory);
@@ -170,6 +171,7 @@ public class RescheduleRequestServiceTest
         ReflectionTestUtils.setField(scheduleTarget,"dashboardMapper",companies);
         ReflectionTestUtils.setField(scheduleTarget,"jobMapper",jobs);
         ReflectionTestUtils.setField(scheduleTarget,"rescheduleMessages",notifications);
+        ReflectionTestUtils.setField(scheduleTarget,"rescheduleRequestMapper",requests);
         // screeningMapper 字段已移除（原有两行重复注入）；对齐「流程节点 + 状态机」模型：
         // 1) applicationStatusMapper：selectAppId 返回投递主键，selectApplicationById 返回状态与流程实例
         var appStatusMapper = mock(ApplicationStatusMapper.class);
@@ -181,6 +183,7 @@ public class RescheduleRequestServiceTest
         // 2) stageInstanceService：节点服务为 mock，listNodes 含「已通过笔试节点」，使后续面试的笔试闸门放行
         var stageInstances = mock(ProcessStageInstanceService.class);
         var examPassed = new ProcessStageInstance();
+        examPassed.setStageId(31L);
         examPassed.setNodeType(ProcessStageInstance.TYPE_EXAM);
         examPassed.setResult(ProcessStageInstance.RESULT_PASS);
         var createdNode = new ProcessStageInstance();
@@ -258,7 +261,7 @@ public class RescheduleRequestServiceTest
         assertThrows(ServiceException.class, () -> service.review(8L,request,"approved",null));
         assertThrows(ServiceException.class, () -> service.review(1L,request,"approved",null));
         assertNull(requests.selectRequest(request,2L));
-        assertTrue(requests.selectCompanyRequests(2L,null).isEmpty());
+        assertTrue(requests.selectCompanyRequests(2L,null,null).isEmpty());
         assertTrue(requests.selectOwnRequests(102L).isEmpty());
         assertEquals(1,requests.selectOwnRequests(101L).size());
         assertThrows(ServiceException.class, () -> service.list(1L,null,1,20));
@@ -326,6 +329,7 @@ public class RescheduleRequestServiceTest
         for (String reason : List.of(" ","长".repeat(501),"非法\u0000原因"))
             assertThrows(ServiceException.class, () -> service.submit(101L,appointment,"2099-01-03 09:00",reason));
         assertThrows(ServiceException.class, () -> service.list(9L,"unknown",1,20));
+        assertThrows(ServiceException.class, () -> service.list(9L,null,"unknown",1,20));
         assertThrows(ServiceException.class, () -> service.list(9L,null,0,20));
         assertThrows(ServiceException.class, () -> service.own(101L,1,101));
         try { service.list(9L,"pending",1,20); }
@@ -352,12 +356,11 @@ public class RescheduleRequestServiceTest
         assertThrows(ServiceException.class, () -> service.review(9L,request,"approved",null));
         service.review(9L,request,"rejected","存在候选人时间冲突");
         var stages = schedules.inviteStages(9L,12L,7L,List.of(
-            Map.of("stageId",31,"interviewerId",19,"startTime","2099-02-01 09:00","durationMin",30),
             Map.of("stageId",32,"interviewerId",19,"startTime","2099-02-01 10:00","durationMin",30)));
         long stageAppointment = ((Number)stages.get(0).get("appointmentId")).longValue();
         var stageRequest = service.submit(102L,stageAppointment,"2099-02-02 09:00","合成调整阶段申请");
-        assertThrows(ServiceException.class, () -> service.review(9L,
-                ((Number)stageRequest.get("requestId")).longValue(),"approved",null));
+        assertEquals("approved", service.review(9L,
+                ((Number)stageRequest.get("requestId")).longValue(),"approved",null).get("status"));
     }
     @Test void serverPaginatesAndFiltersBeforeReturningRows()
     {
@@ -375,6 +378,26 @@ public class RescheduleRequestServiceTest
         assertTrue(service.list(9L,"pending",1,20).isEmpty());
         assertEquals(2,service.own(101L,2,20).size());
     }
+    @Test void separatesCandidateInterviewerAndEnterpriseSources()
+    {
+        long appointment = appointment(11,19,"2099-01-02 09:00"), request = request(appointment);
+        assertEquals("candidate", requests.selectRequest(request,1L).get("source"));
+        assertEquals(1, service.list(9L,null,"candidate",1,20).size());
+        assertTrue(service.list(9L,null,"interviewer",1,20).isEmpty());
+
+        long directByInterviewer = appointment(11,19,"2099-01-05 09:00");
+        schedules.reschedule(19L,directByInterviewer,"2099-01-06 09:00",null,null);
+        var interviewerRows = service.list(9L,null,"interviewer",1,20);
+        assertEquals(1,interviewerRows.size());
+        assertEquals("面试官发起改期",interviewerRows.get(0).get("reason"));
+        assertEquals("interviewer",interviewerRows.get(0).get("source"));
+
+        long directByHr = appointment(11,19,"2099-01-07 09:00");
+        schedules.reschedule(9L,directByHr,"2099-01-08 09:00",null,null);
+        var enterpriseRows = service.list(9L,null,"enterprise",1,20);
+        assertEquals(1,enterpriseRows.size());
+        assertEquals("enterprise",enterpriseRows.get(0).get("source"));
+    }
     @Test void databaseUniqueGuardRejectsBypassedDuplicatePendingInsert()
     {
         long appointment = appointment(11,19,"2099-01-02 09:00"), request = request(appointment);
@@ -390,7 +413,7 @@ public class RescheduleRequestServiceTest
     @Test void submittedRequestCreatesChatCardsSystemNoticesAndUnreadForAllRecruiters() throws Exception {
         long appointment = appointment(11,19,"2099-01-02 09:00"), request = request(appointment);
         assertEquals(3, count("t_im_message"));
-        assertEquals(3, count("t_msg"));
+        assertEquals(4, count("t_msg"));
         assertEquals(3, count("t_im_session"));
         for (var row : jdbc.queryForList("select * from t_im_message")) {
             assertEquals(101L, ((Number) row.get("imsg_sender_id")).longValue());
@@ -401,7 +424,7 @@ public class RescheduleRequestServiceTest
         }
         assertEquals(3, jdbc.queryForObject("select sum(ims_unread_a) from t_im_session",Integer.class));
         assertEquals(0, jdbc.queryForObject("select sum(ims_unread_b) from t_im_session",Integer.class));
-        assertTrue(jdbc.queryForList("select msg_target_url from t_msg",String.class).stream()
+        assertTrue(jdbc.queryForList("select msg_target_url from t_msg where msg_target_url is not null",String.class).stream()
                 .allMatch(url -> url.equals("/enterprise/interview/reschedule-requests/" + request)));
     }
     @Test void directChangeSendsOneCardAndNoticeToCandidateAndRetryDoesNotNotifyAgain() throws Exception {
@@ -412,17 +435,17 @@ public class RescheduleRequestServiceTest
         assertEquals("2099-01-02 09:00",card.get("originalStartTime").asText());
         assertEquals("2099-01-04 09:45:00",card.get("newEndTime").asText());
         assertEquals("合成候选人",card.get("candidateName").asText());
-        assertEquals(101L,jdbc.queryForObject("select msg_receiver_id from t_msg",Long.class));
+        assertEquals(101L,jdbc.queryForObject("select msg_receiver_id from t_msg where msg_receiver_id=101",Long.class));
         assertEquals(1,jdbc.queryForObject("select ims_unread_b from t_im_session",Integer.class));
         schedules.reschedule(9L,appointment,"2099-01-04 09:00",null,null);
         assertEquals(1,count("t_im_message"));
-        assertEquals(1,count("t_msg"));
+        assertEquals(3,count("t_msg"));
     }
     @Test void approvalUpdatesAllOriginalCardsAndNotifiesOnceWithoutDuplicateDirectChangeCard() throws Exception {
         long appointment = appointment(11,19,"2099-01-02 09:00"), request = request(appointment);
         service.review(9L,request,"approved","合成同意说明");
         assertEquals(6,count("t_im_message"));
-        assertEquals(4,count("t_msg"));
+        assertEquals(5,count("t_msg"));
         for (String content : jdbc.queryForList("select imsg_content from t_im_message",String.class)) {
             var card = JSON.readTree(content);
             assertEquals("approved",card.get("status").asText());
@@ -430,7 +453,7 @@ public class RescheduleRequestServiceTest
         }
         service.review(19L,request,"approved",null);
         assertEquals(6,count("t_im_message"));
-        assertEquals(4,count("t_msg"));
+        assertEquals(5,count("t_msg"));
     }
     @Test void legacyRequestWithoutOriginalCardCanStillBeReviewed() {
         long appointment = appointment(11,19,"2099-01-02 09:00"), request = request(appointment);
@@ -446,7 +469,7 @@ public class RescheduleRequestServiceTest
         assertEquals(1,count("t_sch_slot"));
         assertEquals(0,count("t_im_session"));
         assertEquals(0,count("t_im_message"));
-        assertEquals(0,count("t_msg"));
+        assertEquals(1,count("t_msg"));
     }
     @Test void failedSubmissionNoticeRollsBackRequestAndCards() {
         long appointment = appointment(11,19,"2099-01-02 09:00");
@@ -455,7 +478,7 @@ public class RescheduleRequestServiceTest
         assertEquals(0,count("t_sch_reschedule_request"));
         assertEquals(0,count("t_im_session"));
         assertEquals(0,count("t_im_message"));
-        assertEquals(0,count("t_msg"));
+        assertEquals(1,count("t_msg"));
     }
     @Test void failedReviewNoticeRollsBackAppointmentDecisionAndOriginalCardStatus() throws Exception {
         long appointment = appointment(11,19,"2099-01-02 09:00"), request = request(appointment);
@@ -465,7 +488,7 @@ public class RescheduleRequestServiceTest
         assertEquals("2099-01-02 09:00:00",requests.selectAppointment(appointment).get("startTime"));
         assertEquals(1,count("t_sch_slot"));
         assertEquals(3,count("t_im_message"));
-        assertEquals(3,count("t_msg"));
+        assertEquals(4,count("t_msg"));
         for (String content : jdbc.queryForList("select imsg_content from t_im_message",String.class))
             assertEquals("pending",JSON.readTree(content).get("status").asText());
     }

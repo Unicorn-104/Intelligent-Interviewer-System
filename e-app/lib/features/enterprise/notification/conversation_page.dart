@@ -69,6 +69,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   int? _id;
   int? get _peerId => messageId(widget.session['peerId']);
   bool get _fromDiscovery => widget.session['fromTalentDiscovery'] == true;
+
+  /// 成员管理发起的同企业成员聊天：无候选人岗位上下文，也不进入求职者资料。
+  bool get _fromMemberManagement =>
+      widget.session['fromMemberManagement'] == true;
+  bool get _directPeerChat => _fromDiscovery || _fromMemberManagement;
   ChatContext? _chatContext;
   ChatJob? _selectedJob;
   bool _contextLoading = true, _openingCandidate = false;
@@ -77,7 +82,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   String? _recruiterAvatarUrl;
   String get _peerName => messageText(
     widget.session['peerName'],
-    messageText(widget.session['name'], '求职者'),
+    messageText(widget.session['name'], _fromMemberManagement ? '企业成员' : '求职者'),
   );
   bool _loading = true,
       _fetching = false,
@@ -153,7 +158,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Future<void> _loadContext() async {
-    if (_fromDiscovery) {
+    if (_directPeerChat) {
       setState(() {
         _contextLoading = false;
         _contextError = null;
@@ -241,6 +246,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Future<void> _showCandidate() async {
+    if (_fromMemberManagement) return;
     if (_fromDiscovery && _peerId != null) {
       await Navigator.push<void>(
         context,
@@ -320,25 +326,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _peerAvatar(String key, {double size = 36}) => Semantics(
-    button: true,
-    label: '查看$_peerName的求职者资料',
-    child: Tooltip(
-      message: '查看求职者资料',
-      child: InkWell(
-        key: ValueKey(key),
-        onTap: _openCandidate,
-        borderRadius: BorderRadius.circular(24),
-        child: MessageAvatar(
-          size: size,
-          name: _peerName,
-          url: widget.source.avatarUrl(
-            messageText(widget.session['peerAvatar'], ''),
+  Widget _peerAvatar(String key, {double size = 36}) {
+    final canOpenProfile = !_fromMemberManagement;
+    return Semantics(
+      button: canOpenProfile,
+      label: canOpenProfile ? '查看$_peerName的求职者资料' : _peerName,
+      child: Tooltip(
+        message: canOpenProfile ? '查看求职者资料' : '企业成员',
+        child: InkWell(
+          key: ValueKey(key),
+          onTap: canOpenProfile ? _openCandidate : null,
+          borderRadius: BorderRadius.circular(24),
+          child: MessageAvatar(
+            size: size,
+            name: _peerName,
+            url: widget.source.avatarUrl(
+              messageText(widget.session['peerAvatar'], ''),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> _loadQuick() async {
     if (_id == null && _peerId == null) return;
@@ -734,12 +743,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           onPressed: _peerId == null || _startingCall ? null : _openCallMenu,
           icon: const Icon(Icons.videocam_outlined),
         ),
-        IconButton(
-          key: const Key('chat-refresh'),
-          tooltip: '刷新聊天记录',
-          onPressed: _fetching || _sending ? null : () => _load(),
-          icon: const Icon(Icons.refresh),
-        ),
       ],
     ),
     body: SafeArea(
@@ -751,7 +754,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               MediaQuery.viewInsetsOf(context).bottom > 0;
           return Column(
             children: [
-              if (!_fromDiscovery)
+              if (!_directPeerChat)
                 ChatJobCard(
                   compact: compact || _composerExpanded,
                   loading: _contextLoading,
@@ -838,7 +841,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                     vertical: 40,
                                   ),
                                   child: Text(
-                                    _fromDiscovery && _id == null
+                                    _directPeerChat && _id == null
                                         ? '发送第一条消息，开始与$_peerName沟通'
                                         : '暂无聊天记录',
                                     textAlign: TextAlign.center,

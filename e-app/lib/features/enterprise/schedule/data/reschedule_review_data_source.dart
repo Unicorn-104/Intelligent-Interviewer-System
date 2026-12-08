@@ -53,6 +53,12 @@ class RescheduleRequest {
       '2' || 'rejected' => 'rejected',
       _ => throw const FormatException('改期审批状态不正确'),
     };
+    final source = switch ('${row['source']}'.toLowerCase()) {
+      'candidate' => 'candidate',
+      'interviewer' => 'interviewer',
+      'enterprise' => 'enterprise',
+      _ => throw const FormatException('改期来源不正确'),
+    };
     return RescheduleRequest(
       id: id('requestId'),
       appointmentId: id('appointmentId'),
@@ -68,9 +74,7 @@ class RescheduleRequest {
       reason: requiredText('reason'),
       requestedAt: time('requestedAt'),
       interviewerName: row['interviewerName']?.toString() ?? '未填写姓名',
-      source: row['source']?.toString() == 'enterprise'
-          ? 'enterprise'
-          : 'candidate',
+      source: source,
       requesterName: row['requesterName']?.toString(),
       reviewNote: row['reviewNote']?.toString(),
       reviewerName: row['reviewerName']?.toString(),
@@ -92,6 +96,17 @@ class RescheduleRequest {
   final String source;
   final String? requesterName;
   final String? reviewNote, reviewerName, reviewedAt;
+
+  bool get isCandidate => source == 'candidate';
+  bool get isInterviewer => source == 'interviewer';
+  bool get isEnterprise => source == 'enterprise';
+
+  String get changeNote {
+    final note = reviewNote?.trim();
+    if (note != null && note.isNotEmpty && !note.contains('企业')) return note;
+    if (isInterviewer) return '面试官直接调整面试时间';
+    return note != null && note.isNotEmpty ? note : reason;
+  }
 }
 
 class RescheduleReviewResult {
@@ -105,14 +120,21 @@ class RescheduleReviewDataSource {
     : _client = client ?? EnterpriseApiClient();
   final EnterpriseApiClient _client;
 
-  Future<RescheduleReviewResult> load({String? status, int page = 1}) async {
+  Future<RescheduleReviewResult> load({
+    String? status,
+    String? source,
+    int page = 1,
+  }) async {
     if (page < 1 ||
         (status != null &&
-            !['pending', 'approved', 'rejected'].contains(status))) {
-      throw const FormatException('审批筛选参数不正确');
+            !['pending', 'approved', 'rejected'].contains(status)) ||
+        (source != null &&
+            !['candidate', 'interviewer', 'enterprise'].contains(source))) {
+      throw const FormatException('改期筛选参数不正确');
     }
     final query = <String, Object?>{'pageNum': page, 'pageSize': 20};
     if (status != null) query['status'] = status;
+    if (source != null) query['source'] = source;
     final response = await _client.get(
       '/enterprise/interview/reschedule-requests',
       query: query,
@@ -120,20 +142,23 @@ class RescheduleReviewDataSource {
     final rows = response['rows'];
     final total = int.tryParse('${response['total']}');
     if (rows is! List || total == null || total < 0 || total < rows.length) {
-      throw const FormatException('审批列表响应格式不正确');
+      throw const FormatException('改期申请列表响应格式不正确');
     }
     final parsed = rows.map((row) {
-      if (row is! Map) throw const FormatException('审批记录响应格式不正确');
+      if (row is! Map) throw const FormatException('改期记录响应格式不正确');
       return RescheduleRequest.fromJson(Map<String, dynamic>.from(row));
     }).toList();
     if (status != null && parsed.any((row) => row.status != status)) {
       throw const FormatException('服务器未应用审批筛选条件');
     }
+    if (source != null && parsed.any((row) => row.source != source)) {
+      throw const FormatException('服务器未应用改期来源筛选条件');
+    }
     return RescheduleReviewResult(rows: parsed, total: total);
   }
 
-  Future<int> pendingCount() async {
-    final result = await load(status: 'pending', page: 1);
+  Future<int> pendingCount({String source = 'candidate'}) async {
+    final result = await load(status: 'pending', source: source, page: 1);
     return result.total;
   }
 
