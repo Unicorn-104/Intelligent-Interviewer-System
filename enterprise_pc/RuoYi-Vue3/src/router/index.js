@@ -237,6 +237,18 @@ export const constantRoutes = [
         meta: { title: '监考房间' }
       },
       {
+        path: 'exam/proctor/preview',
+        component: () => import('@/views/enterprise/exam/proctor-preview.vue'),
+        name: 'EnterpriseExamProctorPreview',
+        meta: { title: '笔试详情' }
+      },
+      {
+        path: 'exam/proctor/review',
+        component: () => import('@/views/enterprise/exam/proctor-review.vue'),
+        name: 'EnterpriseExamProctorReview',
+        meta: { title: '笔试回放' }
+      },
+      {
         path: 'interviews',
         component: () => import('@/views/enterprise/interviews/index.vue'),
         name: 'EnterpriseInterviews',

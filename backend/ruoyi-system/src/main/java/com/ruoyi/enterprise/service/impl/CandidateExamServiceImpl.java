@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.alibaba.fastjson2.JSON;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
@@ -22,6 +24,7 @@ import com.ruoyi.enterprise.mapper.ExamMapper;
 import com.ruoyi.enterprise.service.ICandidateExamService;
 import com.ruoyi.enterprise.service.IExamGradeService;
 import com.ruoyi.enterprise.service.IExamMonitorService;
+import com.ruoyi.enterprise.service.IExamRecordingService;
 import com.ruoyi.enterprise.service.ProcessStageInstanceService;
 import com.ruoyi.enterprise.service.TalStatusService;
 
@@ -61,6 +64,9 @@ public class CandidateExamServiceImpl implements ICandidateExamService
 
     @Autowired
     private TalStatusService talStatusService;
+
+    @Autowired
+    private IExamRecordingService examRecordingService;
 
     @Override
     public List<Map<String, Object>> listMyExams(Long userId)
@@ -219,7 +225,10 @@ public class CandidateExamServiceImpl implements ICandidateExamService
                     throw new ServiceException("考试已结束");
                 }
                 requireDualCameraReady(recordId);
-                candidateExamMapper.beginRecord(recordId);
+                if (candidateExamMapper.beginRecord(recordId) == 1)
+                {
+                    launchRecordingAfterCommit(recordId);
+                }
                 if (candidateExamMapper.selectRecordQuestions(recordId).isEmpty())
                 {
                     snapshotQuestions(asLong(schedule.get("paperId")), parseJson(schedule.get("ruleJson")), recordId);
@@ -289,6 +298,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
                 asLong(schedule.get("stageId")), userId);
         talStatusService.change(talId, TalStatusService.TAL_EXAM_TAKING,
                 List.of(0, 1, 2, 5, 6, 7, 8, 9), asLong(schedule.get("positionId")), null, "开始笔试", userId);
+        launchRecordingAfterCommit(recordId);
 
         Map<String, Object> record = candidateExamMapper.selectRecordForCandidate(userId, recordId);
         LocalDateTime deadline = deadline(now, asInt(record.get("durationMin"), 0), endAt);
@@ -353,6 +363,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
             throw new ServiceException("交卷失败，请重试");
         }
         tryGrade(recordId);
+        stopRecordingAfterCommit(recordId);
         Map<String, Object> fresh = candidateExamMapper.selectRecordForCandidate(userId, recordId);
         return submittedResult(fresh, false);
     }
@@ -363,7 +374,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         // 仅本人且处于进行中的考试记录可上报
         requireActiveRecord(userId, recordId);
         String kind = type == null ? "" : type.trim();
-        if (!"far".equals(kind) && !"near".equals(kind) && !"none".equals(kind))
+        if (!"far".equals(kind) && !"near".equals(kind) && !"none".equals(kind) && !"screen".equals(kind))
         {
             throw new ServiceException("违规类型无效");
         }
@@ -607,6 +618,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
             talStatusService.change(talId, TalStatusService.TAL_EXAM_TAKING,
                     List.of(0, 1, 2, 5, 6, 7, 8, 9), positionId, null, "笔试到期自动交卷", 0L);
             tryGrade(recordId);
+            stopRecordingAfterCommit(recordId);
             settled++;
         }
         for (Map<String, Object> row : candidateExamMapper.selectExpiredUnstartedRecords())
@@ -621,6 +633,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
                     List.of(5), asLong(row.get("positionId")), null, "笔试缺考", 0L);
             completeExamNode(recordId, asLong(row.get("talId")), asLong(row.get("positionId")),
                     ProcessStageInstance.RESULT_ABSENT, "笔试缺考", 0L);
+            stopRecordingAfterCommit(recordId);
             settled++;
         }
         return settled;
@@ -724,6 +737,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
             {
                 tryGrade(recordId);
             }
+            stopRecordingAfterCommit(recordId);
             Map<String, Object> graded = candidateExamMapper
                     .selectRecordForCandidate(userId, recordId);
             if (graded != null)
@@ -741,6 +755,7 @@ public class CandidateExamServiceImpl implements ICandidateExamService
             return result;
         }
         candidateExamMapper.updateRecordAbandoned(recordId);
+        stopRecordingAfterCommit(recordId);
         // 超时未交卷且未自动交卷：候选人记为笔试缺考；节点写缺考结果，不终止投递
         talStatusService.change(asLong(record.get("talId")), TalStatusService.TAL_EXAM_ABSENT,
                 List.of(5, 6), asLong(record.get("positionId")), null, "笔试超时未交卷", userId);
@@ -763,6 +778,78 @@ public class CandidateExamServiceImpl implements ICandidateExamService
         }
         Object flag = ((Map<?, ?>) raw).get("allowEarly");
         return flag == null || Boolean.parseBoolean(String.valueOf(flag));
+    }
+
+    // ==================== 笔试录制起停（事务提交后异步执行，失败不影响考试） ====================
+
+    private void launchRecordingAfterCommit(Long recordId)
+    {
+        if (recordId == null)
+        {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    safeStartRecording(recordId);
+                }
+            });
+        }
+        else
+        {
+            safeStartRecording(recordId);
+        }
+    }
+
+    private void stopRecordingAfterCommit(Long recordId)
+    {
+        if (recordId == null)
+        {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    safeStopRecording(recordId);
+                }
+            });
+        }
+        else
+        {
+            safeStopRecording(recordId);
+        }
+    }
+
+    private void safeStartRecording(Long recordId)
+    {
+        try
+        {
+            examRecordingService.startForRecordAsync(recordId);
+        }
+        catch (RuntimeException ex)
+        {
+            // 起录触发失败不影响考试流程
+        }
+    }
+
+    private void safeStopRecording(Long recordId)
+    {
+        try
+        {
+            examRecordingService.stopForRecordAsync(recordId);
+        }
+        catch (RuntimeException ex)
+        {
+            // 停录触发失败不影响交卷/结算
+        }
     }
 
     private LocalDateTime deadline(LocalDateTime startAt, int durationMin, LocalDateTime endAt)
