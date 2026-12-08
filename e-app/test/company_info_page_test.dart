@@ -35,6 +35,8 @@ Future<void> pumpPage(
   Future<Map<String, dynamic>> Function(Map<String, Object?> body)? save,
   Future<CompanyLogo?> Function()? pickLogo,
   Future<String> Function(CompanyLogo logo)? uploadLogo,
+  Future<CompanyLogo?> Function()? pickLicense,
+  Future<String> Function(CompanyLogo image)? uploadLicense,
   Size size = const Size(430, 1000),
   double textScale = 1,
 }) async {
@@ -55,6 +57,8 @@ Future<void> pumpPage(
         save: save,
         pickLogo: pickLogo,
         uploadLogo: uploadLogo,
+        pickLicense: pickLicense,
+        uploadLicense: uploadLicense,
       ),
     ),
   );
@@ -467,6 +471,60 @@ void main() {
     expect(find.text('公司头像已更新'), findsOneWidget);
   });
 
+  testWidgets('营业执照入口支持上传并保存 licenseUrl', (tester) async {
+    var picked = false;
+    var uploaded = false;
+    String? savedLicense;
+    var info = companyJson();
+    await pumpPage(
+      tester,
+      load: () async => info,
+      save: (body) async {
+        savedLicense = body['licenseUrl']?.toString();
+        info = {...info, ...body, 'licenseUrl': ''};
+        return info;
+      },
+      pickLicense: () async {
+        picked = true;
+        return CompanyLogo(name: 'license.png', bytes: _onePixelPng);
+      },
+      uploadLicense: (image) async {
+        uploaded = true;
+        expect(image.name, 'license.png');
+        return '/profile/storage/uploads/7/2026/12/08/license.png';
+      },
+    );
+    expect(find.byKey(const Key('company-info-license')), findsOneWidget);
+    expect(find.text('未上传'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('company-info-license')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('company-license-empty')), findsOneWidget);
+    expect(find.text('尚未上传营业执照'), findsOneWidget);
+    expect(find.textContaining('不会展示在求职者'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('company-license-upload')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('company-license-camera')), findsOneWidget);
+    expect(find.byKey(const Key('company-license-gallery')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('company-license-gallery')));
+    await tester.pumpAndSettle();
+    expect(picked, isTrue);
+    expect(uploaded, isTrue);
+    expect(savedLicense, '/profile/storage/uploads/7/2026/12/08/license.png');
+    expect(find.byKey(const Key('company-license-change')), findsOneWidget);
+    expect(find.text('营业执照已更新'), findsOneWidget);
+  });
+
+  testWidgets('已上传营业执照时显示已上传状态', (tester) async {
+    await pumpPage(
+      tester,
+      load: () async => {
+        ...companyJson(),
+        'licenseUrl': '/profile/storage/uploads/7/2026/12/08/license.png',
+      },
+    );
+    expect(find.text('已上传'), findsOneWidget);
+  });
+
   testWidgets('简介编辑页字数计数显示在输入区右侧且不写入内容', (tester) async {
     await pumpPage(tester);
     await tester.tap(find.byKey(const Key('company-info-intro')));
@@ -522,6 +580,6 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const Key('company-info-logo')), findsOneWidget);
+    expect(find.byKey(const Key('company-info-license')), findsOneWidget);
   });
 }
