@@ -360,4 +360,18 @@ public class ExamController extends BaseController
         return success(examGradeService.gradeSubjective(getUserId(), recordId, scores,
                 comment == null ? null : String.valueOf(comment)));
     }
+
+    /** 笔试 AI 报告（未生成返回 aiStatus=0，生成中返回 1，成功返回 2） */
+    @GetMapping("/results/{recordId}/ai-report")
+    public AjaxResult aiReport(@PathVariable("recordId") Long recordId)
+    {
+        return success(examGradeService.getAiReport(getUserId(), recordId));
+    }
+
+    /** 触发笔试 AI 报告生成（异步） */
+    @PostMapping("/results/{recordId}/ai-report")
+    public AjaxResult generateAiReport(@PathVariable("recordId") Long recordId)
+    {
+        return success(examGradeService.generateAiReport(getUserId(), recordId));
+    }
 }

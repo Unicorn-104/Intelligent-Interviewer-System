@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../../widgets/page_states.dart';
 import '../../../../widgets/skeleton_list.dart';
+import '../../exam/exam_report_page.dart';
 import '../../talent/widgets/talent_status_badge.dart';
 import '../../talent/widgets/talent_candidate_actions.dart';
 import '../../talent/widgets/talent_filter_icon.dart';
@@ -97,7 +98,10 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
     final query = _query.trim().toLowerCase();
     final status = '${row.candidate['statusLabel'] ?? ''}'.trim();
     final stage = '${row.candidate['currentStage'] ?? ''}'.trim();
-    final hasScore = row.resultScore != null || row.score != null;
+    final hasScore =
+        row.resultScore != null ||
+        row.score != null ||
+        row.examScoreRate != null;
     return (query.isEmpty || _candidateText(row.candidate).contains(query)) &&
         (_statusFilter == null || status == _statusFilter) &&
         (_stageFilter == null || stage == _stageFilter) &&
@@ -105,8 +109,8 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
   }
 
   int _compareScore(JobRankedCandidate a, JobRankedCandidate b) {
-    final left = a.resultScore ?? a.score;
-    final right = b.resultScore ?? b.score;
+    final left = a.examScoreRate ?? a.resultScore ?? a.score;
+    final right = b.examScoreRate ?? b.resultScore ?? b.score;
     if (left == null && right != null) return 1;
     if (left != null && right == null) return -1;
     if (left == null && right == null) {
@@ -290,7 +294,9 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
     }
     final ranked = rankJobCandidates(data.candidates, scores.data ?? const []);
     final filtered = ranked.where(_matches).toList()..sort(_compareScore);
-    final hasScores = filtered.any((row) => row.resultScore != null);
+    final hasScores = filtered.any(
+      (row) => row.resultScore != null || row.examScoreRate != null,
+    );
     return RefreshIndicator(
       onRefresh: () async {
         await onReloadDetail();
@@ -434,6 +440,7 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
               job: job,
               workflowRevision: workflowRevision,
               score: filtered[index].score,
+              examScoreRate: filtered[index].examScoreRate,
               beforeInvite: beforeInvite == null
                   ? null
                   : () => beforeInvite!(filtered[index].candidate),
@@ -458,6 +465,7 @@ class JobCandidateCard extends StatefulWidget {
     required this.candidate,
     required this.score,
     required this.onOpen,
+    this.examScoreRate,
     this.beforeInvite,
     this.examStageId,
     this.onSendExam,
@@ -468,6 +476,7 @@ class JobCandidateCard extends StatefulWidget {
   });
   final Map<String, dynamic> candidate;
   final num? score;
+  final num? examScoreRate;
   final VoidCallback onOpen;
   final Future<bool> Function()? beforeInvite;
   final int? examStageId;
@@ -597,12 +606,83 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     );
   }
 
-  Widget _scoring() => _CandidateScore(score: widget.score);
+  Widget _scoring() =>
+      _CandidateScore(score: widget.score, examScoreRate: widget.examScoreRate);
+
+  Widget _examReportLine() {
+    final recordId = jobPositiveId(widget.candidate['examRecordId']);
+    if (recordId == null) return const SizedBox.shrink();
+    final rawScore = widget.candidate['examScore'];
+    final paperScore = widget.candidate['examPaperScore'];
+    final scoreText = rawScore == null
+        ? '已交卷'
+        : '${jobValue(rawScore, fallback: '—')}${paperScore == null ? '' : ' / $paperScore'} 分';
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: InkWell(
+        key: ValueKey('job-candidate-exam-report-$_id'),
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ExamReportPage(
+              recordId: recordId,
+              candidateName: jobValue(
+                widget.candidate['name'],
+                fallback: '候选人',
+              ),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.fact_check_outlined,
+                size: 14,
+                color: AppColors.interactive,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '笔试 $scoreText',
+                        style: const TextStyle(color: AppColors.textSecondary),
+                      ),
+                      const TextSpan(
+                        text: ' · 查看评分报告',
+                        style: TextStyle(
+                          color: AppColors.interactive,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, height: 1.35),
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right,
+                size: 14,
+                color: AppColors.interactive,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   bool get _isExamStage {
     final type = int.tryParse('${widget.candidate['currentStageType']}');
     if (type != null) return type == 1;
-    final currentStageId = int.tryParse('${widget.candidate['currentStageId']}');
+    final currentStageId = int.tryParse(
+      '${widget.candidate['currentStageId']}',
+    );
     return widget.examStageId != null && currentStageId == widget.examStageId;
   }
 
@@ -632,6 +712,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                           _identity(),
                           const SizedBox(height: 4),
                           _educationLine(),
+                          _examReportLine(),
                         ],
                       ),
                     ),
@@ -697,20 +778,23 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
 }
 
 class _CandidateScore extends StatelessWidget {
-  const _CandidateScore({required this.score});
+  const _CandidateScore({required this.score, this.examScoreRate});
   final num? score;
+  final num? examScoreRate;
 
   @override
   Widget build(BuildContext context) {
-    final color = score == null
+    final isExamScore = examScoreRate != null;
+    final shownScore = isExamScore ? examScoreRate : score;
+    final color = shownScore == null
         ? AppColors.textMuted
-        : score! >= 85
+        : shownScore >= 85
         ? AppColors.success
-        : score! >= 70
+        : shownScore >= 70
         ? AppColors.interactive
         : AppColors.warning;
     return Semantics(
-      label: '通用评分：${score ?? '暂无评分'}',
+      label: '${isExamScore ? '笔试评分' : '通用评分'}：${shownScore ?? '暂无评分'}',
       excludeSemantics: true,
       child: SizedBox.square(
         // 紧凑化：评分圆环由 56 缩小到 48，与设计稿右上角圆环占比一致
@@ -720,7 +804,7 @@ class _CandidateScore extends StatelessWidget {
           children: [
             SizedBox.expand(
               child: CircularProgressIndicator(
-                value: score == null ? 0 : score!.clamp(0, 100) / 100,
+                value: shownScore == null ? 0 : shownScore.clamp(0, 100) / 100,
                 // 环条随尺寸略收细，避免小圆环下显得过粗
                 strokeWidth: 3.5,
                 backgroundColor: AppColors.hairline,
@@ -737,7 +821,7 @@ class _CandidateScore extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      score?.toStringAsFixed(1) ?? '—',
+                      shownScore?.toStringAsFixed(1) ?? '—',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         // 字号随圆环缩小，保持视觉平衡
@@ -748,10 +832,10 @@ class _CandidateScore extends StatelessWidget {
                     ),
                     const SizedBox(height: 1),
                     // 数字下方极小提示文字，标明此处为 AI 评分（无评分「—」时同样展示）
-                    const Text(
-                      'ai评分',
+                    Text(
+                      isExamScore ? '笔试分' : 'ai评分',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 7,
                         height: 1,
                         color: AppColors.textMuted,

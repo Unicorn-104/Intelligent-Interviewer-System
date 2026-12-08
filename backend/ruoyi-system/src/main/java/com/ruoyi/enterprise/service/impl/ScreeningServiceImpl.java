@@ -492,6 +492,11 @@ public class ScreeningServiceImpl implements IScreeningService
                 }
                 candidate.putAll(analysis);
             }
+            // 笔试阶段展示系统笔试分数：统一换算为百分制用于圆环与排序，原始分与满分保留给报告
+            Double examScore = asDouble(candidate.get("examScore"));
+            Double examPaperScore = asDouble(candidate.get("examPaperScore"));
+            candidate.put("examScoreRate", examScore != null && examPaperScore != null && examPaperScore > 0
+                    ? Math.round(examScore / examPaperScore * 1000.0) / 10.0 : null);
             // HR 人工评分独立挂载，不覆盖 AI 六维字段，前端独立展示
             Map<String, Object> manual = readAnalysis(
                     screeningMapper.selectManualAnalysis(companyId, taskId, applicationId, id));

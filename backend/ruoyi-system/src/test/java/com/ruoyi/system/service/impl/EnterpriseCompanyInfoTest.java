@@ -38,6 +38,7 @@ public class EnterpriseCompanyInfoTest
             create table t_cmp (cmp_id bigint primary key, cmp_name varchar(100), cmp_industry varchar(50),
                 cmp_size varchar(20), cmp_city varchar(1000), cmp_address varchar(200),
                 cmp_website varchar(255), cmp_intro varchar(4000), cmp_logo_url varchar(255),
+                cmp_business_license_url varchar(255),
                 cmp_verify_status int, cmp_status int, cmp_updated_at timestamp)
             """);
         jdbc.execute("insert into t_cmp (cmp_id, cmp_name, cmp_industry, cmp_size, cmp_city, cmp_address, " +
@@ -85,12 +86,32 @@ public class EnterpriseCompanyInfoTest
         form.put("website", "https://example.com/new");
         form.put("intro", "新一代智能招聘平台");
         form.put("logoUrl", "https://example.com/logo.png");
+        form.put("licenseUrl", "/profile/upload/2026/12/08/license.jpg");
         Map<String, Object> updated = service.updateCompanyInfo(2L, form);
         assertEquals("测试企业科技", updated.get("name"));
         assertEquals("人工智能", updated.get("industry"));
         assertEquals("上海", updated.get("city"));
+        assertEquals("/profile/upload/2026/12/08/license.jpg", updated.get("licenseUrl"));
         assertEquals("浦东新区", jdbc.queryForObject("select cmp_address from t_cmp where cmp_id = 2", String.class));
+        assertEquals("/profile/upload/2026/12/08/license.jpg",
+                jdbc.queryForObject("select cmp_business_license_url from t_cmp where cmp_id = 2", String.class));
         assertEquals(1, ((Number) updated.get("verifyStatus")).intValue());
+    }
+
+    @Test
+    void updateWithoutLicenseKeepsExistingLicense()
+    {
+        Map<String, Object> first = new LinkedHashMap<>();
+        first.put("name", "测试企业");
+        first.put("licenseUrl", "/profile/upload/2026/12/08/license.jpg");
+        service.updateCompanyInfo(2L, first);
+
+        Map<String, Object> second = new LinkedHashMap<>();
+        second.put("name", "测试企业");
+        service.updateCompanyInfo(2L, second);
+
+        assertEquals("/profile/upload/2026/12/08/license.jpg",
+                jdbc.queryForObject("select cmp_business_license_url from t_cmp where cmp_id = 2", String.class));
     }
 
     @Test

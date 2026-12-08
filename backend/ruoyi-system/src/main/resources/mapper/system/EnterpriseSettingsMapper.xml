@@ -179,6 +179,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select cmp_id as "id", cmp_name as name, cmp_industry as industry, cmp_size as size,
                cmp_city as city, cmp_address as address, cmp_website as website,
                cmp_intro as intro, cmp_logo_url as "logoUrl",
+               cmp_business_license_url as "licenseUrl",
                cmp_verify_status as "verifyStatus", cmp_status as status
         from t_cmp
         where cmp_id = #{companyId}
@@ -194,6 +195,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             cmp_website = #{website},
             cmp_intro = #{intro},
             cmp_logo_url = #{logoUrl},
+            <if test="licenseUrl != null">
+                cmp_business_license_url = #{licenseUrl},
+            </if>
             cmp_updated_at = now()
         where cmp_id = #{companyId}
     </update>

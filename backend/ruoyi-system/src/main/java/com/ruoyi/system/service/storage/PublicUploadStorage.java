@@ -32,19 +32,38 @@ public class PublicUploadStorage
 
     public Uploaded store(Long userId, MultipartFile file) throws Exception
     {
-        if (userId == null || userId <= 0) throw new ServiceException("登录用户无效");
+        return store(userId, file, MAX_BYTES, false);
+    }
+
+    /**
+     * 企业入驻资质上传：注册尚未登录，写入公开命名空间的 0 号目录。
+     * 仅允许 5MB 内的图片，避免匿名入口被当作通用网盘使用。
+     */
+    public Uploaded storeRegistration(MultipartFile file) throws Exception
+    {
+        return store(0L, file, 5 * 1024 * 1024, true);
+    }
+
+    private Uploaded store(Long userId, MultipartFile file, int maxBytes, boolean imagesOnly) throws Exception
+    {
+        if (userId == null || userId < 0) throw new ServiceException("登录用户无效");
         if (file == null || file.isEmpty()) throw new ServiceException("请选择上传文件");
+        if (file.getSize() > maxBytes)
+            throw new ServiceException(imagesOnly ? "营业执照不能超过5MB" : "文件不能超过50MB");
         String name = file.getOriginalFilename();
         if (name == null || name.isBlank() || name.length() > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH)
             throw new ServiceException("文件名为空或过长");
-        FileUploadUtils.assertAllowed(file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
         String extension = FileUploadUtils.getExtension(file).toLowerCase(Locale.ROOT);
+        if (imagesOnly && !IMAGES.contains(extension))
+            throw new ServiceException("营业执照仅支持 JPG、PNG、GIF 或 BMP 图片");
+        FileUploadUtils.assertAllowed(file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
         String type = contentType(extension);
         if (!objects.enabled())
             return new Uploaded(FileUploadUtils.upload(RuoYiConfig.getUploadPath(), file), name, file.getSize(), type);
         byte[] bytes;
-        try (InputStream input = file.getInputStream()) { bytes = input.readNBytes(MAX_BYTES + 1); }
-        if (bytes.length > MAX_BYTES) throw new ServiceException("文件不能超过50MB");
+        try (InputStream input = file.getInputStream()) { bytes = input.readNBytes(maxBytes + 1); }
+        if (bytes.length > maxBytes)
+            throw new ServiceException(imagesOnly ? "营业执照不能超过5MB" : "文件不能超过50MB");
         if (IMAGES.contains(extension)) AvatarStorage.validateImage(bytes, extension);
         if ("pdf".equals(extension) && (bytes.length < 5 || bytes[0] != '%' || bytes[1] != 'P'
                 || bytes[2] != 'D' || bytes[3] != 'F' || bytes[4] != '-'))

@@ -114,7 +114,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                (select group_concat(skl_name separator ',')
                 from t_res_skill s where s.skl_resume_id = t.tal_resume_id) as skills,
                (select group_concat(tg_name separator ',')
-                from t_tal_tag g where g.tg_candidate_id = t.tal_id) as tags
+                from t_tal_tag g where g.tg_candidate_id = t.tal_id) as tags,
+               ex.erc_id as examRecordId, ex.erc_total_score as examScore,
+               ex.epa_total_score as examPaperScore, ex.erc_pass_status as examPassStatus,
+               ex.ers_ai_status as examAiStatus
         from t_process_instance p
         join t_tal t on t.tal_id = p.pin_candidate_id
         <!-- 重复投递时只关联该候选人在本岗位的最新一条投递，避免同一候选人因多行 app 产生重复结果行 -->
@@ -124,6 +127,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         )
         left join sys_user u on u.user_id = t.tal_user_id
         left join t_res_base r on r.rbs_id = t.tal_resume_id and r.rbs_user_id = t.tal_user_id
+        <!-- 本岗位最近一次已终判笔试：仅用于笔试阶段展示系统笔试分数，不参与 AI 初筛评分 -->
+        left join (
+            select er.erc_id, er.erc_candidate_id, er.erc_pass_status,
+                   er.erc_total_score, res.ers_ai_status, p2.epa_total_score,
+                   row_number() over (partition by er.erc_candidate_id
+                                      order by er.erc_submit_at desc, er.erc_id desc) as rn
+            from t_exam_record er
+            join t_exam_schedule es on es.esd_id = er.erc_schedule_id
+            join t_exam_paper p2 on p2.epa_id = es.esd_paper_id
+            left join t_exam_result res on res.ers_record_id = er.erc_id
+            where es.esd_position_id = #{positionId} and er.erc_status = 4
+        ) ex on ex.erc_candidate_id = t.tal_id and ex.rn = 1
         where t.tal_company_id = (select pos_company_id from t_pos where pos_id = #{positionId})
           and p.pin_position_id = #{positionId}
         order by t.tal_matched_score desc, t.tal_id

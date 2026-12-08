@@ -63,11 +63,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select dlg_role    as role,
                dlg_type    as type,
                dlg_content as content,
-               dlg_order   as orderNo
+               dlg_intent  as intent,
+               dlg_order   as orderNo,
+               date_format(dlg_created_at, '%Y-%m-%d %H:%i:%s') as createdAt
         from t_int_dialogue
         where dlg_session_id = #{sessionId} and dlg_type &lt;&gt; 3
         order by dlg_order asc, dlg_id asc
     </select>
+
+    <select id="selectLatestRecording" resultType="java.util.LinkedHashMap">
+        select rcd_id           as recordingId,
+               rcd_url          as recUrl,
+               rcd_status       as status,
+               ifnull(rcd_duration_sec, 0) as durationSec,
+               ifnull(rcd_size_bytes, 0)   as sizeBytes
+        from t_int_recording
+        where rcd_session_id = #{sessionId}
+        order by rcd_id desc
+        limit 1
+    </select>
+
+    <delete id="deleteAsrTranscript">
+        delete from t_int_dialogue
+        where dlg_session_id = #{sessionId}
+          and dlg_intent in ('asr', 'asr_recording')
+    </delete>
 
     <select id="selectQuestions" resultType="java.util.LinkedHashMap">
         select oln_id          as questionId,

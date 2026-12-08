@@ -9,9 +9,11 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
+import 'company_business_license_page.dart';
 import 'company_city_picker_page.dart';
 import 'company_industry_picker_page.dart';
 import 'company_profile_preview_page.dart';
+import 'data/business_license.dart';
 import 'data/company_cities.dart';
 import 'data/company_logo.dart';
 import 'widgets/avatar_preview_page.dart';
@@ -43,6 +45,9 @@ class CompanyInfoPage extends StatefulWidget {
     this.pickLogo,
     this.captureLogo,
     this.uploadLogo,
+    this.pickLicense,
+    this.captureLicense,
+    this.uploadLicense,
   });
 
   final Future<Map<String, dynamic>> Function()? load;
@@ -50,6 +55,9 @@ class CompanyInfoPage extends StatefulWidget {
   final Future<CompanyLogo?> Function()? pickLogo;
   final Future<CompanyLogo?> Function()? captureLogo;
   final Future<String> Function(CompanyLogo logo)? uploadLogo;
+  final Future<CompanyLogo?> Function()? pickLicense;
+  final Future<CompanyLogo?> Function()? captureLicense;
+  final Future<String> Function(CompanyLogo image)? uploadLicense;
 
   @override
   State<CompanyInfoPage> createState() => _CompanyInfoPageState();
@@ -115,6 +123,7 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
       'website': _clean(info['website']),
       'intro': _clean(info['intro']),
       'logoUrl': _clean(info['logoUrl']),
+      'licenseUrl': _clean(info['licenseUrl']),
     };
     if (field != null) body[field] = _clean(value);
     return body;
@@ -167,6 +176,43 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
       logo,
     );
     final failure = await _persistField('logoUrl', path);
+    if (failure != null) throw ApiException(failure);
+    if (!mounted) return null;
+    final resolved = resolveResourceUrl(path, apiBaseUrl: AppConfig.apiBaseUrl);
+    if (resolved == null) {
+      throw const AvatarActionException('图片地址无效，请稍后重试');
+    }
+    return resolved;
+  }
+
+  Future<void> _openBusinessLicense() async {
+    final info = _info;
+    if (info == null) return;
+    final license = resolveResourceUrl(
+      _text(info['licenseUrl'], fallback: ''),
+      apiBaseUrl: AppConfig.apiBaseUrl,
+    );
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CompanyBusinessLicensePage(
+          companyName: _text(info['name'], fallback: '未命名企业'),
+          imageUrl: license,
+          onPickImage: _changeBusinessLicense,
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _changeBusinessLicense(AvatarPickSource source) async {
+    final image = source == AvatarPickSource.camera
+        ? await (widget.captureLicense ?? captureBusinessLicense)()
+        : await (widget.pickLicense ?? pickBusinessLicense)();
+    if (image == null) return null;
+    final path =
+        await (widget.uploadLicense ?? (image) => uploadBusinessLicense(image))(
+          image,
+        );
+    final failure = await _persistField('licenseUrl', path);
     if (failure != null) throw ApiException(failure);
     if (!mounted) return null;
     final resolved = resolveResourceUrl(path, apiBaseUrl: AppConfig.apiBaseUrl);
@@ -398,6 +444,20 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
           ]),
           _group([
             _row(
+              key: const Key('company-info-license'),
+              label: '营业执照',
+              value: _text(info['licenseUrl'], fallback: '').isEmpty
+                  ? '未上传'
+                  : '已上传',
+              valueColor: _text(info['licenseUrl'], fallback: '').isEmpty
+                  ? AppColors.textMuted
+                  : AppColors.success,
+              last: true,
+              onTap: _openBusinessLicense,
+            ),
+          ]),
+          _group([
+            _row(
               label: '认证状态',
               value: _verified ? '已认证' : '未认证',
               valueColor: _verified ? AppColors.success : AppColors.textMuted,
@@ -414,7 +474,8 @@ class _CompanyInfoPageState extends State<CompanyInfoPage> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(
-              '以上信息将展示在求职者的企业主页与岗位详情中；认证状态由平台审核维护。',
+              '以上信息将展示在求职者的企业主页与岗位详情中；认证状态由平台审核维护。\n'
+              '营业执照仅用于企业认证审核，不会展示给求职者。',
               style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
           ),

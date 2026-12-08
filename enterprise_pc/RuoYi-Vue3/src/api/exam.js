@@ -291,6 +291,20 @@ export function gradeSubjective(recordId, data) {
   })
 }
 
+export function getExamAiReport(recordId) {
+  return request({
+    url: `/enterprise/exam/results/${recordId}/ai-report`,
+    method: 'get'
+  })
+}
+
+export function generateExamAiReport(recordId) {
+  return request({
+    url: `/enterprise/exam/results/${recordId}/ai-report`,
+    method: 'post'
+  })
+}
+
 // 笔试录制状态与签名回放地址（每次打开详情重新签发）
 export function getExamRecording(recordId) {
   return request({

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search, Pencil, Trash2, X, Eye, WandSparkles, Save, Timer, FileText, GraduationCap, CalendarClock, Bell, Mail, Send, ShieldCheck, FileCheck2, RotateCw } from '@/views/enterprise/components/icons'
 import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
@@ -9,7 +9,7 @@ import {
   listPapers, getPaper, createPaper, updatePaper, updatePaperStatus, deletePaper, drawPreview, aiPlanPaper, aiPreviewPaper, aiSavePaper,
   listSchedules, createSchedule, updateSchedule, cancelSchedule, assignExamCandidates,
   saveNotifyConfig, listNotifyTargets, sendExamNotify,
-  listExamResults, getExamResult, gradeSubjective
+  listExamResults, getExamResult, gradeSubjective, getExamAiReport, generateExamAiReport
 } from '@/api/exam'
 import { listApplications } from '@/api/talent'
 import { appStatusInfo } from '@/views/enterprise/components/appStatus'
@@ -601,13 +601,52 @@ async function loadResults() {
 }
 
 const reportModal = reactive({ open: false, loading: false, saving: false, data: null, scores: {}, comment: '' })
+const aiPanel = reactive({ status: 0, report: null, error: '', loading: false })
+let aiTimer = null
+function stopAiPolling() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null }
+}
+function applyAi(data) {
+  aiPanel.status = Number(data?.aiStatus || 0)
+  aiPanel.report = data?.aiReport || null
+  aiPanel.error = data?.aiError || ''
+}
+function scheduleAiPoll() {
+  stopAiPolling()
+  aiTimer = setTimeout(() => refreshAiReport(), 2500)
+}
+async function refreshAiReport() {
+  if (!reportModal.data?.recordId) return
+  const res = await getExamAiReport(reportModal.data.recordId).catch(() => null)
+  if (!res) { stopAiPolling(); return }
+  applyAi(res.data)
+  if (aiPanel.status === 1) scheduleAiPoll()
+}
+async function generateAiReport() {
+  if (!reportModal.data?.recordId || aiPanel.loading) return
+  aiPanel.loading = true
+  aiPanel.error = ''
+  try {
+    const res = await generateExamAiReport(reportModal.data.recordId)
+    applyAi(res?.data)
+    if (aiPanel.status === 1) scheduleAiPoll()
+  } catch (e) { /* 拦截器已提示 */ } finally { aiPanel.loading = false }
+}
+function closeReport() {
+  stopAiPolling()
+  reportModal.open = false
+}
 async function openReport(row) {
+  stopAiPolling()
   reportModal.open = true; reportModal.loading = true; reportModal.data = null; reportModal.scores = {}
+  aiPanel.status = 0; aiPanel.report = null; aiPanel.error = ''
   try {
     const res = await getExamResult(row.recordId)
     const d = res?.data || null
     reportModal.data = d
     reportModal.comment = d?.comment || ''
+    applyAi(d)
+    if (aiPanel.status === 1) scheduleAiPoll()
     for (const a of (d?.answers || [])) {
       if (Number(a.type) > 3) reportModal.scores[a.questionId] = a.score == null ? '' : Number(a.score)
     }
@@ -626,8 +665,10 @@ async function saveSubjective() {
     loadResults()
   } catch (e) { /* 拦截器已提示 */ } finally { reportModal.saving = false }
 }
-function answerText(a) {
-  return a.answer == null || String(a.answer).trim() === '' ? '（未作答）' : String(a.answer)
+function aiLines(value) {
+  return String(value || '').split('\n').map(s => s.trim()).filter(Boolean)
+}
+function answerText(a) {  return a.answer == null || String(a.answer).trim() === '' ? '（未作答）' : String(a.answer)
 }
 function optKey(i) { return String.fromCharCode(65 + i) }
 // 把 "AC"/"A,C" 这类选择型作答归一化为选项字母数组；判断题的"对/错"不参与选项高亮
@@ -655,6 +696,7 @@ onMounted(async () => {
   loadPapers()
   loadSchedules()
 })
+onUnmounted(stopAiPolling)
 </script>
 
 <template>
@@ -1315,9 +1357,9 @@ onMounted(async () => {
     </div>
 
     <!-- ============ 成绩报告详情弹层 ============ -->
-    <div v-if="reportModal.open" class="mask" @click.self="reportModal.open = false">
+    <div v-if="reportModal.open" class="mask" @click.self="closeReport">
       <div class="modal wide">
-        <header><h3>笔试报告 · {{ reportModal.data ? (reportModal.data.candidateName || ('记录 #' + reportModal.data.recordId)) : '' }}</h3><button class="icon-btn" @click="reportModal.open = false"><X :size="15"/></button></header>
+        <header><h3>笔试报告 · {{ reportModal.data ? (reportModal.data.candidateName || ('记录 #' + reportModal.data.recordId)) : '' }}</h3><button class="icon-btn" @click="closeReport"><X :size="15"/></button></header>
         <div class="body">
           <div v-if="reportModal.loading" class="empty">报告加载中…</div>
           <template v-else-if="reportModal.data">
@@ -1332,6 +1374,49 @@ onMounted(async () => {
               <div class="rm-item"><span class="muted tiny">结果</span>
                 <span v-if="PASS_META[reportModal.data.passStatus]" class="pill" :class="PASS_META[reportModal.data.passStatus][1]">{{ PASS_META[reportModal.data.passStatus][0] }}</span>
                 <span v-else class="muted">未判分</span>
+              </div>
+            </div>
+            <div class="sub-block ai-report-box">
+              <div class="sub-head">
+                <b>AI 笔试评分报告</b>
+                <span v-if="aiPanel.status === 1" class="muted tiny">生成中，完成后自动刷新…</span>
+                <button v-else-if="aiPanel.status !== 2 && Number(reportModal.data.passStatus) !== 2"
+                        class="btn sm" :disabled="aiPanel.loading" @click="generateAiReport">
+                  <WandSparkles :size="14"/>{{ aiPanel.status === 3 ? '重新生成' : '生成 AI 报告' }}
+                </button>
+                <span v-else-if="Number(reportModal.data.passStatus) === 2" class="muted tiny">完成主观题评分后可生成</span>
+              </div>
+              <div v-if="aiPanel.status === 2 && aiPanel.report" class="ai-report-body">
+                <p class="ai-summary">{{ aiPanel.report.summary }}</p>
+                <div class="ai-cols">
+                  <div class="ai-col">
+                    <span class="ai-col-title green">优势</span>
+                    <ul><li v-for="(item, idx) in aiLines(aiPanel.report.strengths)" :key="'s' + idx">{{ item }}</li></ul>
+                  </div>
+                  <div class="ai-col">
+                    <span class="ai-col-title red">薄弱点</span>
+                    <ul><li v-for="(item, idx) in aiLines(aiPanel.report.weaknesses)" :key="'w' + idx">{{ item }}</li></ul>
+                  </div>
+                  <div class="ai-col">
+                    <span class="ai-col-title blue">改进建议</span>
+                    <ul><li v-for="(item, idx) in aiLines(aiPanel.report.suggestions)" :key="'g' + idx">{{ item }}</li></ul>
+                  </div>
+                </div>
+                <div v-if="aiPanel.report.recommendation" class="ai-recommend">
+                  <b>后续建议</b><span>{{ aiPanel.report.recommendation }}</span>
+                </div>
+                <div v-if="(aiPanel.report.questionComments || []).length" class="ai-qcomments">
+                  <div class="sub-head"><b>逐题点评</b><span class="muted tiny">仅点评错题、未作答与代表性题目</span></div>
+                  <div v-for="item in aiPanel.report.questionComments" :key="item.questionId" class="ai-qcomment">
+                    <span class="qa-no">第 {{ item.questionNo }} 题</span>
+                    <span v-if="item.skillTag" class="pill sm">{{ item.skillTag }}</span>
+                    <span>{{ item.comment }}</span>
+                  </div>
+                </div>
+              </div>
+              <div v-else-if="aiPanel.status === 1" class="empty">AI 正在阅读作答与判分结果，请稍候…</div>
+              <div v-else class="empty">
+                {{ aiPanel.error || '尚未生成 AI 报告；分数固定使用系统判分，AI 只生成分析与建议。' }}
               </div>
             </div>
             <div v-if="(reportModal.data.violations || []).length" class="sub-block">
@@ -1399,7 +1484,7 @@ onMounted(async () => {
           <div v-else class="empty">未获取到报告数据</div>
         </div>
         <footer>
-          <button class="btn" @click="reportModal.open = false">关闭</button>
+          <button class="btn" @click="closeReport">关闭</button>
           <button v-if="reportModal.data && Number(reportModal.data.passStatus) === 2" class="btn primary" :disabled="reportModal.saving" @click="saveSubjective"><Save :size="15"/>保存并终判</button>
         </footer>
       </div>
@@ -1475,10 +1560,23 @@ onMounted(async () => {
 .inline-interval{gap:7px}
 .dual-grid{margin-top:10px}
 .ch-on{color:var(--primary);font-weight:600}
-.report-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:11px 14px;background:#f7faff;border:1px solid var(--line);border-radius:11px;padding:13px 15px}
-.rm-item{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
-.viol-count{color:#E5484D;font-weight:700}
+.report-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:11px 14px;background:#f7faff;border:1px solid var(--line);border-radius:11px;padding:13px 15px}.rm-item{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}.viol-count{color:#E5484D;font-weight:700}
 .rm-item b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-report-box{background:#f7faff;border:1px solid #dbe8ff;border-radius:12px;padding:14px 15px}
+.ai-report-body{font-size:12.5px;color:#33445c;line-height:1.7}
+.ai-summary{margin:0 0 12px;white-space:pre-wrap}
+.ai-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ai-col{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.ai-col-title{font-weight:700;font-size:12px}
+.ai-col-title.green{color:#1f9d63}.ai-col-title.red{color:#d94a4a}.ai-col-title.blue{color:#376fd0}
+.ai-col ul{margin:6px 0 0;padding-left:17px}
+.ai-col li{margin:3px 0}
+.ai-recommend{display:flex;gap:8px;margin-top:12px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.ai-recommend b{flex:none;color:#376fd0}
+.ai-qcomments{margin-top:12px}
+.ai-qcomment{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px dashed var(--line);line-height:1.65}
+.ai-qcomment .qa-no{flex:none}
+.ai-qcomment>span:last-child{flex:1;min-width:0}
 .qa-list{display:flex;flex-direction:column;gap:10px;max-height:44vh;overflow:auto}
 .qa-item{border:1px solid var(--line);border-radius:11px;padding:12px 14px}
 .qa-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}

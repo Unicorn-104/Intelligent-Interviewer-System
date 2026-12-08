@@ -28,6 +28,10 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
 {
     private static final Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
 
+    /** 入驻资质仅接受注册上传接口或本地上传目录返回的站内路径。 */
+    private static final Pattern LICENSE_PATH_PATTERN =
+            Pattern.compile("^/profile/(storage/uploads/0/|upload/).+");
+
     /** 企业超级管理员角色标识 */
     private static final String ENTERPRISE_ADMIN_ROLE = "biz_1";
 
@@ -54,6 +58,8 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         String industry = trim(str(body, "industry"));
         String city = trim(str(body, "city"));
         String companySize = trim(str(body, "companySize"));
+        String address = trim(str(body, "address"));
+        String licenseUrl = trim(str(body, "licenseUrl"));
 
         if (StringUtils.isEmpty(username) || username.length() < 2 || username.length() > 20)
         {
@@ -67,13 +73,54 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         {
             throw new ServiceException("企业名称不能为空");
         }
+        if (companyName.length() > 100)
+        {
+            throw new ServiceException("企业名称不能超过100个字符");
+        }
         if (StringUtils.isEmpty(contactName))
         {
             throw new ServiceException("联系人不能为空");
         }
+        if (contactName.length() > 50)
+        {
+            throw new ServiceException("联系人不能超过50个字符");
+        }
         if (StringUtils.isEmpty(phone) || !PHONE_PATTERN.matcher(phone).matches())
         {
             throw new ServiceException("请输入正确的手机号");
+        }
+        if (!StringUtils.isEmpty(creditCode) && creditCode.length() > 30)
+        {
+            throw new ServiceException("统一社会信用代码不能超过30个字符");
+        }
+        if (!StringUtils.isEmpty(email) && email.length() > 100)
+        {
+            throw new ServiceException("邮箱不能超过100个字符");
+        }
+        if (!StringUtils.isEmpty(industry) && industry.length() > 50)
+        {
+            throw new ServiceException("所属行业不能超过50个字符");
+        }
+        if (!StringUtils.isEmpty(companySize) && companySize.length() > 20)
+        {
+            throw new ServiceException("企业规模不能超过20个字符");
+        }
+        if (!StringUtils.isEmpty(address) && address.length() > 200)
+        {
+            throw new ServiceException("详细地址不能超过200个字符");
+        }
+        boolean appRegistration = "eapp".equalsIgnoreCase(trim(str(body, "clientType")));
+        if (StringUtils.isEmpty(licenseUrl))
+        {
+            if (appRegistration)
+            {
+                throw new ServiceException("请上传营业执照");
+            }
+        }
+        else if (licenseUrl.length() > 255 || licenseUrl.contains("..")
+                || !LICENSE_PATH_PATTERN.matcher(licenseUrl).matches())
+        {
+            throw new ServiceException("营业执照地址无效，请重新上传");
         }
         if (companyMapper.selectCompanyByNameExact(companyName) != null)
         {
@@ -104,6 +151,8 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         company.setCmpIndustry(emptyToNull(industry));
         company.setCmpCity(emptyToNull(city));
         company.setCmpSize(emptyToNull(companySize));
+        company.setCmpAddress(emptyToNull(address));
+        company.setCmpBusinessLicenseUrl(emptyToNull(licenseUrl));
         company.setContactName(contactName);
         company.setContactPhone(phone);
         company.setCmpVerifyStatus(0);

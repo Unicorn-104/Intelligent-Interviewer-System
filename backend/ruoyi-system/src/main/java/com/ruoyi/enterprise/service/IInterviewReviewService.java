@@ -15,7 +15,8 @@ public interface IInterviewReviewService
     /**
      * 待终审列表（UC-12 步骤7）：面试会话 + 评估结果 + 候选人信息
      */
-    public List<Map<String, Object>> listReviews(Long userId, Integer status, Integer pageNum, Integer pageSize);
+    public List<Map<String, Object>> listReviews(Long userId, Integer status, String state,
+            Integer pageNum, Integer pageSize);
 
     /**
      * 评估报告详情（UC-12 步骤7）：五维评分 + 结构化评语 + 回放链接

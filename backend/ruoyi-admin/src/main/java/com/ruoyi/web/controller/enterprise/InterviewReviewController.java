@@ -41,10 +41,11 @@ public class InterviewReviewController extends BaseController
      */
     @GetMapping("/list")
     public TableDataInfo list(@RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String state,
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "20") Integer pageSize)
     {
-        return getDataTable(reviewService.listReviews(getUserId(), status, pageNum, pageSize));
+        return getDataTable(reviewService.listReviews(getUserId(), status, state, pageNum, pageSize));
     }
 
     /**
@@ -84,12 +85,13 @@ public class InterviewReviewController extends BaseController
     @PutMapping("/{sessionId}/adjust")
     public AjaxResult adjust(@PathVariable("sessionId") Long sessionId, @RequestBody Map<String, Object> body)
     {
-        // 维度评分以数字键提交（1-5），recommendation/comment 为 HR 可选结论
+        // 维度评分兼容数字键（1-5）与模型语义键（professional 等），由服务层统一归一化
         Map<String, Object> dims = new LinkedHashMap<>();
         if (body != null)
         {
             body.forEach((key, value) -> {
-                if (key != null && key.matches("\\d+"))
+                if (key != null && !"recommendation".equals(key) && !"comment".equals(key)
+                        && !"isFinal".equals(key))
                 {
                     dims.put(key, value);
                 }
