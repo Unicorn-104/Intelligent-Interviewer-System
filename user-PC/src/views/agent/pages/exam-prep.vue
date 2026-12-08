@@ -54,11 +54,11 @@
 
         <div class="prep-actions">
           <button class="primary-btn" type="button" :disabled="!canStart || starting" @click="begin">
-            {{ starting ? '正在开始…' : canStart ? '开始作答（开始计时）' : startBlockedText }}
+            {{ starting ? '正在进入…' : canStart ? '下一步：共享屏幕并开始考试' : startBlockedText }}
           </button>
           <a class="ghost-link" :href="appHref('/exam')">返回笔试列表</a>
         </div>
-        <p class="prep-note">点击“开始作答”后才开始计时，此处调整设备不会占用答题时间。</p>
+        <p class="prep-note">点击后进入答题页，需按提示共享屏幕后才会开始计时；此处调整设备不会占用答题时间。</p>
       </template>
     </main>
   </div>
@@ -71,7 +71,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Room, RoomEvent, Track } from 'livekit-client'
 import QRCode from 'qrcode'
 import FaceGuideOverlay from '@/views/agent/components/FaceGuideOverlay.vue'
-import { getExamEntry, getExamMonitor, prepareExam, startExam } from '@/api/agent/exam'
+import { getExamEntry, getExamMonitor, prepareExam } from '@/api/agent/exam'
 import { appHref } from '@/utils/agentNavigation'
 import { userAppUrl } from '@/utils/appLink'
 import { resolveLivekitUrl } from '@/utils/livekitUrl'
@@ -196,13 +196,8 @@ function withTimeout(promise, ms, message) {
 async function begin() {
   if (!canStart.value || starting.value) return
   starting.value = true
-  try {
-    await startExam(scheduleId)
-    router.push({ path: '/exam-room', query: { scheduleId } })
-  } catch (e) {
-    loadError.value = e?.msg || e?.message || '开始考试失败，请重试'
-    starting.value = false
-  }
+  // 真正的开考（开始计时）在答题页完成：需先共享屏幕后才可开始
+  router.push({ path: '/exam-room', query: { scheduleId } })
 }
 
 function teardown() {
