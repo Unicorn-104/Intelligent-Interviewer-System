@@ -1,21 +1,20 @@
 package com.ruoyi.web.controller.system;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.support.ResourceRegion;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRange;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,7 +28,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
-import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.enterprise.service.IExamRecordingService;
 import com.ruoyi.system.service.IConferenceService;
 
@@ -483,15 +481,22 @@ public class ConferenceController extends BaseController
 
     /**
      * 录制文件流式播放（短时签名即凭证，支持 Range 拖动）
+     *
+     * <p>直接写响应流而非返回 ResourceRegion：本项目 MVC 未注册支持 video/mp4 的
+     * ResourceRegion 转换器，返回 ResourceRegion 会抛 HttpMessageNotWritableException。</p>
      */
     @Anonymous
     @GetMapping("/recordings/{recordingId}/stream")
-    public ResponseEntity<?> stream(@PathVariable Long recordingId, @RequestParam long exp,
+    public void stream(@PathVariable Long recordingId, @RequestParam long exp,
             @RequestParam Long uid, @RequestParam String sig,
-            @RequestHeader(value = "Range", required = false) String rangeHeader)
+            @RequestHeader(value = "Range", required = false) String rangeHeader,
+            HttpServletResponse response) throws IOException
     {
         File file = conferenceService.resolveRecordingFile(recordingId, exp, uid, sig);
-        FileSystemResource resource = new FileSystemResource(file);
+        long length = file.length();
+        long start = 0L;
+        long end = length - 1;
+        boolean partial = false;
         if (rangeHeader != null && rangeHeader.startsWith("bytes="))
         {
             try
@@ -499,27 +504,47 @@ public class ConferenceController extends BaseController
                 List<HttpRange> ranges = HttpRange.parseRanges(rangeHeader);
                 if (!ranges.isEmpty())
                 {
-                    ResourceRegion region = ranges.get(0).toResourceRegion(resource);
-                    return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
-                            .contentType(MediaType.parseMediaType("video/mp4"))
-                            .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                            .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                            .header("X-Content-Type-Options", "nosniff")
-                            .body(region);
+                    HttpRange range = ranges.get(0);
+                    start = range.getRangeStart(length);
+                    end = range.getRangeEnd(length);
+                    partial = true;
                 }
             }
             catch (IllegalArgumentException ex)
             {
-                throw new ServiceException("Range 请求不合法");
+                response.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+                return;
             }
         }
-        return ResponseEntity.status(HttpStatus.OK)
-                .contentType(MediaType.parseMediaType("video/mp4"))
-                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                .header("X-Content-Type-Options", "nosniff")
-                .contentLength(file.length())
-                .body(resource);
+        long contentLength = end - start + 1;
+        response.setStatus(partial ? HttpServletResponse.SC_PARTIAL_CONTENT : HttpServletResponse.SC_OK);
+        response.setContentType("video/mp4");
+        response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (partial)
+        {
+            response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + length);
+        }
+        response.setContentLengthLong(contentLength);
+        OutputStream out = response.getOutputStream();
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r"))
+        {
+            raf.seek(start);
+            byte[] buffer = new byte[8192];
+            long remaining = contentLength;
+            while (remaining > 0)
+            {
+                int read = raf.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                if (read == -1)
+                {
+                    break;
+                }
+                out.write(buffer, 0, read);
+                remaining -= read;
+            }
+            out.flush();
+        }
     }
 
     /**
