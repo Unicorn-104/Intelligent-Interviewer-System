@@ -184,9 +184,11 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
             row.putIfAbsent("score", null);
             row.put("subOnline", isSubOnline(asInt(row.get("subStatus")), heartbeat));
             row.put("overdue", asInt(row.get("overdue")) == 1);
-            // 屏幕共享与录制状态在录制阶段（P4）接入，当前统一按未共享/未录制返回
-            row.put("screenShareOnline", false);
-            row.put("recordingStatus", null);
+            // 屏幕共享：仅进行中且共享中为 true；录制状态保留 null（未录制）/0/1/2
+            row.put("screenShareOnline", "ongoing".equals(String.valueOf(row.get("examState")))
+                    && asInt(row.get("screenShareStatus")) == 1);
+            Object recRaw = row.get("recordingStatus");
+            row.put("recordingStatus", recRaw == null ? null : asInt(recRaw));
         }
         return list;
     }

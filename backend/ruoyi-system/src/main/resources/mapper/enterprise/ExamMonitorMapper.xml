@@ -166,7 +166,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    m.emt_sub_status as subStatus,
                    m.emt_last_heartbeat_at as subHeartbeatAt,
                    (select count(*) from t_exam_violation v where v.evl_record_id = r.erc_id) as violationCount,
-                   r.erc_total_score as score
+                   r.erc_total_score as score,
+                   r.erc_screen_share_status as screenShareStatus,
+                   r.erc_recording_status as recordingStatus
             from t_exam_schedule_candidate ec
             join t_exam_schedule s on s.esd_id = ec.esc_schedule_id
             join t_exam_paper p on p.epa_id = s.esd_paper_id
@@ -212,5 +214,72 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         join t_pos pos on pos.pos_id = s.esd_position_id
         where s.esd_id = #{scheduleId} and pos.pos_company_id = #{companyId}
     </select>
+
+    <!-- ==================== 笔试录制与屏幕共享（P4） ==================== -->
+
+    <update id="claimRecording">
+        update t_exam_record
+        set erc_recording_status = 0,
+            erc_recording_started_at = now(),
+            erc_recording_error = null,
+            erc_updated_at = now()
+        where erc_id = #{recordId}
+          and (erc_recording_status is null or erc_recording_status = 2)
+    </update>
+
+    <update id="attachRecordingEgress">
+        update t_exam_record
+        set erc_egress_id = #{egressId}, erc_recording_url = #{url}, erc_updated_at = now()
+        where erc_id = #{recordId} and erc_recording_status = 0
+    </update>
+
+    <update id="failRecording">
+        update t_exam_record
+        set erc_recording_status = 2, erc_recording_error = #{error},
+            erc_recording_ended_at = now(), erc_updated_at = now()
+        where erc_id = #{recordId} and erc_recording_status = 0
+    </update>
+
+    <update id="markRecordingStopped">
+        update t_exam_record
+        set erc_recording_ended_at = coalesce(erc_recording_ended_at, now()), erc_updated_at = now()
+        where erc_id = #{recordId} and erc_recording_status = 0
+    </update>
+
+    <update id="finishRecordingByEgressId">
+        update t_exam_record
+        set erc_recording_status = #{status},
+            erc_recording_url = coalesce(#{url}, erc_recording_url),
+            erc_recording_size = coalesce(#{size}, erc_recording_size),
+            erc_recording_error = coalesce(#{error}, erc_recording_error),
+            erc_recording_ended_at = coalesce(erc_recording_ended_at, now()),
+            erc_updated_at = now()
+        where erc_egress_id = #{egressId} and erc_recording_status = 0
+    </update>
+
+    <select id="selectRecording" resultType="java.util.LinkedHashMap">
+        select erc_id as recordId, erc_egress_id as egressId, erc_recording_status as recordingStatus,
+               erc_recording_url as recordingUrl, erc_recording_error as recordingError,
+               erc_recording_size as recordingSize,
+               date_format(erc_recording_started_at, '%Y-%m-%d %H:%i:%s') as recordingStartedAt,
+               date_format(erc_recording_ended_at, '%Y-%m-%d %H:%i:%s') as recordingEndedAt
+        from t_exam_record where erc_id = #{recordId}
+    </select>
+
+    <select id="selectRecordingAccess" resultType="java.util.LinkedHashMap">
+        select r.erc_id as recordId, pos.pos_company_id as companyId,
+               r.erc_recording_status as recordingStatus, r.erc_recording_url as recordingUrl,
+               r.erc_recording_error as recordingError, r.erc_recording_size as recordingSize
+        from t_exam_record r
+        join t_exam_schedule s on s.esd_id = r.erc_schedule_id
+        join t_pos pos on pos.pos_id = s.esd_position_id
+        where r.erc_id = #{recordId}
+    </select>
+
+    <update id="updateScreenShareStatus">
+        update t_exam_record
+        set erc_screen_share_status = #{status}, erc_updated_at = now()
+        where erc_id = #{recordId}
+    </update>
 
 </mapper>

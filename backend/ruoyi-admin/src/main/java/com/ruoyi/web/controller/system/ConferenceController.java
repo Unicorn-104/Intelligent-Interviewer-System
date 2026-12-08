@@ -30,6 +30,7 @@ import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.enterprise.service.IExamRecordingService;
 import com.ruoyi.system.service.IConferenceService;
 
 /**
@@ -43,6 +44,9 @@ public class ConferenceController extends BaseController
 {
     @Autowired
     private IConferenceService conferenceService;
+
+    @Autowired
+    private IExamRecordingService examRecordingService;
 
     /** LiveKit 事件回调共享密钥；未配置时拒绝匿名回调，防止伪造录制元数据 */
     @Value("${livekit.webhook-token:}")
@@ -574,6 +578,11 @@ public class ConferenceController extends BaseController
                         provided.getBytes(StandardCharsets.UTF_8)))
         {
             return AjaxResult.error(401, "webhook 校验失败");
+        }
+        // 笔试房间（EXAM-*）的屏幕共享与录制事件由笔试录制服务处理，其余走面试逻辑
+        if (examRecordingService.handleLiveKitWebhook(payload))
+        {
+            return success();
         }
         conferenceService.handleLiveKitWebhook(payload);
         return success();
