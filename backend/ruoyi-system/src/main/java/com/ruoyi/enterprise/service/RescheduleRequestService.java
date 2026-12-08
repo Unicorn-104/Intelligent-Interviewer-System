@@ -33,6 +33,12 @@ public class RescheduleRequestService
 
     public List<Map<String, Object>> list(Long userId, String status, Integer pageNum, Integer pageSize)
     {
+        return list(userId, status, null, pageNum, pageSize);
+    }
+
+    public List<Map<String, Object>> list(Long userId, String status, String source,
+            Integer pageNum, Integer pageSize)
+    {
         Long companyId = company(userId);
         Integer code = status == null ? null : switch (status) {
             case "pending" -> 0;
@@ -40,9 +46,12 @@ public class RescheduleRequestService
             case "rejected" -> 2;
             default -> throw new ServiceException("审批状态不正确");
         };
+        String origin = source == null || source.isBlank() ? null : source.trim();
+        if (origin != null && !List.of("candidate", "interviewer", "enterprise").contains(origin))
+            throw new ServiceException("改期来源不正确");
         pagination(pageNum, pageSize);
         PageUtils.startPage(pageNum, pageSize);
-        return requestMapper.selectCompanyRequests(companyId, code);
+        return requestMapper.selectCompanyRequests(companyId, code, origin);
     }
 
     public List<Map<String, Object>> own(Long userId, Integer pageNum, Integer pageSize)

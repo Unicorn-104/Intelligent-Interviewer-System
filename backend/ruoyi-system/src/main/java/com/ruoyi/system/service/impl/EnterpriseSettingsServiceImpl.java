@@ -189,7 +189,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         }
         String industry = cleanField(form.get("industry"), 50);
         String size = cleanField(form.get("size"), 20);
-        String city = cleanField(form.get("city"), 50);
+        String city = cleanField(form.get("city"), 1000);
         String address = cleanField(form.get("address"), 200);
         String website = cleanField(form.get("website"), 255);
         String intro = cleanField(form.get("intro"), 4000);

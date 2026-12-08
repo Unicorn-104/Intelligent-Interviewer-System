@@ -456,9 +456,13 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
             history.put("originalInterviewerId", result.get("originalInterviewerId"));
             history.put("newStartTime", result.get("startTime"));
             history.put("newEndTime", result.get("endTime"));
-            history.put("reason", "企业发起改期");
+            List<Long> originalInterviewerIds = castIds(result.get("originalInterviewerIds"));
+            if (originalInterviewerIds.isEmpty())
+                originalInterviewerIds = new ArrayList<>(List.of(requiredId(result.get("originalInterviewerId"))));
+            boolean interviewerInitiated = originalInterviewerIds.contains(userId);
+            history.put("reason", interviewerInitiated ? "面试官发起改期" : "企业发起改期");
             history.put("reviewerId", userId);
-            history.put("reviewNote", "企业直接调整面试安排");
+            history.put("reviewNote", interviewerInitiated ? "面试官直接调整面试安排" : "企业直接调整面试安排");
             if (rescheduleRequestMapper != null) {
                 rescheduleRequestMapper.insertEnterpriseRecord(history);
             }
@@ -507,6 +511,7 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
             if (id != null) currentIds.add(id);
         }
         if (currentIds.isEmpty()) currentIds.add(oldInterviewer);
+        row.put("originalInterviewerIds", new ArrayList<>(currentIds));
         List<Long> nextIds = castIds(interviewerIds);
         if (nextIds.isEmpty())
         {
