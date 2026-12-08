@@ -44,6 +44,16 @@ public interface ExamMonitorMapper
     /** 企业正在进行中的考试记录（status=1），含副机位状态与心跳 */
     public List<Map<String, Object>> selectOngoingRecords(@Param("companyId") Long companyId);
 
+    /**
+     * 监考总览：以「考生 × 场次」为粒度的全状态卡片，状态由 SQL 按优先级推导。
+     *
+     * @param companyId 当前企业
+     * @param examState 可为空；pending/ongoing/finished/cancelled，为空或 all 表示不过滤
+     * @param keyword 考生姓名/岗位/试卷模糊匹配，可为空
+     */
+    public List<Map<String, Object>> selectOverview(@Param("companyId") Long companyId,
+            @Param("examState") String examState, @Param("keyword") String keyword);
+
     /** 指定考试安排下某候选人的最新考试记录（供笔试通知卡片展示待开始/笔试中状态） */
     public Map<String, Object> selectLatestRecordBySchedule(@Param("companyId") Long companyId,
             @Param("scheduleId") Long scheduleId, @Param("candidateUserId") Long candidateUserId);

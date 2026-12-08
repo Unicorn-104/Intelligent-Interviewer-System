@@ -31,6 +31,15 @@ public interface IExamMonitorService
     /** 企业端：进行中的考试记录列表（含副机位在线状态） */
     public List<Map<String, Object>> listOngoing(Long userId);
 
+    /**
+     * 企业端：监考总览卡片（未开始/进行中/已结束/已取消），按「考生 × 场次」聚合。
+     *
+     * @param examState all/pending/ongoing/finished/cancelled，可为空
+     * @param keyword 考生姓名/岗位/试卷模糊匹配，可为空
+     */
+    public List<Map<String, Object>> overview(Long userId, String examState, String keyword,
+            Integer pageNum, Integer pageSize);
+
     /** 企业端：监考观察者入会令牌 */
     public Map<String, Object> proctorToken(Long userId, Long recordId);
 

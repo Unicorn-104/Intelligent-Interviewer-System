@@ -302,6 +302,16 @@ public class ExamController extends BaseController
         return success(examMonitorService.listOngoing(getUserId()));
     }
 
+    /** 监考总览卡片：按「考生 × 场次」聚合未开始/进行中/已结束/已取消 */
+    @GetMapping("/monitor/overview")
+    public TableDataInfo monitorOverview(@RequestParam(required = false) String examState,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "20") Integer pageSize)
+    {
+        return getDataTable(examMonitorService.overview(getUserId(), examState, keyword, pageNum, pageSize));
+    }
+
     /** 监考观察者入会令牌（主机位+副机位两路画面并排查看） */
     @GetMapping("/monitor/record/{recordId}/token")
     public AjaxResult monitorToken(@PathVariable("recordId") Long recordId)
