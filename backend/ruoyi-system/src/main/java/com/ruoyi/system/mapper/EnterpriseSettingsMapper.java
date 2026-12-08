@@ -83,5 +83,6 @@ public interface EnterpriseSettingsMapper
     public int updateOwnCompany(@Param("companyId") Long companyId, @Param("name") String name,
             @Param("industry") String industry, @Param("size") String size, @Param("city") String city,
             @Param("address") String address, @Param("website") String website,
-            @Param("intro") String intro, @Param("logoUrl") String logoUrl);
+            @Param("intro") String intro, @Param("logoUrl") String logoUrl,
+            @Param("licenseUrl") String licenseUrl);
 }

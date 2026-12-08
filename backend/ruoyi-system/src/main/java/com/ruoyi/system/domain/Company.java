@@ -25,6 +25,9 @@ public class Company extends BaseEntity
     /** 企业Logo URL */
     private String cmpLogoUrl;
 
+    /** 营业执照图片URL，仅用于企业认证审核，不对外展示 */
+    private String cmpBusinessLicenseUrl;
+
     /** 所属行业 */
     private String cmpIndustry;
 
@@ -93,6 +96,8 @@ public class Company extends BaseEntity
     public void setCmpCreditCode(String cmpCreditCode) { this.cmpCreditCode = cmpCreditCode; }
     public String getCmpLogoUrl() { return cmpLogoUrl; }
     public void setCmpLogoUrl(String cmpLogoUrl) { this.cmpLogoUrl = cmpLogoUrl; }
+    public String getCmpBusinessLicenseUrl() { return cmpBusinessLicenseUrl; }
+    public void setCmpBusinessLicenseUrl(String cmpBusinessLicenseUrl) { this.cmpBusinessLicenseUrl = cmpBusinessLicenseUrl; }
     public String getCmpIndustry() { return cmpIndustry; }
     public void setCmpIndustry(String cmpIndustry) { this.cmpIndustry = cmpIndustry; }
     public String getCmpSize() { return cmpSize; }

@@ -194,13 +194,14 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         String website = cleanField(form.get("website"), 255);
         String intro = cleanField(form.get("intro"), 4000);
         String logoUrl = cleanField(form.get("logoUrl"), 255);
+        String licenseUrl = cleanField(form.get("licenseUrl"), 255);
         if (settingsMapper.selectOwnCompany(companyId) == null)
         {
             throw new ServiceException("企业信息不存在，请先完成企业绑定");
         }
         try
         {
-            if (settingsMapper.updateOwnCompany(companyId, name, industry, size, city, address, website, intro, logoUrl) != 1)
+            if (settingsMapper.updateOwnCompany(companyId, name, industry, size, city, address, website, intro, logoUrl, licenseUrl) != 1)
             {
                 throw new ServiceException("企业信息保存失败，请稍后重试");
             }

@@ -9,6 +9,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="cmpName" column="cmp_name"/>
         <result property="cmpCreditCode" column="cmp_credit_code"/>
         <result property="cmpLogoUrl" column="cmp_logo_url"/>
+        <result property="cmpBusinessLicenseUrl" column="cmp_business_license_url"/>
         <result property="cmpIndustry" column="cmp_industry"/>
         <result property="cmpSize" column="cmp_size"/>
         <result property="cmpCity" column="cmp_city"/>
@@ -31,7 +32,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectCompanyVo">
-        select cmp_id, cmp_name, cmp_credit_code, cmp_logo_url, cmp_industry, cmp_size,
+        select cmp_id, cmp_name, cmp_credit_code, cmp_logo_url, cmp_business_license_url, cmp_industry, cmp_size,
                cmp_city, cmp_address, cmp_website, cmp_intro, cmp_detail_json,
                cmp_verify_status, cmp_verify_at, cmp_verify_by, verify_remark, cmp_status, api_quota, api_used,
                contact_name, contact_phone, package_type, expire_date, cmp_created_at
@@ -88,6 +89,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="cmpName != null">cmp_name = #{cmpName},</if>
             <if test="cmpCreditCode != null">cmp_credit_code = #{cmpCreditCode},</if>
             <if test="cmpLogoUrl != null">cmp_logo_url = #{cmpLogoUrl},</if>
+            <if test="cmpBusinessLicenseUrl != null">cmp_business_license_url = #{cmpBusinessLicenseUrl},</if>
             <if test="cmpIndustry != null">cmp_industry = #{cmpIndustry},</if>
             <if test="cmpSize != null">cmp_size = #{cmpSize},</if>
             <if test="cmpCity != null">cmp_city = #{cmpCity},</if>
