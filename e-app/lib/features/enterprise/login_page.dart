@@ -10,6 +10,7 @@ import '../../core/network/api_exception.dart';
 import '../../core/network/session_expiry_controller.dart';
 import '../../theme/app_theme.dart';
 import 'login/enterprise_login_visuals.dart';
+import 'register/enterprise_register_page.dart';
 
 /// 使用企业端原有的令牌存储键；已有业务 API 会从同一位置读取令牌。
 class LoginPage extends StatefulWidget {
@@ -634,11 +635,8 @@ class _RegistrationPrompt extends StatelessWidget {
       ),
       TextButton(
         key: const ValueKey('enterprise-login-register'),
-        onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            duration: Duration(milliseconds: 1500),
-            content: Text('企业账号注册功能开发中'),
-          ),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const EnterpriseRegisterPage()),
         ),
         style: TextButton.styleFrom(
           foregroundColor: AppColors.interactive,

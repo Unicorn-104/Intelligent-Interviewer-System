@@ -450,8 +450,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <insert id="insertDialogue" useGeneratedKeys="true" keyProperty="id">
-        insert into t_int_dialogue (dlg_session_id, dlg_order, dlg_role, dlg_type, dlg_content, dlg_intent, dlg_created_at)
-        values (#{sessionId}, #{order}, #{role}, #{type}, #{content}, #{intent,jdbcType=VARCHAR}, sysdate())
+        insert into t_int_dialogue (dlg_session_id, dlg_order, dlg_role, dlg_type, dlg_content, dlg_intent,
+                                    dlg_audio_url, dlg_created_at)
+        values (#{sessionId}, #{order}, #{role}, #{type}, #{content}, #{intent,jdbcType=VARCHAR},
+                #{audioUrl,jdbcType=VARCHAR}, sysdate())
     </insert>
 
     <select id="selectCaptions" resultType="java.util.LinkedHashMap">

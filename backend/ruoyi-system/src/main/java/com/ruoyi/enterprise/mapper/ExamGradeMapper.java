@@ -49,4 +49,25 @@ public interface ExamGradeMapper
 
     /** 报告明细的违规记录（主机位姿态异常） */
     public List<Map<String, Object>> selectViolations(@Param("recordId") Long recordId);
+
+    // ==================== AI 笔试报告 ====================
+
+    /** AI 报告生成上下文（岗位/试卷/系统判分/报告状态） */
+    public Map<String, Object> selectExamReportSource(@Param("recordId") Long recordId);
+
+    /** AI 报告逐题素材（题干/作答/判分/技能标签） */
+    public List<Map<String, Object>> selectExamReportQuestions(@Param("recordId") Long recordId);
+
+    /** 抢占生成权：未生成/失败，或生成中超过重试窗口时可重新生成 */
+    public int claimExamAiReport(@Param("recordId") Long recordId,
+            @Param("retryWindowMinutes") int retryWindowMinutes);
+
+    /** 写入 AI 报告并置成功 */
+    public int markExamAiSuccess(@Param("recordId") Long recordId, @Param("report") String report);
+
+    /** 记录 AI 报告失败码 */
+    public int markExamAiFailed(@Param("recordId") Long recordId, @Param("error") String error);
+
+    /** 读取 AI 报告与笔试成绩摘要（企业隔离由调用方先校验） */
+    public Map<String, Object> selectExamAiReport(@Param("recordId") Long recordId);
 }

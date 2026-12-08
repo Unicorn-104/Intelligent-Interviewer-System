@@ -64,6 +64,31 @@ void main() {
     expect(stage['name'], '初筛');
   });
 
+  test('笔试阶段优先使用系统笔试百分制分数排序', () {
+    final rows = rankJobCandidates(
+      [
+        {
+          'talId': 21,
+          'name': '笔试候选人',
+          'matchScore': 30,
+          'currentStageType': 1,
+          'examScoreRate': 68.6,
+          'examRecordId': 88,
+        },
+        {
+          'talId': 22,
+          'name': 'AI候选人',
+          'matchScore': 80,
+          'currentStageType': 3,
+        },
+      ],
+      const [],
+    );
+    expect(rows.map((row) => row.candidate['talId']), [22, 21]);
+    expect(rows.last.examScoreRate, 68.6);
+    expect(rows.last.score, 68.6);
+  });
+
   test('评分为空不被当成错误或候选人为空', () {
     final ranked = rankJobCandidates(
       jobDetailJson()['candidates'] as List<Map<String, dynamic>>,

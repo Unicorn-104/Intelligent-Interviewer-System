@@ -12,11 +12,14 @@ import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.alibaba.fastjson2.JSON;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.PageUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.enterprise.domain.ProcessStageInstance;
+import com.ruoyi.enterprise.ai.agent.exam.ExamReportGenerator;
 import com.ruoyi.enterprise.mapper.ApplicationStatusMapper;
 import com.ruoyi.enterprise.mapper.ExamGradeMapper;
 import com.ruoyi.enterprise.service.IExamGradeService;
@@ -64,6 +67,9 @@ public class ExamGradeServiceImpl implements IExamGradeService
 
     @Autowired
     private ProcessStageInstanceService processStageInstanceService;
+
+    @Autowired
+    private ExamReportGenerator examReportGenerator;
 
     // ==================== 交卷自动判分 ====================
 
@@ -175,7 +181,40 @@ public class ExamGradeServiceImpl implements IExamGradeService
         Map<String, Object> result = new LinkedHashMap<>(ctx);
         result.put("answers", answers);
         result.put("violations", gradeMapper.selectViolations(recordId));
+        Map<String, Object> ai = examReportGenerator.view(recordId);
+        result.put("aiStatus", ai.get("aiStatus"));
+        result.put("aiError", ai.get("aiError"));
+        result.put("aiGeneratedAt", ai.get("aiGeneratedAt"));
+        result.put("aiReport", ai.get("aiReport"));
         return result;
+    }
+
+    @Override
+    public Map<String, Object> getAiReport(Long userId, Long recordId)
+    {
+        Long companyId = resolveCompanyId(userId);
+        if (gradeMapper.selectRecordForCompany(recordId, companyId) == null)
+        {
+            throw new ServiceException("考试记录不存在或无权访问");
+        }
+        return examReportGenerator.view(recordId);
+    }
+
+    @Override
+    public Map<String, Object> generateAiReport(Long userId, Long recordId)
+    {
+        Long companyId = resolveCompanyId(userId);
+        Map<String, Object> ctx = gradeMapper.selectRecordForCompany(recordId, companyId);
+        if (ctx == null)
+        {
+            throw new ServiceException("考试记录不存在或无权访问");
+        }
+        if (asInt(ctx.get("status"), 0) != 4 || asInt(ctx.get("passStatus"), -1) == 2)
+        {
+            throw new ServiceException("笔试尚未完成评分，暂不能生成报告");
+        }
+        examReportGenerator.generateAsync(recordId);
+        return examReportGenerator.view(recordId);
     }
 
     // ==================== 判分核心 ====================
@@ -259,6 +298,11 @@ public class ExamGradeServiceImpl implements IExamGradeService
         params.put("passStatus", passStatus);
         params.put("comment", comment);
         gradeMapper.upsertResult(params);
+        // 终判后异步生成 AI 笔试报告；待主观题评分阶段不生成，避免基于不完整分数出报告
+        if (passStatus != 2)
+        {
+            scheduleAiReport(recordId);
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("recordId", recordId);
@@ -348,8 +392,25 @@ public class ExamGradeServiceImpl implements IExamGradeService
         }
     }
 
-    // ==================== 节点收口 ====================
+    /** 事务提交后再触发生成，避免异步线程读到未提交的成绩行 */
+    private void scheduleAiReport(Long recordId)
+    {
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    examReportGenerator.generateAsync(recordId);
+                }
+            });
+            return;
+        }
+        examReportGenerator.generateAsync(recordId);
+    }
 
+    // ==================== 节点收口 ====================
     /** 终判收口本轮笔试节点：按 refId=recordId 幂等 complete；无流程实例则跳过 */
     private void completeExamNode(Long recordId, Long talId, Long positionId, Long stageId, int result,
             String note, Long operatorId)

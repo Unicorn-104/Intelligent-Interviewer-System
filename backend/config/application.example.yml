@@ -41,6 +41,30 @@ app:
       api-url: https://api.deepseek.com/chat/completions
       model: deepseek-chat
       api-key: ""
+  # 面试报告：面试结束后用 LiveKit 录像调用 SenseVoice 批量转写，再交给模型评分。
+  # 识别服务与实时字幕 app.asr 相互独立；base-url 指向 SenseVoice /asr 所在根地址。
+  report:
+    enabled: true
+    transcription:
+      enabled: ${INTERVIEW_ASR_ENABLED:true}
+      base-url: ${INTERVIEW_ASR_BASE_URL:http://127.0.0.1:1270}
+      language: ${INTERVIEW_ASR_LANGUAGE:auto}
+      connect-timeout-seconds: 5
+      read-timeout-seconds: 600
+      wait-recording-seconds: 90
+      poll-seconds: 3
+      max-file-mb: 1024
+      min-text-chars: 20
+    # 笔试 AI 报告：分数固定使用系统判分，模型只生成总结、薄弱点、建议与逐题点评。
+    exam:
+      enabled: ${EXAM_REPORT_ENABLED:true}
+      max-tokens: 4000
+      call-timeout-seconds: 90
+      max-concurrent-requests: 2
+      retry-window-minutes: 10
+      max-answer-chars: 2000
+      max-questions: 80
+      max-payload-chars: 60000
   # 实时字幕（仅 AI 面试模式 1-3 启用，模式 4 纯人工面试不转写）
   asr:
     enabled: true

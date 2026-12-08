@@ -1,0 +1,115 @@
+package com.ruoyi.system.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.ruoyi.common.core.domain.entity.SysRole;
+import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.system.domain.Company;
+import com.ruoyi.system.mapper.CompanyMapper;
+import com.ruoyi.system.mapper.SysRoleMapper;
+import com.ruoyi.system.service.ISysUserService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+/** 企业自助注册：资质路径与基础字段写入回归。 */
+@ExtendWith(MockitoExtension.class)
+public class EnterpriseRegisterServiceTest
+{
+    @Mock
+    private CompanyMapper companyMapper;
+
+    @Mock
+    private ISysUserService userService;
+
+    @Mock
+    private SysRoleMapper roleMapper;
+
+    @InjectMocks
+    private EnterpriseRegisterServiceImpl service;
+
+    @Test
+    void appRegistrationWritesLicenseAndAddress()
+    {
+        Map<String, Object> form = baseForm();
+        form.put("address", "杭州市西湖区文三路 90 号");
+        form.put("licenseUrl", "/profile/storage/uploads/0/2026/12/08/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png");
+        form.put("clientType", "eapp");
+        stubRegistration();
+
+        service.register(form);
+
+        ArgumentCaptor<Company> company = ArgumentCaptor.forClass(Company.class);
+        verify(companyMapper).insertCompany(company.capture());
+        assertEquals("杭州市西湖区文三路 90 号", company.getValue().getCmpAddress());
+        assertEquals("/profile/storage/uploads/0/2026/12/08/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+                company.getValue().getCmpBusinessLicenseUrl());
+    }
+
+    @Test
+    void appRegistrationRequiresLicense()
+    {
+        Map<String, Object> form = baseForm();
+        form.put("clientType", "eapp");
+
+        ServiceException error = assertThrows(ServiceException.class, () -> service.register(form));
+        assertEquals("请上传营业执照", error.getMessage());
+    }
+
+    @Test
+    void rejectsExternalLicenseUrl()
+    {
+        Map<String, Object> form = baseForm();
+        form.put("licenseUrl", "https://example.com/license.png");
+
+        ServiceException error = assertThrows(ServiceException.class, () -> service.register(form));
+        assertEquals("营业执照地址无效，请重新上传", error.getMessage());
+    }
+
+    @Test
+    void rejectsOverlongCreditCodeBeforeDatabaseWrite()
+    {
+        Map<String, Object> form = baseForm();
+        form.put("creditCode", "1234567890123456789012345678901");
+
+        ServiceException error = assertThrows(ServiceException.class, () -> service.register(form));
+        assertEquals("统一社会信用代码不能超过30个字符", error.getMessage());
+    }
+
+    private Map<String, Object> baseForm()
+    {
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("companyName", "测试入驻企业");
+        form.put("contactName", "张三");
+        form.put("phone", "13800138000");
+        form.put("username", "register-test");
+        form.put("password", "123456");
+        return form;
+    }
+
+    private void stubRegistration()
+    {
+        when(companyMapper.selectCompanyByNameExact("测试入驻企业")).thenReturn(null);
+        when(userService.checkUserNameUnique(any(SysUser.class))).thenReturn(true);
+        when(userService.checkPhoneUnique(any(SysUser.class))).thenReturn(true);
+        SysRole role = new SysRole();
+        role.setRoleId(9L);
+        when(roleMapper.checkRoleKeyUnique("biz_1")).thenReturn(role);
+        when(userService.registerUser(any(SysUser.class))).thenAnswer(invocation -> {
+            SysUser user = invocation.getArgument(0);
+            user.setUserId(77L);
+            return true;
+        });
+    }
+}

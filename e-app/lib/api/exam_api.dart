@@ -315,6 +315,27 @@ Future<List<Map<String, dynamic>>> listExamJobs() async {
   return _rows(response);
 }
 
+/// 笔试 AI 报告：未生成 aiStatus=0，生成中=1，成功=2，失败=3。
+/// 分数由系统判分返回，不以前端或模型结果覆盖。
+Future<Map<String, dynamic>> getExamAiReport(int recordId) async {
+  final response = await EnterpriseApiClient().get(
+    '/enterprise/exam/results/$recordId/ai-report',
+  );
+  final data = response['data'];
+  if (data is! Map) throw const FormatException('笔试报告格式不正确');
+  return Map<String, dynamic>.from(data);
+}
+
+/// 触发笔试 AI 报告生成；后端异步执行，调用方按 aiStatus 轮询。
+Future<Map<String, dynamic>> generateExamAiReport(int recordId) async {
+  final response = await EnterpriseApiClient().post(
+    '/enterprise/exam/results/$recordId/ai-report',
+  );
+  final data = response['data'];
+  if (data is! Map) throw const FormatException('笔试报告格式不正确');
+  return Map<String, dynamic>.from(data);
+}
+
 List<Map<String, dynamic>> _rows(Map<String, dynamic> response) {
   return (response['rows'] as List?)
           ?.map((item) => Map<String, dynamic>.from(item as Map))
@@ -325,7 +346,9 @@ List<Map<String, dynamic>> _rows(Map<String, dynamic> response) {
 /// 监控监考：进行中的考试列表（AjaxResult 解包 data）。
 /// 保留自旧实现，exam_proctor_page.dart 依赖。
 Future<List<Map<String, dynamic>>> listOngoingExams() async {
-  final response = await EnterpriseApiClient().get('/enterprise/exam/monitor/ongoing');
+  final response = await EnterpriseApiClient().get(
+    '/enterprise/exam/monitor/ongoing',
+  );
   final data = response['data'];
   if (data is List) {
     return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();

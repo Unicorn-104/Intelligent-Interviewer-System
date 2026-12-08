@@ -281,3 +281,17 @@ export function gradeSubjective(recordId, data) {
     data
   })
 }
+
+export function getExamAiReport(recordId) {
+  return request({
+    url: `/enterprise/exam/results/${recordId}/ai-report`,
+    method: 'get'
+  })
+}
+
+export function generateExamAiReport(recordId) {
+  return request({
+    url: `/enterprise/exam/results/${recordId}/ai-report`,
+    method: 'post'
+  })
+}

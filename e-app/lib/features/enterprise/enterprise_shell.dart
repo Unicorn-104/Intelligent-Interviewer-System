@@ -142,12 +142,7 @@ class _EnterpriseModuleShellState extends State<EnterpriseModuleShell>
         ),
       ),
       _interviews,
-      _FeatureEntry(
-        '终审',
-        Icons.fact_check_outlined,
-        (_) => const ReviewPage(),
-        isDemo: true,
-      ),
+      _FeatureEntry('终审', Icons.fact_check_outlined, (_) => const ReviewPage()),
       _FeatureEntry(
         'Offer',
         Icons.mark_email_read_outlined,

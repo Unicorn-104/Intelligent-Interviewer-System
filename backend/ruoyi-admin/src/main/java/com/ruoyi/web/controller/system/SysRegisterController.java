@@ -4,15 +4,20 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.domain.model.RegisterBody;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.framework.config.ServerConfig;
 import com.ruoyi.framework.web.service.SysRegisterService;
 import com.ruoyi.system.service.IEnterpriseRegisterService;
 import com.ruoyi.system.service.ISysConfigService;
+import com.ruoyi.system.service.storage.PublicUploadStorage;
 
 /**
  * 注册验证
@@ -31,6 +36,12 @@ public class SysRegisterController extends BaseController
     @Autowired
     private IEnterpriseRegisterService enterpriseRegisterService;
 
+    @Autowired
+    private PublicUploadStorage uploadStorage;
+
+    @Autowired
+    private ServerConfig serverConfig;
+
     @PostMapping("/register")
     public AjaxResult register(@RequestBody RegisterBody user)
     {
@@ -40,6 +51,30 @@ public class SysRegisterController extends BaseController
         }
         String msg = registerService.register(user);
         return StringUtils.isEmpty(msg) ? success() : error(msg);
+    }
+
+    /**
+     * 企业入驻资质上传：注册前匿名上传营业执照，仅允许 5MB 内图片。
+     */
+    @Anonymous
+    @PostMapping("/register/enterprise/upload")
+    public AjaxResult uploadEnterpriseLicense(@RequestParam("file") MultipartFile file)
+    {
+        try
+        {
+            PublicUploadStorage.Uploaded uploaded = uploadStorage.storeRegistration(file);
+            AjaxResult ajax = AjaxResult.success();
+            ajax.put("url", serverConfig.getUrl() + uploaded.path());
+            ajax.put("fileName", uploaded.path());
+            ajax.put("originalFilename", uploaded.originalName());
+            ajax.put("contentType", uploaded.contentType());
+            ajax.put("size", uploaded.size());
+            return ajax;
+        }
+        catch (Exception e)
+        {
+            return error(e instanceof ServiceException ? e.getMessage() : "营业执照上传失败，请稍后重试");
+        }
     }
 
     /**
