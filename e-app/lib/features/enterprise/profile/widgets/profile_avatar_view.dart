@@ -38,6 +38,8 @@ class ProfileAvatarView extends StatelessWidget {
                   '$url${url!.contains('?') ? '&' : '?'}v=$revision',
                   fit: BoxFit.cover,
                   headers: const {'Referer': 'http://localhost/'},
+                  frameBuilder: (context, image, frame, synchronouslyLoaded) =>
+                      synchronouslyLoaded || frame != null ? image : fallback,
                   errorBuilder: (_, _, _) => fallback,
                 ),
         ),

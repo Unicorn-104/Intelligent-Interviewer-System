@@ -213,6 +213,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     child: TextFormField(
       key: Key('profile-password-$id'),
       controller: controller,
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       enabled: !_saving,
       obscureText: !(_visible[id] ?? false),
       autocorrect: false,
@@ -668,7 +669,7 @@ class _DurationInputPageState extends State<_DurationInputPage> {
             key: const Key('profile-duration-input'),
             controller: _controller,
             keyboardType: TextInputType.number,
-            autofocus: true,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             style: const TextStyle(fontSize: 16, color: AppColors.ink),
             decoration: const InputDecoration(
               hintText: '5–240',
@@ -676,6 +677,9 @@ class _DurationInputPageState extends State<_DurationInputPage> {
               suffixText: '分钟',
               suffixStyle: TextStyle(color: AppColors.muted),
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
               isDense: true,
               contentPadding: EdgeInsets.symmetric(vertical: 18),
             ),

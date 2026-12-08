@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../theme/app_theme.dart';
+import '../../../../widgets/module_page_app_bar.dart';
 import '../data/department_data_source.dart';
 import 'department_form_dialog.dart';
 import 'department_tree.dart';
@@ -26,14 +26,8 @@ Future<void> showDepartmentEditor(
   );
 }
 
-PreferredSizeWidget departmentAppBar(String title) => AppBar(
-  title: Text(title),
-  centerTitle: true,
-  foregroundColor: AppColors.brandDeep,
-  backgroundColor: AppColors.profileBackground,
-  surfaceTintColor: Colors.transparent,
-  systemOverlayStyle: SystemUiOverlayStyle.dark,
-);
+PreferredSizeWidget departmentAppBar(String title) =>
+    ModulePageAppBar(title: title);
 
 Widget departmentRows(
   List<Map<String, dynamic>> rows, {

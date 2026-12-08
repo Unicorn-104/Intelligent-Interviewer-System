@@ -533,7 +533,7 @@ void main() {
     expect(source.calls.last.status, 1);
   });
 
-  testWidgets('发布成功保留原列表刷新与查看岗位入口', (tester) async {
+  testWidgets('发布成功仅刷新列表，不再弹出成功提示', (tester) async {
     final source = JobsFixture();
     await open(
       tester,
@@ -550,7 +550,8 @@ void main() {
     await tester.tap(find.text('合成发布完成'));
     await tester.pumpAndSettle();
     expect(source.calls.length, 2);
-    expect(find.text('岗位发布成功，已更新岗位列表'), findsOneWidget);
+    expect(find.text('岗位发布成功，已更新岗位列表'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   for (final size in [const Size(320, 640), const Size(900, 420)]) {

@@ -22,10 +22,10 @@ class _MemberFilterSheetState extends State<MemberFilterSheet> {
   late MemberFilters _draft = widget.filters;
   int _category = 0;
   final _scroll = ScrollController();
-  final _sectionKeys = List.generate(3, (_) => GlobalKey());
+  final _sectionKeys = List.generate(2, (_) => GlobalKey());
   bool _jumping = false;
 
-  List<String> get _sections => const ['角色', '所属部门', '账号状态'];
+  List<String> get _sections => const ['角色', '所属部门'];
 
   @override
   void initState() {
@@ -95,7 +95,7 @@ class _MemberFilterSheetState extends State<MemberFilterSheet> {
               ),
               const Expanded(
                 child: Text(
-                  '筛选成员',
+                  '筛选招聘者',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                 ),
@@ -198,23 +198,8 @@ class _MemberFilterSheetState extends State<MemberFilterSheet> {
                             ),
                         ]),
                       ]),
-                      _section(2, [
-                        _optionGrid([
-                          for (final option in <(bool?, String)>[
-                            (null, '全部状态'),
-                            (true, '启用'),
-                            (false, '停用'),
-                          ])
-                            _option(
-                              option.$2,
-                              _draft.enabled == option.$1,
-                              () => _setStatus(option.$1),
-                              ValueKey('member-status-filter-${option.$1}'),
-                            ),
-                        ]),
-                      ]),
                       const Text(
-                        '筛选仅作用于当前已加载的成员，不会改变成员数据。',
+                        '筛选仅作用于当前已加载的招聘者，不会修改团队数据。',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
@@ -268,29 +253,11 @@ class _MemberFilterSheetState extends State<MemberFilterSheet> {
     ),
   );
 
-  void _setRole(int? roleId) => setState(
-    () => _draft = (
-      roleId: roleId,
-      department: _draft.department,
-      enabled: _draft.enabled,
-    ),
-  );
+  void _setRole(int? roleId) =>
+      setState(() => _draft = (roleId: roleId, department: _draft.department));
 
-  void _setDepartment(String? department) => setState(
-    () => _draft = (
-      roleId: _draft.roleId,
-      department: department,
-      enabled: _draft.enabled,
-    ),
-  );
-
-  void _setStatus(bool? enabled) => setState(
-    () => _draft = (
-      roleId: _draft.roleId,
-      department: _draft.department,
-      enabled: enabled,
-    ),
-  );
+  void _setDepartment(String? department) =>
+      setState(() => _draft = (roleId: _draft.roleId, department: department));
 
   Widget _section(int index, List<Widget> children) => Padding(
     key: _sectionKeys[index],

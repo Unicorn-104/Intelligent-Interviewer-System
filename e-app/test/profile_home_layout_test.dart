@@ -48,7 +48,7 @@ void main() {
       expect(card.right, lessThanOrEqualTo(size.width));
       for (final key in [
         'profile-company-info',
-        for (final label in ['部门管理', '成员管理', '通知模板', '集成配置'])
+        for (final label in ['部门管理', '招聘团队', '通知模板', '集成配置'])
           'profile-management-$label',
         for (final label in ['人才库', '录播', '改期审批', '笔试管理', '监控监考'])
           'profile-tool-$label',
@@ -78,7 +78,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final name in ['部门管理', '成员管理', '通知模板', '集成配置']) {
+    for (final name in ['部门管理', '招聘团队', '通知模板', '集成配置']) {
       await tester.tap(find.byKey(ValueKey('profile-management-$name')));
       await tester.pumpAndSettle();
       expect(opened.last, name);

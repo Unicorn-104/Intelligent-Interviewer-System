@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:enterprise_recruiter/core/network/api_client.dart';
 import 'package:enterprise_recruiter/core/network/api_exception.dart';
+import 'package:enterprise_recruiter/core/network/session_expiry_controller.dart';
 import 'package:enterprise_recruiter/features/enterprise/login_page.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -246,6 +247,34 @@ void main() {
     expect(
       await const FlutterSecureStorage().read(key: 'enterprise_access_token'),
       isNull,
+    );
+  });
+
+  testWidgets('已登录会话收到401时立即返回登录页并清理令牌', (tester) async {
+    await _mount(
+      tester,
+      client,
+      stored: {'enterprise_access_token': 'synthetic-existing-session'},
+    );
+    expect(find.text('合成工作台：退出'), findsOneWidget);
+
+    SessionExpiryController.instance.expire();
+    await _settleLogin(tester);
+
+    expect(find.text('合成工作台：退出'), findsNothing);
+    expect(find.text('欢迎回来'), findsOneWidget);
+    expect(find.text('登录已失效，请重新登录'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('enterprise-login-password')),
+      findsOneWidget,
+    );
+    expect(
+      await const FlutterSecureStorage().read(key: 'enterprise_access_token'),
+      isNull,
+    );
+    expect(
+      client.calls.where((call) => call.path == '/captchaImage').length,
+      1,
     );
   });
 

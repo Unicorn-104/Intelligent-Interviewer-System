@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../api/exam_api.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
 
@@ -49,14 +50,7 @@ class _ExamProctorPageState extends State<ExamProctorPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
-    appBar: AppBar(
-      title: const Text('监控监考'),
-      backgroundColor: AppColors.canvas,
-      actions: [
-        IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh, color: AppColors.interactive)),
-        const SizedBox(width: 6),
-      ],
-    ),
+    appBar: const ModulePageAppBar(title: '监控监考'),
     body: _loading
         ? const SkeletonList(rows: 4)
         : _error != null

@@ -24,7 +24,7 @@ class EnterpriseManagementPanel extends StatelessWidget {
 
   final ValueChanged<String>? onOpenSection;
 
-  static const _sections = ['部门管理', '成员管理', '通知模板', '集成配置'];
+  static const _sections = ['部门管理', '招聘团队', '通知模板', '集成配置'];
 
   @override
   Widget build(BuildContext context) => ProfileSectionCard(

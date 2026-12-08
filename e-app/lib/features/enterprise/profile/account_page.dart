@@ -169,7 +169,7 @@ class AccountPageState extends State<AccountPage> {
       '部门管理' => const EnterpriseManagementPage(
         section: EnterpriseManagementSection.departments,
       ),
-      '成员管理' => const EnterpriseManagementPage(
+      '招聘团队' => const EnterpriseManagementPage(
         section: EnterpriseManagementSection.members,
       ),
       '通知模板' => const EnterpriseManagementPage(

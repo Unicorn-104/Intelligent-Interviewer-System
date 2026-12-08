@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/network/session_expiry_controller.dart';
 import '../../theme/app_theme.dart';
 import 'login/enterprise_login_visuals.dart';
 
@@ -43,6 +44,8 @@ class _LoginPageState extends State<LoginPage> {
   bool _checking = true;
   bool _busy = false;
   bool _authenticated = false;
+  bool _handlingSessionExpiry = false;
+  bool _sessionExpired = false;
   bool _obscurePassword = true;
   String? _error;
   bool _smsMode = false;
@@ -58,11 +61,13 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
     _client = widget.client ?? ApiClient();
+    SessionExpiryController.instance.addListener(_onSessionExpired);
     _restoreSession();
   }
 
   @override
   void dispose() {
+    SessionExpiryController.instance.removeListener(_onSessionExpired);
     _username.dispose();
     _password.dispose();
     _captcha.dispose();
@@ -74,6 +79,7 @@ class _LoginPageState extends State<LoginPage> {
     setState(() {
       _checking = true;
       _error = null;
+      _sessionExpired = false;
     });
     try {
       final token = await _storage.read(key: _tokenKey);
@@ -103,6 +109,34 @@ class _LoginPageState extends State<LoginPage> {
     if (mounted && !_authenticated && _error == null) {
       await _loadCaptcha();
     }
+  }
+
+  /// 业务请求返回 401 时，立即清理本地会话并切回登录页，不留在原页面继续操作。
+  void _onSessionExpired() {
+    if (!mounted || !_authenticated || _busy || _handlingSessionExpiry) return;
+    _handlingSessionExpiry = true;
+    unawaited(_handleSessionExpiry());
+  }
+
+  Future<void> _handleSessionExpiry() async {
+    try {
+      await _storage.delete(key: _tokenKey);
+    } catch (_) {
+      // 即使本地存储清理失败，也必须切回登录页，避免继续使用失效令牌。
+    }
+    if (!mounted) {
+      _handlingSessionExpiry = false;
+      return;
+    }
+    setState(() {
+      _authenticated = false;
+      _busy = false;
+      _error = '登录已失效，请重新登录';
+      _sessionExpired = true;
+      _password.clear();
+    });
+    _handlingSessionExpiry = false;
+    await _loadCaptcha();
   }
 
   Future<void> _loadCaptcha() async {
@@ -241,7 +275,10 @@ class _LoginPageState extends State<LoginPage> {
     if (_authenticated) {
       return widget.authenticatedBuilder(context, _logout);
     }
-    if (_error != null && _username.text.isEmpty && !_busy) {
+    if (_error != null &&
+        _username.text.isEmpty &&
+        !_busy &&
+        !_sessionExpired) {
       return EnterpriseLoginLayout(
         title: '欢迎回来',
         subtitle: '登录后开启高效招聘与人才管理',

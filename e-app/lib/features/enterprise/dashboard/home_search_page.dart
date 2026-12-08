@@ -43,7 +43,6 @@ class _HomeSearchPageState extends State<HomeSearchPage> {
             key: const ValueKey('home-search-query'),
             controller: _query,
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            autofocus: true,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _jobs(),
             decoration: InputDecoration(

@@ -1,3 +1,4 @@
+import 'package:enterprise_recruiter/features/enterprise/dashboard/home_search_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/widgets/home_header.dart';
 import 'package:enterprise_recruiter/features/enterprise/enterprise_shell.dart';
 import 'package:enterprise_recruiter/features/enterprise/jobs/jobs_page.dart';
@@ -17,6 +18,26 @@ EditableText input(WidgetTester tester, Finder field) =>
     );
 
 void main() {
+  testWidgets('进入首页搜索页不自动聚焦，点击输入框才聚焦，点击空白收起', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: HomeSearchPage(onInterviews: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('home-search-query'));
+    expect(input(tester, field).focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(field, kind: PointerDeviceKind.touch);
+    await tester.pumpAndSettle();
+    expect(input(tester, field).focusNode.hasFocus, isTrue);
+    await tester.tapAt(const Offset(200, 500), kind: PointerDeviceKind.touch);
+    await tester.pumpAndSettle();
+    expect(input(tester, field).focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('手机触摸首页搜索框外部取消焦点，保留输入且不触发搜索', (tester) async {
     final searches = <String>[];
     var outsideTaps = 0;

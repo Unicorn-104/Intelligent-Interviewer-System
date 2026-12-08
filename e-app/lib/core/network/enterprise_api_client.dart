@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../config/app_config.dart';
 import 'api_exception.dart';
+import 'session_expiry_controller.dart';
 
 /// P7 联调统一 HTTP 客户端（dio 封装，新增文件，不动现有 ApiClient）。
 ///
@@ -52,6 +53,12 @@ class EnterpriseApiClient {
         },
       ),
     );
+  }
+
+  void _expireSessionIfNeeded(ApiException failure, String? token) {
+    if (failure.isUnauthorized && token != null && token.isNotEmpty) {
+      SessionExpiryController.instance.expire();
+    }
   }
 
   Future<Map<String, dynamic>> get(
@@ -113,7 +120,9 @@ class EnterpriseApiClient {
       final status = response.statusCode;
       final code = int.tryParse('${decoded['code']}');
       if (status == null || status < 200 || status >= 300 || code != 200) {
-        throw _uploadFailure(status, decoded);
+        final failure = _uploadFailure(status, decoded);
+        _expireSessionIfNeeded(failure, token);
+        throw failure;
       }
       return decoded;
     } on DioException catch (error) {
@@ -125,10 +134,12 @@ class EnterpriseApiClient {
         case DioExceptionType.receiveTimeout:
           throw const ApiException('文档解析等待超时，请稍后重试');
         case DioExceptionType.badResponse:
-          throw _uploadFailure(
+          final failure = _uploadFailure(
             error.response?.statusCode,
             error.response?.data,
           );
+          _expireSessionIfNeeded(failure, token);
+          throw failure;
         default:
           throw const ApiException('暂时无法连接解析服务，请检查网络后重试');
       }
@@ -182,10 +193,12 @@ class EnterpriseApiClient {
       final status = response.statusCode ?? 0;
       final data = response.data;
       if (status < 200 || status >= 300 || data == null) {
-        throw ApiException(
+        final failure = ApiException(
           _bytesErrorMessage(data) ?? '原始简历下载失败，请稍后重试',
           statusCode: status,
         );
+        _expireSessionIfNeeded(failure, token);
+        throw failure;
       }
       if (data.length > maxBytes) {
         throw const ApiException('原始简历超过 10MB，暂不支持预览');
@@ -200,7 +213,13 @@ class EnterpriseApiClient {
       return bytes;
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
-        throw ApiException('登录已过期或令牌无效，请重新登录（401）', code: 401, statusCode: 401);
+        final failure = ApiException(
+          '登录已过期或令牌无效，请重新登录（401）',
+          code: 401,
+          statusCode: 401,
+        );
+        _expireSessionIfNeeded(failure, token);
+        throw failure;
       }
       throw ApiException(
         '网络异常：${e.message ?? '请检查后端服务与网络连接'}',
@@ -250,8 +269,8 @@ class EnterpriseApiClient {
     String path, {
     required CancelToken cancelToken,
   }) async* {
+    final token = await _readToken();
     try {
-      final token = await _readToken();
       final response = await _dio.get<ResponseBody>(
         path,
         cancelToken: cancelToken,
@@ -295,19 +314,25 @@ class EnterpriseApiClient {
           if (decoded is Map) code = int.tryParse('${decoded['code']}');
         }
         final status = response.statusCode;
-        throw ApiException(
+        final failure = ApiException(
           code == 401 || status == 401 ? '登录已失效，请重新登录' : '流式服务暂不可用，请刷新回答状态',
           code: code,
           statusCode: status,
         );
+        _expireSessionIfNeeded(failure, token);
+        throw failure;
       }
       yield* bytesStream.timeout(const Duration(seconds: 30));
     } on DioException catch (error) {
       if (CancelToken.isCancel(error)) return;
-      throw ApiException(
-        '流式连接中断，请刷新恢复，不会重复发送问题',
+      final failure = ApiException(
+        error.response?.statusCode == 401
+            ? '登录已失效，请重新登录'
+            : '流式连接中断，请刷新恢复，不会重复发送问题',
         statusCode: error.response?.statusCode,
       );
+      _expireSessionIfNeeded(failure, token);
+      throw failure;
     } finally {
       if (!cancelToken.isCancelled) cancelToken.cancel('流式连接已关闭');
     }
@@ -344,17 +369,25 @@ class EnterpriseApiClient {
       if ((response.statusCode ?? 0) < 200 ||
           (response.statusCode ?? 0) >= 300 ||
           (code != null && code != 200)) {
-        throw ApiException(
+        final failure = ApiException(
           decoded['msg']?.toString() ?? '请求失败，请稍后重试',
           code: code,
           statusCode: response.statusCode,
         );
+        _expireSessionIfNeeded(failure, token);
+        throw failure;
       }
       return decoded;
     } on DioException catch (e) {
-      // 401：Token 无效/过期，友好提示（联调阶段提示重新登录或刷新 DEV_TOKEN）
+      // 401：Token 无效/过期，触发全局登录态失效处理。
       if (e.response?.statusCode == 401) {
-        throw ApiException('登录已过期或令牌无效，请重新登录（401）', code: 401, statusCode: 401);
+        final failure = ApiException(
+          '登录已过期或令牌无效，请重新登录（401）',
+          code: 401,
+          statusCode: 401,
+        );
+        _expireSessionIfNeeded(failure, token);
+        throw failure;
       }
       throw ApiException(
         '网络异常：${e.message ?? '请检查后端服务与网络连接'}',

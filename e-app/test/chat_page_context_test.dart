@@ -47,6 +47,29 @@ class ContextSource extends FakeMessageSource {
 }
 
 void main() {
+  testWidgets('成员管理会话不读取候选人岗位，也不进入求职者资料', (tester) async {
+    final source = ContextSource();
+    await mountMessages(
+      tester,
+      source,
+      chat: true,
+      session: {
+        'sessionId': 8,
+        'peerId': 12,
+        'peerName': '张工HR',
+        'fromMemberManagement': true,
+      },
+    );
+    expect(find.byKey(const Key('chat-job-card')), findsNothing);
+    expect(find.text('张工HR'), findsOneWidget);
+    expect(source.contextCalls, 0);
+    await tester.tap(find.byKey(const Key('chat-peer-profile')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TalentDetailPage), findsNothing);
+    expect(source.candidate.detailCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('岗位卡固定在聊天顶部，历史滚动不移动卡片或重复读取岗位', (tester) async {
     final job = chatJob(7);
     final source = ContextSource()
@@ -72,8 +95,6 @@ void main() {
     await tester.drag(list, const Offset(0, 300));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(card), top);
-    await tester.tap(find.byKey(const Key('chat-refresh')));
-    await tester.pumpAndSettle();
     expect(source.contextCalls, 1);
     expect(tester.takeException(), isNull);
   });

@@ -84,6 +84,7 @@ Map<String, dynamic> requestData({String status = 'pending'}) => {
   'newEndTime': '2099-01-03 10:45:00',
   'reason': '合成申请原因',
   'status': status,
+  'source': 'candidate',
   'requestedAt': '2026-10-26 09:00:00',
   if (status != 'pending') 'reviewNote': '合成审批说明',
 };

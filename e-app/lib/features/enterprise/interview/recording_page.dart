@@ -6,6 +6,7 @@ import '../../../config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/resource_url.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/skeleton_list.dart';
 import 'recording_playback_page.dart';
 
@@ -133,7 +134,7 @@ class _RecordingPageState extends State<RecordingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('录播回放')),
+      appBar: const ModulePageAppBar(title: '录播回放'),
       body: _loading
           ? const SkeletonList(rows: 4)
           : _error != null

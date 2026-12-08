@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
+import 'package:lpinyin/lpinyin.dart';
 
 import '../../../../api/enterprise_management_api.dart';
+import '../../../../api/message_api.dart' as im;
 import '../../../../core/network/api_exception.dart';
-import 'member_role_models.dart';
-export 'member_role_models.dart';
+import 'profile_data_source.dart';
 
 const memberRoles = <int, String>{101: '管理员', 102: 'HR', 103: '面试官'};
-typedef MemberFilters = ({int? roleId, String? department, bool? enabled});
-const allMemberFilters = (roleId: null, department: null, enabled: null);
+typedef MemberFilters = ({int? roleId, String? department});
+const allMemberFilters = (roleId: null, department: null);
 
 int? memberId(Object? value) => int.tryParse('$value');
 bool memberEnabled(Map<String, dynamic> member) =>
@@ -15,6 +16,99 @@ bool memberEnabled(Map<String, dynamic> member) =>
 String memberText(Object? value, [String fallback = '未填写']) {
   final text = value?.toString().trim() ?? '';
   return text.isEmpty ? fallback : text;
+}
+
+String memberDisplayName(Map<String, dynamic> member) =>
+    memberText(member['nickName'], memberText(member['userName'], '未命名成员'));
+
+/// 招聘团队右侧字母索引，顺序与微信通讯录一致。
+const memberIndexLetters = [
+  'A',
+  'B',
+  'C',
+  'D',
+  'E',
+  'F',
+  'G',
+  'H',
+  'I',
+  'J',
+  'K',
+  'L',
+  'M',
+  'N',
+  'O',
+  'P',
+  'Q',
+  'R',
+  'S',
+  'T',
+  'U',
+  'V',
+  'W',
+  'X',
+  'Y',
+  'Z',
+  '#',
+];
+
+String memberInitial(String name) {
+  final text = name.trim();
+  if (text.isEmpty) return '#';
+  final ascii = RegExp(r'^[A-Za-z]').firstMatch(text);
+  if (ascii != null) return ascii.group(0)!.toUpperCase();
+  try {
+    final short = PinyinHelper.getShortPinyin(text);
+    final pinyin = RegExp(r'^[A-Za-z]').firstMatch(short);
+    if (pinyin != null) return pinyin.group(0)!.toUpperCase();
+  } catch (_) {
+    // 非中文或词典缺失时归入 #，不影响成员展示。
+  }
+  return '#';
+}
+
+String _memberSortKey(String name) {
+  try {
+    final pinyin = PinyinHelper.getShortPinyin(name.trim()).toLowerCase();
+    if (pinyin.isNotEmpty) return pinyin;
+  } catch (_) {
+    // 保留原始名称作为排序键。
+  }
+  return name.trim().toLowerCase();
+}
+
+class MemberSection {
+  const MemberSection(this.letter, this.members);
+  final String letter;
+  final List<Map<String, dynamic>> members;
+}
+
+List<MemberSection> groupMembersByInitial(List<Map<String, dynamic>> members) {
+  final groups = <String, List<Map<String, dynamic>>>{};
+  for (final member in members) {
+    final name = memberDisplayName(member);
+    groups.putIfAbsent(memberInitial(name), () => []).add(member);
+  }
+  final letters = groups.keys.toList()
+    ..sort((a, b) {
+      if (a == '#') return 1;
+      if (b == '#') return -1;
+      return a.compareTo(b);
+    });
+  return [
+    for (final letter in letters)
+      MemberSection(
+        letter,
+        groups[letter]!..sort((a, b) {
+          final byName = _memberSortKey(memberDisplayName(a))
+              .compareTo(_memberSortKey(memberDisplayName(b)));
+          if (byName != 0) return byName;
+          return (memberId(a['userId']) ?? 0).compareTo(
+            memberId(b['userId']) ?? 0,
+          );
+        }),
+      ),
+  ];
 }
 
 String memberDepartment(Map<String, dynamic> member) =>
@@ -35,8 +129,6 @@ List<Map<String, dynamic>> filterMembers(
                 memberId(member['roleId']) == filters.roleId) &&
             (filters.department == null ||
                 memberDepartment(member) == filters.department) &&
-            (filters.enabled == null ||
-                memberEnabled(member) == filters.enabled) &&
             (keyword.isEmpty ||
                 ['nickName', 'userName'].any(
                   (field) => memberText(
@@ -48,33 +140,76 @@ List<Map<String, dynamic>> filterMembers(
       .toList();
 }
 
+typedef MemberIdentity = ({int? id, String avatar});
+
+/// 成员接口之外的头像补充来源。
+///
+/// 兼容尚未返回头像字段的旧后端：本人头像取个人资料，已有会话的同事
+/// 头像取会话对端信息；均失败时仍保留姓名首字回退。
+class MemberAvatarHints {
+  const MemberAvatarHints({
+    this.currentUserId,
+    this.currentAvatar = '',
+    this.peers = const {},
+  });
+  final int? currentUserId;
+  final String currentAvatar;
+  final Map<int, String> peers;
+
+  String avatarFor(int? userId) {
+    if (userId == null) return '';
+    if (userId == currentUserId) return currentAvatar;
+    return peers[userId] ?? '';
+  }
+}
+
+List<Map<String, dynamic>> withMemberAvatars(
+  List<Map<String, dynamic>> members,
+  MemberAvatarHints hints,
+) => members.map((member) {
+  final result = Map<String, dynamic>.from(member);
+  if (memberText(result['avatar'], '').isEmpty) {
+    final avatar = hints.avatarFor(memberId(result['userId']));
+    if (avatar.isNotEmpty) result['avatar'] = avatar;
+  }
+  return result;
+}).toList();
+
 class MemberManagementDataSource {
   const MemberManagementDataSource();
   Future<List<Map<String, dynamic>>> load() => loadEnterpriseMembers();
-  Future<void> changeRole(int id, int roleId) => updateMemberRole(id, roleId);
-  Future<MemberRoleCatalog> loadRoles() async =>
-      MemberRoleCatalog.fromJson(await loadMemberRoles());
-  Future<Map<String, dynamic>> saveRoles(int id, MemberRoleEdit edit) =>
-      saveMemberRoles(id, edit.toJson());
-  Future<void> changeStatus(int id, bool enabled) =>
-      updateMemberStatus(id, enabled);
-  Future<Map<String, dynamic>> invite(Map<String, Object?> fields) =>
-      inviteEnterpriseMember(fields);
+
+  Future<MemberAvatarHints> loadAvatarHints() async {
+    final identityFuture = const ProfileDataSource()
+        .loadProfile()
+        .then<MemberIdentity>(
+          (profile) => (id: profile.id, avatar: profile.avatar),
+          onError: (Object _) => (id: null, avatar: ''),
+        );
+    final peersFuture = im.listImSessions().then<Map<int, String>>((rows) {
+      final avatars = <int, String>{};
+      for (final row in rows) {
+        final id = memberId(row['peerId']);
+        final avatar = memberText(row['peerAvatar'], '');
+        if (id != null && avatar.isNotEmpty) avatars[id] = avatar;
+      }
+      return avatars;
+    }, onError: (Object _) => const <int, String>{});
+    final identity = await identityFuture;
+    final peers = await peersFuture;
+    return MemberAvatarHints(
+      currentUserId: identity.id,
+      currentAvatar: identity.avatar,
+      peers: peers,
+    );
+  }
 }
 
 class MemberManagementController extends ChangeNotifier {
   MemberManagementController(this.source);
   final MemberManagementDataSource source;
   List<Map<String, dynamic>> members = const [];
-  MemberRoleCatalog? catalog;
-  Map<int, String> get roleNames => {
-    ...memberRoles,
-    for (final member in members)
-      if (memberId(member['roleId']) != null && member['roleName'] != null)
-        memberId(member['roleId'])!: '${member['roleName']}',
-    ...?catalog?.names,
-  };
-  final busyIds = <int>{};
+  int? currentUserId;
   bool loaded = false;
   String? error;
   int _request = 0;
@@ -82,19 +217,16 @@ class MemberManagementController extends ChangeNotifier {
 
   Future<void> refresh() async {
     final request = ++_request;
-    // Catalog errors must not hide an otherwise readable member list.
-    final roles = source.loadRoles().then<MemberRoleCatalog?>(
+    final hints = source.loadAvatarHints().then<MemberAvatarHints>(
       (value) => value,
-      onError: (Object _) => null,
+      onError: (Object _) => const MemberAvatarHints(),
     );
     try {
       final result = await source.load();
-      final nextCatalog = await roles;
+      final avatarHints = await hints;
       if (_disposed || request != _request) return;
-      catalog = nextCatalog;
-      members = result
-          .map((member) => Map<String, dynamic>.from(member))
-          .toList();
+      members = withMemberAvatars(result, avatarHints);
+      currentUserId = avatarHints.currentUserId;
       loaded = true;
       error = null;
     } catch (failure) {
@@ -102,64 +234,6 @@ class MemberManagementController extends ChangeNotifier {
     } finally {
       if (!_disposed) notifyListeners();
     }
-  }
-
-  Future<bool> changeRole(int id, int roleId) =>
-      _update(id, () => source.changeRole(id, roleId), {'roleId': roleId});
-  Future<bool> saveRoles(int id, MemberRoleEdit edit) async {
-    Map<String, dynamic>? result;
-    return _update(
-      id,
-      () async {
-        result = await source.saveRoles(id, edit);
-        if (!_disposed) catalog = null;
-      },
-      {},
-      resultFields: () => {
-        'roleId': result!['roleId'],
-        'roleName': result!['roleName'],
-      },
-    );
-  }
-
-  Future<bool> changeStatus(int id, bool enabled) =>
-      _update(id, () => source.changeStatus(id, enabled), {'enabled': enabled});
-
-  Future<bool> _update(
-    int id,
-    Future<void> Function() write,
-    Map<String, Object?> fields, {
-    Map<String, Object?> Function()? resultFields,
-  }) async {
-    if (!busyIds.add(id)) return false;
-    ++_request; // Invalidate reads started before this mutation.
-    notifyListeners();
-    try {
-      await write();
-      if (_disposed) return true;
-      ++_request;
-      members = members
-          .map(
-            (member) => memberId(member['userId']) == id
-                ? {...member, ...fields, ...?resultFields?.call()}
-                : member,
-          )
-          .toList();
-      notifyListeners();
-      await refresh(); // Reload failure is presented separately from a successful write.
-      return true;
-    } finally {
-      if (!_disposed) {
-        busyIds.remove(id);
-        notifyListeners();
-      }
-    }
-  }
-
-  Future<Map<String, dynamic>> invite(Map<String, Object?> fields) async {
-    final result = await source.invite(fields);
-    if (!_disposed) await refresh();
-    return result;
   }
 
   @override
