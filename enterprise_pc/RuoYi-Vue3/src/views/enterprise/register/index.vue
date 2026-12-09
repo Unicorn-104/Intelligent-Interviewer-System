@@ -1,6 +1,21 @@
 <template>
   <div class="register-page">
-    <div class="register-card">
+    <div class="register-wrap">
+      <aside class="brand-panel">
+        <p class="brand-eyebrow">企业招聘管理平台</p>
+        <h2>让企业招聘<br />更智能、更高效</h2>
+        <p class="brand-desc">
+          从岗位发布、AI 简历筛选到面试安排、在线笔试与人才沉淀，一站式完成企业招聘全流程。
+        </p>
+        <ul class="brand-points">
+          <li>岗位发布与招聘流程配置</li>
+          <li>AI 简历筛选与候选人匹配</li>
+          <li>面试、笔试与视频会议安排</li>
+          <li>招聘漏斗与候选人数据分析</li>
+        </ul>
+        <p class="brand-foot">提交入驻申请后由平台审核，审核通过即可使用完整招聘功能。</p>
+      </aside>
+      <div class="register-card">
       <div class="card-head">
         <div class="head-text">
           <h1>企业入驻注册</h1>
@@ -155,6 +170,7 @@
       </el-dialog>
       <div class="card-foot">
         <router-link to="/enterprise/portal">先逛逛，浏览公开岗位</router-link>
+      </div>
       </div>
     </div>
   </div>
@@ -431,26 +447,126 @@ searchCompanies('')
 
 <style lang="scss" scoped>
 .register-page {
-  position: relative;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px 20px;
+  padding: 40px 24px;
+  background-color: #eef2f9;
+  background-image: radial-gradient(#dde5f2 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.register-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 36px;
+  width: 1080px;
+  max-width: 100%;
+}
+.brand-panel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 40px 36px;
+  border-radius: 14px;
   overflow: hidden;
-  background:
-    linear-gradient(120deg, rgba(8, 20, 62, 0.5) 0%, rgba(8, 20, 62, 0.18) 55%, rgba(8, 20, 62, 0.45) 100%),
-    url('@/assets/images/register-bg.jpg') center / cover no-repeat;
+  color: #fff;
+  background: linear-gradient(150deg, #1b3ea8 0%, #2f6bff 58%, #5a8bff 100%);
+  box-shadow: 0 18px 48px rgba(11, 39, 110, 0.18);
+  &::before {
+    content: '';
+    position: absolute;
+    top: -90px;
+    right: -80px;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: -110px;
+    left: -70px;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    background: rgba(120, 190, 255, 0.22);
+  }
+  .brand-eyebrow {
+    position: relative;
+    margin: 0 0 18px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: rgba(255, 255, 255, 0.78);
+  }
+  h2 {
+    position: relative;
+    margin: 0 0 16px;
+    font-size: 28px;
+    line-height: 1.42;
+    font-weight: 600;
+    color: #fff;
+  }
+  .brand-desc {
+    position: relative;
+    margin: 0 0 28px;
+    font-size: 14px;
+    line-height: 1.8;
+    color: rgba(255, 255, 255, 0.82);
+  }
+  .brand-points {
+    position: relative;
+    margin: 0 0 auto;
+    padding: 0;
+    list-style: none;
+    li {
+      position: relative;
+      padding-left: 20px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.92);
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 7px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #8fd0ff;
+        box-shadow: 0 0 0 4px rgba(143, 208, 255, 0.22);
+      }
+    }
+  }
+  .brand-foot {
+    position: relative;
+    margin: 24px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.72);
+  }
 }
 .register-card {
   position: relative;
-  z-index: 1;
-  width: 640px;
+  flex-shrink: 0;
+  width: 560px;
   max-width: 100%;
   background: #fff;
   border-radius: 14px;
-  padding: 32px 36px 26px;
-  box-shadow: 0 18px 48px rgba(11, 39, 110, 0.24);
+  padding: 32px 32px 24px;
+  box-shadow: 0 18px 48px rgba(11, 39, 110, 0.1);
+}
+@media (max-width: 1023px) {
+  .brand-panel {
+    display: none;
+  }
+  .register-wrap {
+    width: 560px;
+  }
 }
 .card-head {
   display: flex;
