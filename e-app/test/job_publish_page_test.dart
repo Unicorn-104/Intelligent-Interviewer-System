@@ -218,6 +218,25 @@ void main() {
     );
   });
 
+  testWidgets('工作性质下拉列表展开在输入框下方且可切换', (tester) async {
+    await openPage(tester);
+    final field = find.byKey(const ValueKey('job-type-0'));
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    final fieldRect = tester.getRect(field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    final option = find.text('兼职');
+    expect(option, findsOneWidget);
+    expect(
+      tester.getTopLeft(option).dy,
+      greaterThanOrEqualTo(fieldRect.bottom),
+    );
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(find.text('兼职'), findsOneWidget);
+  });
+
   testWidgets('城市页按字母网格选择，取消不修改原值', (tester) async {
     await openPage(tester);
     final cityField = find.byKey(const Key('job-city'));

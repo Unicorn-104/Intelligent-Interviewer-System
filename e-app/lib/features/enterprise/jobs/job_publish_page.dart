@@ -1162,90 +1162,57 @@ class _JobPublishPageState extends State<JobPublishPage> {
           _field(
             '经验要求',
             Icons.school_outlined,
-            DropdownButtonFormField<String>(
+            _AnchoredSelectField<String>(
               key: ValueKey('job-experience-$_formImportRevision'),
-              initialValue: _experience,
-              style: _selectStyle,
-              isExpanded: true,
-              icon: _selectArrow,
-              borderRadius: BorderRadius.circular(10),
-              dropdownColor: AppColors.canvas,
-              decoration: _decoration(),
-              items: {..._experiences, _experience}
-                  .map(
-                    (item) => DropdownMenuItem(value: item, child: Text(item)),
-                  )
-                  .toList(),
+              value: _experience,
+              options: [
+                for (final item in {..._experiences, _experience})
+                  MapEntry(item, item),
+              ],
               onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _experience = value;
-                    _dirty = true;
-                  });
-                }
+                setState(() {
+                  _experience = value;
+                  _dirty = true;
+                });
               },
+              decoration: _decoration(suffixIcon: _selectArrow),
+              textStyle: _selectStyle,
             ),
           ),
           const SizedBox(height: 9),
           _field(
             '学历要求',
             Icons.school_outlined,
-            DropdownButtonFormField<int>(
+            _AnchoredSelectField<int>(
               key: ValueKey('job-education-$_formImportRevision'),
-              initialValue: _education,
-              style: _selectStyle,
-              isExpanded: true,
-              icon: _selectArrow,
-              borderRadius: BorderRadius.circular(10),
-              dropdownColor: AppColors.canvas,
-              decoration: _decoration(),
-              items: _educationLabels.entries
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: item.key,
-                      child: Text(item.value),
-                    ),
-                  )
-                  .toList(),
+              value: _education,
+              options: _educationLabels.entries.toList(),
               onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _education = value;
-                    _dirty = true;
-                  });
-                }
+                setState(() {
+                  _education = value;
+                  _dirty = true;
+                });
               },
+              decoration: _decoration(suffixIcon: _selectArrow),
+              textStyle: _selectStyle,
             ),
           ),
           const SizedBox(height: 9),
           _field(
             '工作性质',
             Icons.badge_outlined,
-            DropdownButtonFormField<int>(
+            _AnchoredSelectField<int>(
               key: ValueKey('job-type-$_formImportRevision'),
-              initialValue: _jobType,
-              style: _selectStyle,
-              isExpanded: true,
-              icon: _selectArrow,
-              borderRadius: BorderRadius.circular(10),
-              dropdownColor: AppColors.canvas,
-              decoration: _decoration(),
-              items: _jobTypeLabels.entries
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: item.key,
-                      child: Text(item.value),
-                    ),
-                  )
-                  .toList(),
+              value: _jobType,
+              options: _jobTypeLabels.entries.toList(),
               onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _jobType = value;
-                    _dirty = true;
-                  });
-                }
+                setState(() {
+                  _jobType = value;
+                  _dirty = true;
+                });
               },
+              decoration: _decoration(suffixIcon: _selectArrow),
+              textStyle: _selectStyle,
             ),
           ),
         ]),
@@ -1788,5 +1755,106 @@ class _JdSkillEditorState extends State<_JdSkillEditor> {
         ),
       ),
     );
+  }
+}
+
+/// 下拉选择框：菜单固定展开在输入框下方，避免覆盖当前选中值。
+class _AnchoredSelectField<T> extends StatelessWidget {
+  const _AnchoredSelectField({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    required this.decoration,
+    required this.textStyle,
+  });
+
+  final T value;
+  final List<MapEntry<T, String>> options;
+  final ValueChanged<T> onChanged;
+  final InputDecoration decoration;
+  final TextStyle textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = options
+        .firstWhere(
+          (item) => item.key == value,
+          orElse: () => MapEntry(value, '$value'),
+        )
+        .value;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => _open(context),
+      child: InputDecorator(
+        decoration: decoration,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textStyle,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    FocusScope.of(context).unfocus();
+    final box = context.findRenderObject();
+    final overlay = Overlay.of(context).context.findRenderObject();
+    if (box is! RenderBox || overlay is! RenderBox || !box.hasSize) return;
+    final offset = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final selected = await showMenu<T>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        offset.dx,
+        offset.dy + box.size.height + 4,
+        overlay.size.width - offset.dx - box.size.width,
+        0,
+      ),
+      constraints: BoxConstraints.tightFor(width: box.size.width),
+      color: AppColors.canvas,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      items: [
+        for (final item in options)
+          PopupMenuItem<T>(
+            value: item.key,
+            height: 46,
+            padding: EdgeInsets.zero,
+            child: Container(
+              height: 46,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              color: item.key == value ? AppColors.publishField : null,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textStyle.copyWith(
+                        color: item.key == value
+                            ? AppColors.interactive
+                            : AppColors.brandDeep,
+                        fontWeight: item.key == value
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                  if (item.key == value)
+                    const Icon(
+                      Icons.check_rounded,
+                      size: 18,
+                      color: AppColors.interactive,
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+    if (selected != null && selected != value) onChanged(selected);
   }
 }
