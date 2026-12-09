@@ -23,9 +23,9 @@ export function login(username, password, code, uuid) {
 }
 
 // 账号密码登录
-export function loginByAccountPassword(account, password) {
+export function loginByAccountPassword(account, password, code, uuid) {
   return request({
-    url: '/login',
+    url: '/candidate/auth/login',
     timeout: AUTH_REQUEST_TIMEOUT,
     headers: {
       isToken: false,
@@ -35,15 +35,17 @@ export function loginByAccountPassword(account, password) {
     data: {
       account,
       password,
+      code,
+      uuid,
       loginType: 'account_password'
     }
   })
 }
 
 // 手机短信验证码登录
-export function loginBySms(phone, smsCode) {
+export function loginBySms(phone, smsCode, code, uuid) {
   return request({
-    url: '/login',
+    url: '/candidate/auth/login',
     timeout: AUTH_REQUEST_TIMEOUT,
     headers: {
       isToken: false,
@@ -53,6 +55,8 @@ export function loginBySms(phone, smsCode) {
     data: {
       phone,
       smsCode,
+      code,
+      uuid,
       loginType: 'sms'
     }
   })
