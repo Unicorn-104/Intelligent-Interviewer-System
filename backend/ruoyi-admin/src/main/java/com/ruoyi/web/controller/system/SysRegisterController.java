@@ -2,6 +2,8 @@ package com.ruoyi.web.controller.system;
 
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -95,7 +97,26 @@ public class SysRegisterController extends BaseController
             registerService.validateCaptcha(String.valueOf(body.getOrDefault("username", "")), code.toString(),
                     uuid == null ? null : uuid.toString());
         }
-        enterpriseRegisterService.register(body);
-        return success("注册成功，请等待平台审核");
+        return success(enterpriseRegisterService.register(body));
+    }
+
+    /**
+     * 注册页企业远程搜索：仅返回已审核通过且启用的企业
+     */
+    @Anonymous
+    @GetMapping("/register/enterprise/companies")
+    public AjaxResult enterpriseCompanyOptions(@RequestParam(value = "keyword", required = false) String keyword)
+    {
+        return success(enterpriseRegisterService.searchCompanies(keyword));
+    }
+
+    /**
+     * 注册页加入已有企业的可选角色（不含企业管理员）
+     */
+    @Anonymous
+    @GetMapping("/register/enterprise/companies/{companyId}/roles")
+    public AjaxResult enterpriseJoinRoles(@PathVariable Long companyId)
+    {
+        return success(enterpriseRegisterService.listJoinRoles(companyId));
     }
 }

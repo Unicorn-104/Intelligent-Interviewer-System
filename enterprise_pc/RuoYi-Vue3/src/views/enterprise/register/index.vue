@@ -7,21 +7,51 @@
       </div>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="96px">
         <el-divider content-position="left">企业信息</el-divider>
-        <el-form-item label="企业名称" prop="companyName">
+        <el-form-item label="企业名称" prop="companyId">
+          <el-select
+            v-model="form.companyId"
+            filterable
+            remote
+            :remote-method="searchCompanies"
+            :loading="companyLoading"
+            placeholder="输入关键字搜索已入驻企业"
+            style="width: 100%"
+            @change="onCompanyChange"
+          >
+            <el-option label="其他企业（手动填写）" value="other" />
+            <el-option
+              v-for="item in companyOptions"
+              :key="item.companyId"
+              :label="item.companyName"
+              :value="item.companyId"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="!isJoinExisting" label="企业全称" prop="companyName">
           <el-input v-model="form.companyName" placeholder="请输入营业执照上的企业全称" />
         </el-form-item>
-        <el-form-item label="信用代码" prop="creditCode">
-          <el-input v-model="form.creditCode" placeholder="统一社会信用代码（选填）" />
+        <el-form-item v-if="isJoinExisting" label="加入角色" prop="roleId">
+          <el-select v-model="form.roleId" placeholder="请选择加入角色" style="width: 100%">
+            <el-option v-for="item in roleOptions" :key="item.roleId" :label="item.roleName" :value="item.roleId" />
+          </el-select>
         </el-form-item>
-        <el-form-item label="所属行业" prop="industry">
-          <el-input v-model="form.industry" placeholder="如：互联网、制造业（选填）" />
+        <el-form-item v-if="isJoinExisting" label=" ">
+          <span class="join-tip">加入已有企业需经该企业管理员或平台管理员审核通过。</span>
         </el-form-item>
-        <el-form-item label="所在城市" prop="city">
-          <el-input v-model="form.city" placeholder="如：上海（选填）" />
-        </el-form-item>
-        <el-form-item label="企业规模" prop="companySize">
-          <el-input v-model="form.companySize" placeholder="如：100-499人（选填）" />
-        </el-form-item>
+        <template v-if="!isJoinExisting">
+          <el-form-item label="信用代码" prop="creditCode">
+            <el-input v-model="form.creditCode" placeholder="统一社会信用代码（选填）" />
+          </el-form-item>
+          <el-form-item label="所属行业" prop="industry">
+            <el-input v-model="form.industry" placeholder="如：互联网、制造业（选填）" />
+          </el-form-item>
+          <el-form-item label="所在城市" prop="city">
+            <el-input v-model="form.city" placeholder="如：上海（选填）" />
+          </el-form-item>
+          <el-form-item label="企业规模" prop="companySize">
+            <el-input v-model="form.companySize" placeholder="如：100-499人（选填）" />
+          </el-form-item>
+        </template>
 
         <el-divider content-position="left">联系人</el-divider>
         <el-form-item label="联系人" prop="contactName">
@@ -67,16 +97,18 @@
 </template>
 
 <script setup>
-import { getCurrentInstance, reactive, ref } from 'vue'
+import { computed, getCurrentInstance, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { getCodeImg } from '@/api/login'
-import { registerEnterprise } from '@/api/portal'
+import { registerEnterprise, listRegisterCompanies, listRegisterRoles } from '@/api/portal'
 
 const router = useRouter()
 const { proxy } = getCurrentInstance()
 
 const form = reactive({
+  companyId: 'other',
+  roleId: '',
   companyName: '',
   creditCode: '',
   industry: '',
@@ -92,6 +124,42 @@ const form = reactive({
   uuid: ''
 })
 
+const isJoinExisting = computed(() => form.companyId !== 'other' && form.companyId !== '' && form.companyId != null)
+
+const companyOptions = ref([])
+const roleOptions = ref([])
+const companyLoading = ref(false)
+let searchTimer = null
+
+function searchCompanies(query) {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    companyLoading.value = true
+    listRegisterCompanies(query || '')
+      .then(res => {
+        companyOptions.value = res.data || []
+      })
+      .catch(() => {})
+      .finally(() => {
+        companyLoading.value = false
+      })
+  }, 300)
+}
+
+function onCompanyChange(value) {
+  form.roleId = ''
+  roleOptions.value = []
+  if (value && value !== 'other') {
+    listRegisterRoles(value)
+      .then(res => {
+        roleOptions.value = res.data || []
+      })
+      .catch(() => {
+        roleOptions.value = []
+      })
+  }
+}
+
 const validateConfirm = (rule, value, callback) => {
   if (form.password !== value) {
     callback(new Error('两次输入的密码不一致'))
@@ -100,8 +168,28 @@ const validateConfirm = (rule, value, callback) => {
   }
 }
 
+const validateCompanyName = (rule, value, callback) => {
+  if (isJoinExisting.value) {
+    callback()
+  } else if (!value || !value.trim()) {
+    callback(new Error('请输入企业名称'))
+  } else {
+    callback()
+  }
+}
+
+const validateRole = (rule, value, callback) => {
+  if (isJoinExisting.value && !value) {
+    callback(new Error('请选择加入角色'))
+  } else {
+    callback()
+  }
+}
+
 const rules = {
-  companyName: [{ required: true, message: '请输入企业名称', trigger: 'blur' }],
+  companyId: [{ required: true, message: '请选择企业', trigger: 'change' }],
+  companyName: [{ validator: validateCompanyName, trigger: 'blur' }],
+  roleId: [{ validator: validateRole, trigger: 'change' }],
   contactName: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
   phone: [
     { required: true, message: '请输入手机号', trigger: 'blur' },
@@ -140,11 +228,31 @@ function handleSubmit() {
   proxy.$refs.formRef.validate(valid => {
     if (!valid) return
     loading.value = true
-    registerEnterprise({ ...form })
+    const payload = {
+      contactName: form.contactName,
+      phone: form.phone,
+      email: form.email,
+      username: form.username,
+      password: form.password,
+      code: form.code,
+      uuid: form.uuid
+    }
+    if (isJoinExisting.value) {
+      payload.companyId = form.companyId
+      payload.roleId = form.roleId
+    } else {
+      payload.companyName = form.companyName
+      payload.creditCode = form.creditCode
+      payload.industry = form.industry
+      payload.city = form.city
+      payload.companySize = form.companySize
+    }
+    registerEnterprise(payload)
       .then(() => {
-        ElMessageBox.alert('企业入驻申请已提交，请等待平台审核。审核通过后即可使用账号登录。', '提交成功', {
-          type: 'success'
-        })
+        const message = isJoinExisting.value
+          ? '加入申请已提交，请等待企业管理员或平台管理员审核。审核通过后即可登录企业招聘中心。'
+          : '企业入驻申请已提交，请等待平台审核。审核通过后即可使用账号登录。'
+        ElMessageBox.alert(message, '提交成功', { type: 'success' })
           .then(() => router.push('/enterprise/login'))
           .catch(() => {})
       })
@@ -158,6 +266,7 @@ function handleSubmit() {
 }
 
 getCode()
+searchCompanies('')
 </script>
 
 <style lang="scss" scoped>
@@ -199,6 +308,10 @@ getCode()
   height: 32px;
   cursor: pointer;
   border-radius: 4px;
+}
+.join-tip {
+  color: #8a94a6;
+  font-size: 12px;
 }
 .card-foot {
   text-align: center;

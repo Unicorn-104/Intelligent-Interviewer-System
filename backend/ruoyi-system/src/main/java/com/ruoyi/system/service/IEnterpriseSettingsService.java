@@ -36,6 +36,12 @@ public interface IEnterpriseSettingsService
 
     public Map<String, Object> inviteMember(Long companyId, String userName, String nickName, String email, String dept, Long roleId);
 
+    /** 企业成员绑定/加入申请列表 */
+    public List<Map<String, Object>> listBindings(Long companyId, Integer status);
+
+    /** 企业管理员审批加入申请：1通过 2拒绝 */
+    public int auditBinding(Long companyId, Long actorId, Long bndId, Integer status);
+
     /** 当前企业对外展示信息（求职者企业主页同源字段） */
     public Map<String, Object> companyInfo(Long companyId);
 

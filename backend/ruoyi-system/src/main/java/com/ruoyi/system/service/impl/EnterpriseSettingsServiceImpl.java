@@ -12,6 +12,7 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.mapper.DashboardMapper;
+import com.ruoyi.system.mapper.CompanyMapper;
 import com.ruoyi.system.mapper.EnterpriseSettingsMapper;
 import com.ruoyi.system.service.IEnterpriseSettingsService;
 
@@ -33,6 +34,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Autowired
     private DashboardMapper dashboardMapper;
     @Autowired private EnterpriseMemberRoleService memberRoles;
+    @Autowired private CompanyMapper companyMapper;
 
     @Override
     public Long resolveCompanyId(Long userId)
@@ -161,6 +163,29 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         result.put("userId", userId);
         result.put("initPassword", initPassword);
         return result;
+    }
+
+    @Override
+    public List<Map<String, Object>> listBindings(Long companyId, Integer status)
+    {
+        return companyMapper.selectCompanyBindings(companyId, status);
+    }
+
+    @Override
+    @Transactional
+    public int auditBinding(Long companyId, Long actorId, Long bndId, Integer status)
+    {
+        if (status == null || (status != 1 && status != 2))
+        {
+            throw new ServiceException("审核状态无效");
+        }
+        memberRoles.requireManager(companyId, actorId);
+        int rows = companyMapper.updateBindingAudit(bndId, companyId, status, actorId);
+        if (rows == 0)
+        {
+            throw new ServiceException("该申请已处理或不存在");
+        }
+        return rows;
     }
 
     @Override

@@ -54,6 +54,14 @@ export function inviteMember(data) {
   return request({ url: '/system/enterprise/settings/members/invite', method: 'post', data })
 }
 
+export function listBindings(status) {
+  return request({ url: '/system/enterprise/settings/bindings', method: 'get', params: { status } })
+}
+
+export function auditBinding(bndId, status) {
+  return request({ url: '/system/enterprise/settings/bindings/' + bndId + '/status', method: 'put', data: { status } })
+}
+
 // ==================== 企业信息 ====================
 
 export function getCompanyInfo() {

@@ -165,4 +165,48 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sys_user set company_id = #{companyId} where user_id = #{userId}
     </update>
 
+    <select id="selectApprovedCompanies" resultType="java.util.LinkedHashMap">
+        select cmp_id as companyId, cmp_name as companyName, cmp_city as city, cmp_industry as industry
+        from t_cmp
+        where cmp_verify_status = 1 and cmp_status = 1
+        <if test="keyword != null and keyword != ''">
+            and cmp_name like concat('%', #{keyword}, '%')
+        </if>
+        order by cmp_name asc
+        limit #{limit}
+    </select>
+
+    <select id="selectCompanyBindings" resultType="java.util.LinkedHashMap">
+        select b.bnd_id as bndId, b.bnd_user_id as userId, u.user_name as userName, u.nick_name as nickName,
+               u.phonenumber as phone, u.email as email, b.bnd_job_title as jobTitle,
+               b.bnd_status as bindingStatus, b.bnd_created_at as appliedAt, b.bnd_audit_at as auditAt,
+               coalesce(
+                   (select r.role_name from t_cmp_custom_role r
+                      join t_cmp_member_custom_role mr on mr.company_id = r.company_id and mr.role_id = r.role_id
+                     where mr.company_id = b.bnd_company_id and mr.user_id = b.bnd_user_id limit 1),
+                   (select sr.role_name from sys_user_role ur join sys_role sr on sr.role_id = ur.role_id
+                     where ur.user_id = b.bnd_user_id and ur.role_id in (101, 102, 103) limit 1)
+               ) as roleName
+        from t_cmp_binding b
+        join sys_user u on u.user_id = b.bnd_user_id
+        where b.bnd_company_id = #{companyId}
+        <if test="status != null">
+            and b.bnd_status = #{status}
+        </if>
+        order by b.bnd_created_at desc, b.bnd_id desc
+    </select>
+
+    <update id="updateBindingAudit">
+        update t_cmp_binding
+        set bnd_status = #{status}, bnd_audit_by = #{auditBy}, bnd_audit_at = now(), bnd_updated_at = now()
+        where bnd_id = #{bndId} and bnd_company_id = #{companyId} and bnd_status = 0
+    </update>
+
+    <update id="approveFounderBindings">
+        update t_cmp_binding b
+        join sys_user_role ur on ur.user_id = b.bnd_user_id and ur.role_id = 101
+        set b.bnd_status = 1, b.bnd_updated_at = now()
+        where b.bnd_company_id = #{companyId} and b.bnd_status = 0
+    </update>
+
 </mapper>
