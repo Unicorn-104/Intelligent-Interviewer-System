@@ -36,9 +36,7 @@ class ChatJobCard extends StatelessWidget {
         ? current.requirements
         : jobCount > 1
         ? '选择岗位后查看对应的招聘要求'
-        : loading
-        ? ''
-        : '未找到当前企业的应聘记录，点击重新读取';
+        : '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Material(
