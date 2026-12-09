@@ -40,13 +40,13 @@ Future<void> enter(WidgetTester tester, String key, String value) async {
 
 Future<void> fill(WidgetTester tester) async {
   await enter(tester, 'job-title', 'Flutter 开发工程师');
-  // 所属部门为弹窗单选：打开、选择、确定。
+  // 所属部门为独立单选页：打开、选择、完成。
   await tester.ensureVisible(find.byKey(const Key('job-department')));
   await tester.tap(find.byKey(const Key('job-department')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('job-dept-option-产品研发部')));
+  await tester.tap(find.byKey(const ValueKey('job-option-产品研发部')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('job-dept-confirm')));
+  await tester.tap(find.byKey(const Key('job-option-done')));
   await tester.pumpAndSettle();
   await enter(tester, 'job-salary-min', '15000.50');
   await enter(tester, 'job-salary-max', '25000');
@@ -189,7 +189,7 @@ void main() {
     expect(find.text('返回修改'), findsNothing);
   });
 
-  testWidgets('部门弹窗搜索并单选，确定后回填表单', (tester) async {
+  testWidgets('部门选择页单选，返回不修改原值', (tester) async {
     await openPage(
       tester,
       load: () async => {
@@ -197,44 +197,69 @@ void main() {
         'departments': ['产品研发部', '技术平台部', '市场部'],
       },
     );
-    await tester.ensureVisible(find.byKey(const Key('job-department')));
-    await tester.tap(find.byKey(const Key('job-department')));
+    final field = find.byKey(const Key('job-department'));
+    await tester.ensureVisible(field);
+    await tester.tap(field);
     await tester.pumpAndSettle();
-    expect(find.text('选择所属部门'), findsOneWidget);
+    expect(find.text('设置所属部门'), findsOneWidget);
     expect(find.text('技术平台部'), findsOneWidget);
-    await enter(tester, 'job-dept-search', '技术');
-    expect(find.text('产品研发部'), findsNothing);
-    expect(find.text('技术平台部'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('job-dept-option-技术平台部')));
+    await tester.tap(find.byKey(const Key('job-option-back')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('job-dept-confirm')));
+    expect(tester.widget<TextFormField>(field).controller!.text, isEmpty);
+    await tester.tap(field);
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextFormField>(find.byKey(const Key('job-department')))
-          .controller!
-          .text,
-      '技术平台部',
-    );
+    await tester.tap(find.byKey(const ValueKey('job-option-技术平台部')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('job-option-done')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(field).controller!.text, '技术平台部');
   });
 
-  testWidgets('工作性质下拉列表展开在输入框下方且可切换', (tester) async {
+  testWidgets('工作性质选择页单选，返回不修改原值', (tester) async {
     await openPage(tester);
     final field = find.byKey(const ValueKey('job-type-0'));
     await tester.ensureVisible(field);
     await tester.pumpAndSettle();
-    final fieldRect = tester.getRect(field);
     await tester.tap(field);
     await tester.pumpAndSettle();
-    final option = find.text('兼职');
-    expect(option, findsOneWidget);
-    expect(
-      tester.getTopLeft(option).dy,
-      greaterThanOrEqualTo(fieldRect.bottom),
-    );
-    await tester.tap(option);
+    expect(find.text('设置工作性质'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('job-option-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('job-option-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('全职'), findsOneWidget);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('job-option-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('job-option-done')));
     await tester.pumpAndSettle();
     expect(find.text('兼职'), findsOneWidget);
+  });
+
+  testWidgets('经验与学历选择页可切换并回填', (tester) async {
+    await openPage(tester);
+    final education = find.byKey(const ValueKey('job-education-0'));
+    await tester.ensureVisible(education);
+    await tester.tap(education);
+    await tester.pumpAndSettle();
+    expect(find.text('设置学历要求'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('job-option-4')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('job-option-done')));
+    await tester.pumpAndSettle();
+    expect(find.text('硕士'), findsOneWidget);
+
+    final experience = find.byKey(const ValueKey('job-experience-0'));
+    await tester.ensureVisible(experience);
+    await tester.tap(experience);
+    await tester.pumpAndSettle();
+    expect(find.text('设置经验要求'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('job-option-3-5年')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('job-option-done')));
+    await tester.pumpAndSettle();
+    expect(find.text('3-5年'), findsOneWidget);
   });
 
   testWidgets('城市页按字母网格选择，取消不修改原值', (tester) async {

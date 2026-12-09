@@ -11,10 +11,10 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/page_states.dart';
 import '../profile/company_city_picker_page.dart';
 import 'data/jd_document_picker.dart';
+import 'job_option_picker_page.dart';
 import 'models/jd_import_draft.dart';
 import 'widgets/jd_document_import_card.dart';
 import 'widgets/jd_import_review_sheet.dart';
-import 'widgets/job_publish_select_sheets.dart';
 import 'widgets/job_publish_workflow.dart';
 import 'widgets/job_publish_visuals.dart';
 import 'widgets/job_publish_field_row.dart';
@@ -453,10 +453,18 @@ class _JobPublishPageState extends State<JobPublishPage> {
   Future<void> _pickDepartment() async {
     if (_saving || _reviewOpen || _preview || _allowPop) return;
     FocusScope.of(context).unfocus();
-    final selected = await showJobDepartmentSheet(
-      context,
-      departments: _departments,
-      current: _department.text.trim(),
+    final current = _department.text.trim();
+    final selected = await _openOptionPage<String>(
+      title: '设置所属部门',
+      options: [
+        for (final item in <String>{
+          if (current.isNotEmpty) current,
+          ..._departments,
+        })
+          MapEntry(item, item),
+      ],
+      initialValue: current.isEmpty ? null : current,
+      emptyHint: '暂无可选部门，请先在部门管理中创建',
     );
     if (!mounted || selected == null) return;
     setState(() {
@@ -464,6 +472,70 @@ class _JobPublishPageState extends State<JobPublishPage> {
       _dirty = true;
     });
   }
+
+  Future<void> _pickExperience() async {
+    if (_saving || _reviewOpen || _preview || _allowPop) return;
+    FocusScope.of(context).unfocus();
+    final selected = await _openOptionPage<String>(
+      title: '设置经验要求',
+      options: [
+        for (final item in <String>{..._experiences, _experience})
+          MapEntry(item, item),
+      ],
+      initialValue: _experience,
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _experience = selected;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _pickEducation() async {
+    if (_saving || _reviewOpen || _preview || _allowPop) return;
+    FocusScope.of(context).unfocus();
+    final selected = await _openOptionPage<int>(
+      title: '设置学历要求',
+      options: _educationLabels.entries.toList(),
+      initialValue: _education,
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _education = selected;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _pickJobType() async {
+    if (_saving || _reviewOpen || _preview || _allowPop) return;
+    FocusScope.of(context).unfocus();
+    final selected = await _openOptionPage<int>(
+      title: '设置工作性质',
+      options: _jobTypeLabels.entries.toList(),
+      initialValue: _jobType,
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _jobType = selected;
+      _dirty = true;
+    });
+  }
+
+  Future<T?> _openOptionPage<T>({
+    required String title,
+    required List<MapEntry<T, String>> options,
+    required T? initialValue,
+    String emptyHint = '暂无可选项',
+  }) => Navigator.of(context, rootNavigator: true).push<T>(
+    MaterialPageRoute(
+      builder: (_) => JobOptionPickerPage<T>(
+        title: title,
+        options: options,
+        initialValue: initialValue,
+        emptyHint: emptyHint,
+      ),
+    ),
+  );
 
   Future<void> _pickCity() async {
     if (_saving || _reviewOpen || _preview || _allowPop) return;
@@ -1162,19 +1234,14 @@ class _JobPublishPageState extends State<JobPublishPage> {
           _field(
             '经验要求',
             Icons.school_outlined,
-            _AnchoredSelectField<String>(
+            _PageSelectField<String>(
               key: ValueKey('job-experience-$_formImportRevision'),
               value: _experience,
               options: [
-                for (final item in {..._experiences, _experience})
+                for (final item in <String>{..._experiences, _experience})
                   MapEntry(item, item),
               ],
-              onChanged: (value) {
-                setState(() {
-                  _experience = value;
-                  _dirty = true;
-                });
-              },
+              onTap: _pickExperience,
               decoration: _decoration(suffixIcon: _selectArrow),
               textStyle: _selectStyle,
             ),
@@ -1183,16 +1250,11 @@ class _JobPublishPageState extends State<JobPublishPage> {
           _field(
             '学历要求',
             Icons.school_outlined,
-            _AnchoredSelectField<int>(
+            _PageSelectField<int>(
               key: ValueKey('job-education-$_formImportRevision'),
               value: _education,
               options: _educationLabels.entries.toList(),
-              onChanged: (value) {
-                setState(() {
-                  _education = value;
-                  _dirty = true;
-                });
-              },
+              onTap: _pickEducation,
               decoration: _decoration(suffixIcon: _selectArrow),
               textStyle: _selectStyle,
             ),
@@ -1201,16 +1263,11 @@ class _JobPublishPageState extends State<JobPublishPage> {
           _field(
             '工作性质',
             Icons.badge_outlined,
-            _AnchoredSelectField<int>(
+            _PageSelectField<int>(
               key: ValueKey('job-type-$_formImportRevision'),
               value: _jobType,
               options: _jobTypeLabels.entries.toList(),
-              onChanged: (value) {
-                setState(() {
-                  _jobType = value;
-                  _dirty = true;
-                });
-              },
+              onTap: _pickJobType,
               decoration: _decoration(suffixIcon: _selectArrow),
               textStyle: _selectStyle,
             ),
@@ -1758,20 +1815,20 @@ class _JdSkillEditorState extends State<_JdSkillEditor> {
   }
 }
 
-/// 下拉选择框：菜单固定展开在输入框下方，避免覆盖当前选中值。
-class _AnchoredSelectField<T> extends StatelessWidget {
-  const _AnchoredSelectField({
+/// 只读选择框：点击进入独立单选页，不覆盖输入区域。
+class _PageSelectField<T> extends StatelessWidget {
+  const _PageSelectField({
     super.key,
     required this.value,
     required this.options,
-    required this.onChanged,
+    required this.onTap,
     required this.decoration,
     required this.textStyle,
   });
 
   final T value;
   final List<MapEntry<T, String>> options;
-  final ValueChanged<T> onChanged;
+  final VoidCallback onTap;
   final InputDecoration decoration;
   final TextStyle textStyle;
 
@@ -1785,7 +1842,7 @@ class _AnchoredSelectField<T> extends StatelessWidget {
         .value;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
-      onTap: () => _open(context),
+      onTap: onTap,
       child: InputDecorator(
         decoration: decoration,
         child: Text(
@@ -1796,65 +1853,5 @@ class _AnchoredSelectField<T> extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _open(BuildContext context) async {
-    FocusScope.of(context).unfocus();
-    final box = context.findRenderObject();
-    final overlay = Overlay.of(context).context.findRenderObject();
-    if (box is! RenderBox || overlay is! RenderBox || !box.hasSize) return;
-    final offset = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final selected = await showMenu<T>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        offset.dx,
-        offset.dy + box.size.height + 4,
-        overlay.size.width - offset.dx - box.size.width,
-        0,
-      ),
-      constraints: BoxConstraints.tightFor(width: box.size.width),
-      color: AppColors.canvas,
-      elevation: 8,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      items: [
-        for (final item in options)
-          PopupMenuItem<T>(
-            value: item.key,
-            height: 46,
-            padding: EdgeInsets.zero,
-            child: Container(
-              height: 46,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              color: item.key == value ? AppColors.publishField : null,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textStyle.copyWith(
-                        color: item.key == value
-                            ? AppColors.interactive
-                            : AppColors.brandDeep,
-                        fontWeight: item.key == value
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                  if (item.key == value)
-                    const Icon(
-                      Icons.check_rounded,
-                      size: 18,
-                      color: AppColors.interactive,
-                    ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-    if (selected != null && selected != value) onChanged(selected);
   }
 }
