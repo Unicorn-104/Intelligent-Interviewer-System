@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/enterprise_filter_button.dart';
 import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
@@ -11,7 +12,6 @@ import 'talent_discovery_profile.dart';
 import 'data/talent_contact_data_source.dart';
 import '../notification/conversation_page.dart';
 import 'widgets/talent_filter_sheet.dart';
-import 'widgets/talent_filter_icon.dart';
 import 'models/talent_detail_view_data.dart';
 import 'talent_detail_page.dart';
 import 'widgets/talent_status_badge.dart';
@@ -250,24 +250,15 @@ class _TalentPageState extends State<TalentPage> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Column(
             children: [
-              if (!widget.discovery || _hasFilters)
+              if (!widget.discovery)
                 Row(
                   children: [
-                    if (!widget.discovery)
-                      Expanded(
-                        child: Text(
-                          '人才库 · 当前企业全部候选人',
-                          style: TextStyle(fontSize: 12, color: AppColors.muted),
-                        ),
-                      )
-                    else
-                      const Spacer(),
-                    if (_hasFilters)
-                      TextButton(
-                        key: const ValueKey('talent-clear'),
-                        onPressed: _clearFilters,
-                        child: const Text('清除条件'),
+                    Expanded(
+                      child: Text(
+                        '人才库 · 当前企业全部候选人',
+                        style: TextStyle(fontSize: 12, color: AppColors.muted),
                       ),
+                    ),
                   ],
                 ),
               Row(
@@ -359,27 +350,14 @@ class _TalentPageState extends State<TalentPage> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IconButton(
-                    key: const ValueKey('talent-filter-open'),
+                  EnterpriseFilterButton(
+                    buttonKey: const ValueKey('talent-filter-open'),
+                    badgeKey: const ValueKey('talent-filter-count'),
+                    active: _filters.count > 0,
                     tooltip: _filters.count == 0
                         ? '筛选'
                         : '筛选(${_filters.count})',
                     onPressed: _chooseFilters,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(48),
-                      padding: const EdgeInsets.all(10),
-                    ),
-                    icon: Badge(
-                      key: const ValueKey('talent-filter-count'),
-                      isLabelVisible: _filters.count > 0,
-                      label: Text('${_filters.count}'),
-                      backgroundColor: AppColors.interactive,
-                      child: TalentFilterIcon(
-                        color: _filters.count > 0
-                            ? AppColors.interactive
-                            : AppColors.textPrimary,
-                      ),
-                    ),
                   ),
                 ],
               ),

@@ -154,6 +154,18 @@ Future<void> choosePoolStatus(WidgetTester tester, int? status) async {
   }
 }
 
+Future<void> clearPoolFilters(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('talent-filter-open')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.tap(find.byKey(const ValueKey('talent-filter-clear')));
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('talent-filter-apply')));
+  for (var frame = 0; frame < 5; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> searchPool(
   WidgetTester tester,
   String keyword, {
@@ -332,10 +344,10 @@ void main() {
     });
     expect(find.byKey(const ValueKey('talent-card-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('talent-card-2')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('talent-clear')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('talent-clear')), findsNothing);
+    await clearPoolFilters(tester);
     expect(fixture.calls.last, {
-      'keyword': '',
+      'keyword': '目标',
       'tag': null,
       'pageNum': 1,
       'pageSize': 20,
@@ -345,7 +357,7 @@ void main() {
           .widget<TextField>(find.byKey(const ValueKey('talent-search')))
           .controller!
           .text,
-      isEmpty,
+      ' 目标 ',
     );
     expect(find.byTooltip('筛选'), findsOneWidget);
   });
@@ -365,8 +377,7 @@ void main() {
     expect(fixture.calls.last['tag'], isNull);
     expect(find.text('当前条件无匹配'), findsOneWidget);
     expect(find.textContaining('状态：${talentStatus(3)}'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('talent-clear')));
-    await tester.pumpAndSettle();
+    await clearPoolFilters(tester);
     expect(find.byKey(const ValueKey('talent-card-11')), findsOneWidget);
   });
 

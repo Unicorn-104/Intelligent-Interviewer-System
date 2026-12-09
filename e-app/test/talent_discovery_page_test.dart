@@ -196,9 +196,8 @@ void main() {
     await tap(tester, 'talent-filter-open');
     await tap(tester, 'talent-filter-clear');
     expect(pool.calls, hasLength(3));
-    await tap(tester, 'talent-filter-close');
-    expect(find.byTooltip('筛选(2)'), findsOneWidget);
-    await tap(tester, 'talent-clear');
+    await tap(tester, 'talent-filter-apply');
+    expect(find.byTooltip('筛选'), findsOneWidget);
     expect(pool.calls.last['direction'], isNull);
     expect(pool.calls.last['archiveSource'], isNull);
     expect(pool.calls.last['status'], isNull);

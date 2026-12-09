@@ -103,6 +103,14 @@ public class ExamServiceImpl implements IExamService
     }
 
     @Override
+    public int countMissingQuestionAnalysis(Integer type, Integer difficulty,
+            String skillTag, String keyword, String scope, Long userId)
+    {
+        Long companyId = resolveCompanyId(userId);
+        return examMapper.countQuestionMissingAnalysis(type, difficulty, skillTag, keyword, scope, companyId);
+    }
+
+    @Override
     public Map<String, Object> getQuestion(Long questionId, Long userId)
     {
         Map<String, Object> question = examMapper.selectQuestionById(questionId);

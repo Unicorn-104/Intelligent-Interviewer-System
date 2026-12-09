@@ -15,10 +15,22 @@ library;
 import '../config/app_config.dart';
 import '../core/network/enterprise_api_client.dart';
 
-/// 题库列表（TableDataInfo 解包 rows）。
+class ExamQuestionPage {
+  const ExamQuestionPage({
+    required this.rows,
+    required this.total,
+    required this.missingAnalysis,
+  });
+
+  final List<Map<String, dynamic>> rows;
+  final int total;
+  final int missingAnalysis;
+}
+
+/// 题库列表（解包 rows/total/missingAnalysis）。
 /// [type] 1单选/2多选/3判断/4简答/5编程；[difficulty] 1简单/2中等/3困难；
 /// [scope] platform 仅平台题库，enterprise 仅本企业题库，缺省返回两者。
-Future<List<Map<String, dynamic>>> listExamQuestions({
+Future<ExamQuestionPage> listExamQuestionPage({
   int? type,
   int? difficulty,
   String? skillTag,
@@ -39,8 +51,39 @@ Future<List<Map<String, dynamic>>> listExamQuestions({
       'pageSize': pageSize,
     },
   );
-  return _rows(response);
+  final rows = _rows(response);
+  final rawTotal = response['total'];
+  final total = rawTotal is num ? rawTotal.toInt() : rows.length;
+  final rawMissing = response['missingAnalysis'];
+  // 新后端直接给出当前筛选集合的缺解析数；旧后端兼容为当前页统计。
+  final missingAnalysis = rawMissing is num
+      ? rawMissing.toInt()
+      : rows.where((row) => '${row['analysis'] ?? ''}'.trim().isEmpty).length;
+  return ExamQuestionPage(
+    rows: rows,
+    total: total,
+    missingAnalysis: missingAnalysis,
+  );
 }
+
+/// 兼容只关心当前页数据的调用方。
+Future<List<Map<String, dynamic>>> listExamQuestions({
+  int? type,
+  int? difficulty,
+  String? skillTag,
+  String? keyword,
+  String? scope,
+  int pageNum = 1,
+  int pageSize = 50,
+}) async => (await listExamQuestionPage(
+  type: type,
+  difficulty: difficulty,
+  skillTag: skillTag,
+  keyword: keyword,
+  scope: scope,
+  pageNum: pageNum,
+  pageSize: pageSize,
+)).rows;
 
 /// 题目详情（含选项、标准答案与答案解析）。
 Future<Map<String, dynamic>> getExamQuestion(int questionId) async {
