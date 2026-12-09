@@ -2,7 +2,7 @@
   <div class="onboarding-page">
     <section class="page-head">
       <h1>企业入驻流程</h1>
-      <p>提交企业注册信息后，平台会核验企业信息，审核通过即可登录企业招聘中心。</p>
+      <p>新建企业可提交资质申请入驻；已有企业可由成员搜索企业并选择角色申请加入。</p>
     </section>
 
     <section class="timeline">
@@ -18,20 +18,28 @@
     <section class="two-col">
       <div class="panel">
         <h2>注册所需信息</h2>
+        <p class="panel-sub">新建企业</p>
         <ul>
           <li>企业全称（与营业执照一致）</li>
+          <li>营业执照图片（选填，JPG/PNG，5MB 以内，仅用于资质审核）</li>
           <li>统一社会信用代码（选填）</li>
           <li>所属行业、所在城市与企业规模</li>
-          <li>联系人姓名与手机号</li>
-          <li>登录账号与密码</li>
+          <li>联系人姓名与手机号、登录账号与密码</li>
+        </ul>
+        <p class="panel-sub">加入已有企业</p>
+        <ul>
+          <li>在注册页搜索并选择已入驻企业</li>
+          <li>选择加入角色（HR、面试官或企业自定义角色）</li>
+          <li>联系人姓名与手机号、登录账号与密码</li>
         </ul>
       </div>
       <div class="panel">
         <h2>审核说明</h2>
         <ul>
-          <li>注册提交后企业与账号均为待审核状态</li>
-          <li>平台审核通过后账号自动激活</li>
-          <li>审核驳回时会给出原因，可修正后重新联系平台</li>
+          <li>新建企业提交后企业与账号均为待审核状态，由平台核验资质</li>
+          <li>加入已有企业的申请由该企业管理员或平台管理员审核</li>
+          <li>审核通过后账号自动激活，按所选角色加入企业</li>
+          <li>审核驳回时会给出原因，可修正后重新提交</li>
           <li>审核期间可先浏览平台能力与入驻说明</li>
         </ul>
       </div>
@@ -46,11 +54,14 @@
         <el-collapse-item title="审核需要多久？" name="2">
           审核由平台管理员处理，具体时间以平台通知为准。审核状态可在登录后的入驻审核页查看。
         </el-collapse-item>
-        <el-collapse-item title="企业名称重复怎么办？" name="3">
-          同一企业名称只能注册一次。如提示已注册，请联系平台管理员核实企业归属。
+        <el-collapse-item title="企业已经入驻，成员如何加入？" name="3">
+          在注册页选择「企业名称」，搜索并选中已入驻企业，选择要加入的角色后提交申请，由该企业管理员或平台管理员审核通过后即可加入。
         </el-collapse-item>
-        <el-collapse-item title="审核被驳回后如何处理？" name="4">
-          登录后可在入驻审核页查看驳回原因，修正企业信息后联系平台管理员重新审核。
+        <el-collapse-item title="企业名称重复怎么办？" name="4">
+          同一企业名称只能注册一次。如果企业已入驻，请直接搜索企业名称申请加入，无需重复注册；无法确认归属时可联系平台管理员核实。
+        </el-collapse-item>
+        <el-collapse-item title="审核被驳回后如何处理？" name="5">
+          登录后可在入驻审核页查看驳回原因，修正企业信息后重新提交或联系平台管理员处理。
         </el-collapse-item>
       </el-collapse>
     </section>
@@ -58,7 +69,7 @@
     <section class="bottom-cta">
       <div>
         <h2>开始提交企业入驻申请</h2>
-        <p>填写企业与联系人信息，创建企业管理员账号。</p>
+        <p>新建企业填写资质信息，或搜索已入驻企业申请加入。</p>
       </div>
       <router-link class="btn primary" to="/enterprise/register">企业入驻注册</router-link>
     </section>
@@ -71,8 +82,14 @@ import { ref } from 'vue'
 const activeFaq = ref(['1'])
 
 const steps = [
-  { title: '提交企业注册', desc: '填写企业名称、联系人与登录账号，提交入驻申请。' },
-  { title: '平台审核', desc: '平台核验企业信息，审核通过后将企业账号绑定到企业。' },
+  {
+    title: '提交入驻申请',
+    desc: '新建企业填写企业名称、资质与联系人信息；已有企业可直接搜索企业并选择加入角色。'
+  },
+  {
+    title: '资质或成员审核',
+    desc: '新建企业由平台核验企业资质；加入已有企业的申请由该企业管理员或平台管理员审核。'
+  },
   { title: '登录企业中心', desc: '使用注册账号登录，进入入驻审核页查看审核结果。' },
   { title: '配置并开始招聘', desc: '审核通过后配置部门、成员与招聘流程，发布岗位开始招聘。' }
 ]
@@ -147,6 +164,12 @@ const steps = [
   h2 {
     margin: 0 0 12px;
     font-size: 17px;
+  }
+  .panel-sub {
+    margin: 12px 0 4px;
+    color: #2f6bff;
+    font-size: 13px;
+    font-weight: 600;
   }
   ul {
     margin: 0;

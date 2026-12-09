@@ -19,7 +19,7 @@ const agentRoutes = [{
       path,
       name,
       component: agentPageModules[`../views/agent/pages/${path}.vue`],
-      meta: { title }
+      meta: { title, hideAiAssistant: path === 'video-meeting' || path.startsWith('conference-') }
     }))
   ]
 }]
@@ -107,7 +107,7 @@ export const constantRoutes = [
     path: '/conference-join',
     component: () => import('@/views/conference-join.vue'),
     hidden: true,
-    meta: { title: '面试邀请' }
+    meta: { title: '面试邀请', hideAiAssistant: true }
   },
   {
     path: '/survey-fill',

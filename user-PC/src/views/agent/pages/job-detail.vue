@@ -12,7 +12,7 @@
             <div class="hero-row">
               <div>
                 <h1 class="job-title">{{ job.title }}</h1>
-                <div class="company-line"><a v-if="job.companyId" class="company-name" :href="appHref('/company-profile?id=' + encodeURIComponent(job.companyId))">{{ job.companyName }}</a><span v-else class="company-name">{{ job.companyName }}</span><span>{{ job.workCity || '地点不限' }}</span><span>· {{ job.jobTypeText }}</span></div>
+                <div class="company-line"><RouterLink v-if="companyRoute" class="company-name company-title-link" :to="companyRoute">{{ job.companyName }}</RouterLink><span v-else class="company-name">{{ job.companyName }}</span><span>{{ job.workCity || '地点不限' }}</span><span>· {{ job.jobTypeText }}</span></div>
               </div>
               <div class="hero-tools"><button class="tool-button" :class="{ active: saved }" type="button" aria-label="收藏岗位" :disabled="savingFavorite" @click="toggleSaved"><svg viewBox="0 0 24 24"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.7L6 21Z" /></svg></button><button class="tool-button" type="button" aria-label="分享岗位" @click="shareJob"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5" /></svg></button></div>
             </div>
@@ -24,7 +24,22 @@
 
           <section class="panel content-panel"><div class="section-heading"><h2>职位描述</h2><span class="section-note">{{ job.jobTypeText }} · {{ job.statusText }}</span></div><p class="intro-copy">{{ job.companyIntro || '该岗位暂无额外职位介绍，请结合岗位职责和任职要求了解机会。' }}</p><ul class="bullet-list"><li v-for="item in job.responsibilities" :key="item">{{ item }}</li><li v-if="!job.responsibilities?.length">暂无职位职责说明</li></ul></section>
           <section class="panel content-panel"><div class="section-heading"><h2>任职要求</h2></div><ul class="bullet-list"><li v-for="item in job.requirements" :key="item">{{ item }}</li><li v-if="!job.requirements?.length">暂无任职要求说明</li></ul></section>
-          <section class="panel content-panel company-panel"><div class="section-heading"><h2>公司信息</h2></div><div class="company-identity"><div class="company-logo">{{ companyMark(job.companyName) }}</div><div><strong>{{ job.companyName }}</strong><span>{{ job.companyIndustry || '企业服务' }} · {{ job.companySize || '规模信息待补充' }}</span></div></div><p class="company-description">{{ job.companyIntro || '企业暂未补充公司介绍。' }}</p><div class="company-stats"><div class="company-stat"><span>公司城市</span><strong>{{ job.companyCity || '未填写' }}</strong></div><div class="company-stat"><span>办公地址</span><strong>{{ job.companyAddress || '未填写' }}</strong></div><div class="company-stat"><span>岗位发布</span><strong>{{ formatDate(job.publishedAt) }}</strong></div></div></section>
+          <section class="panel content-panel company-panel">
+            <div class="section-heading">
+              <h2>公司信息</h2>
+              <RouterLink v-if="companyRoute" class="company-home-link" :to="companyRoute">查看公司主页 <span aria-hidden="true">→</span></RouterLink>
+            </div>
+            <div class="company-identity">
+              <div class="company-logo">{{ companyMark(job.companyName) }}</div>
+              <div class="company-meta">
+                <RouterLink v-if="companyRoute" class="company-title-link" :to="companyRoute"><strong>{{ job.companyName }}</strong></RouterLink>
+                <strong v-else>{{ job.companyName }}</strong>
+                <span>{{ job.companyIndustry || '企业服务' }} · {{ job.companySize || '规模信息待补充' }}</span>
+              </div>
+            </div>
+            <p class="company-description">{{ job.companyIntro || '企业暂未补充公司介绍。' }}</p>
+            <div class="company-stats"><div class="company-stat"><span>公司城市</span><strong>{{ job.companyCity || '未填写' }}</strong></div><div class="company-stat"><span>办公地址</span><strong>{{ job.companyAddress || '未填写' }}</strong></div><div class="company-stat"><span>岗位发布</span><strong>{{ formatDate(job.publishedAt) }}</strong></div></div>
+          </section>
         </div>
 
         <aside class="side-column">
@@ -42,8 +57,8 @@
 
 <script setup>
 import { appHref } from '@/utils/agentNavigation'
-import { onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import AgentTopbar from '@/components/agent/AgentTopbar.vue'
 import { getJobFavorite, setJobFavorite } from '@/api/agent/favorites'
 import { copyText } from '@/utils/agentClipboard'
@@ -54,6 +69,10 @@ import { requireCandidateLogin } from '@/utils/agentAccess'
 const route = useRoute()
 const isLoggedIn = hasCandidateAccessToken()
 const job = ref(null)
+const companyRoute = computed(() => {
+  const id = String(job.value?.companyId || '').trim()
+  return /^[1-9]\d*$/.test(id) ? { path: '/company-profile', query: { id } } : null
+})
 const loading = ref(false)
 const errorMessage = ref('')
 const saved = ref(false)
@@ -148,4 +167,10 @@ onMounted(loadJob)
 .job-detail-page .timeline .step-number{line-height:1}
 .job-detail-skill-tag{display:inline-flex;align-items:center;white-space:nowrap;color:#2B7FFF;background:#EAF2FF}
 .contact-button{width:100%;min-height:36px;margin-top:9px;border:1px solid #BFD5F2;border-radius:7px;color:#2B7FFF;background:#F5F9FF;font-size:11px;font-weight:700;cursor:pointer}
+.company-title-link{color:#1A3C6E;text-decoration:none;overflow-wrap:anywhere}
+.company-title-link:hover,.company-title-link:hover strong{color:#2B7FFF;text-decoration:underline;text-underline-offset:3px}
+.company-home-link{flex-shrink:0;color:#2B7FFF;font-size:12px;font-weight:600;text-decoration:none}
+.company-home-link:hover{text-decoration:underline;text-underline-offset:3px}
+.company-title-link:focus-visible,.company-home-link:focus-visible{outline:2px solid #2B7FFF;outline-offset:4px;border-radius:3px}
+.company-meta{min-width:0}.company-logo{flex-shrink:0}
 </style>

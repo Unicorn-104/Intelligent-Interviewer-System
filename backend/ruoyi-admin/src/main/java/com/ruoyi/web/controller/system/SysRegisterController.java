@@ -2,8 +2,12 @@ package com.ruoyi.web.controller.system;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -29,6 +33,8 @@ import com.ruoyi.system.service.storage.PublicUploadStorage;
 @RestController
 public class SysRegisterController extends BaseController
 {
+    private static final Logger log = LoggerFactory.getLogger(SysRegisterController.class);
+
     @Autowired
     private SysRegisterService registerService;
 
@@ -76,6 +82,7 @@ public class SysRegisterController extends BaseController
         }
         catch (Exception e)
         {
+            log.error("企业营业执照上传失败", e);
             return error(e instanceof ServiceException ? e.getMessage() : "营业执照上传失败，请稍后重试");
         }
     }
@@ -87,9 +94,38 @@ public class SysRegisterController extends BaseController
     @PostMapping("/register/enterprise")
     public AjaxResult registerEnterprise(@RequestBody Map<String, Object> body)
     {
-        validateCaptcha(body);
-        enterpriseRegisterService.register(body);
-        return success("注册成功，请等待平台审核");
+        if (configService.selectCaptchaEnabled())
+        {
+            Object code = body.get("code");
+            Object uuid = body.get("uuid");
+            if (code == null || StringUtils.isEmpty(code.toString()))
+            {
+                return error("请输入验证码");
+            }
+            registerService.validateCaptcha(String.valueOf(body.getOrDefault("username", "")), code.toString(),
+                    uuid == null ? null : uuid.toString());
+        }
+        return success(enterpriseRegisterService.register(body));
+    }
+
+    /**
+     * 注册页企业远程搜索：仅返回已审核通过且启用的企业
+     */
+    @Anonymous
+    @GetMapping("/register/enterprise/companies")
+    public AjaxResult enterpriseCompanyOptions(@RequestParam(value = "keyword", required = false) String keyword)
+    {
+        return success(enterpriseRegisterService.searchCompanies(keyword));
+    }
+
+    /**
+     * 注册页加入已有企业的可选角色（不含企业管理员）
+     */
+    @Anonymous
+    @GetMapping("/register/enterprise/companies/{companyId}/roles")
+    public AjaxResult enterpriseJoinRoles(@PathVariable Long companyId)
+    {
+        return success(enterpriseRegisterService.listJoinRoles(companyId));
     }
 
     /**

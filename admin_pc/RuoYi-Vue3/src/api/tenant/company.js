@@ -80,3 +80,21 @@ export function revokeCompany(companyId) {
     data: { companyId: companyId }
   })
 }
+
+// 企业成员加入申请列表
+export function listCompanyBindings(companyId, status) {
+  return request({
+    url: `/tenant/company/${companyId}/bindings`,
+    method: 'get',
+    params: { status }
+  })
+}
+
+// 审批成员加入申请：1通过 2拒绝
+export function auditCompanyBinding(companyId, bndId, status) {
+  return request({
+    url: `/tenant/company/bindings/${bndId}/audit`,
+    method: 'put',
+    data: { companyId, status }
+  })
+}

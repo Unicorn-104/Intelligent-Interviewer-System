@@ -44,8 +44,56 @@ public class EnterpriseRegisterServiceTest
     @Mock
     private PublicUploadStorage uploadStorage;
 
+    @Mock
+    private EnterpriseMemberRoleService memberRoleService;
+
     @InjectMocks
     private EnterpriseRegisterServiceImpl service;
+
+    @Test
+    void joiningExistingCompanyCreatesPendingBinding()
+    {
+        Map<String, Object> form = baseForm();
+        form.put("companyId", 5L);
+        form.put("roleId", 102L);
+        Company company = new Company();
+        company.setCmpId(5L);
+        company.setCmpStatus(1);
+        company.setCmpVerifyStatus(1);
+        when(companyMapper.selectCompanyByCmpId(5L)).thenReturn(company);
+        when(memberRoleService.validateJoinRole(5L, 102L)).thenReturn("招聘HR");
+        when(userService.checkUserNameUnique(any(SysUser.class))).thenReturn(true);
+        when(userService.checkPhoneUnique(any(SysUser.class))).thenReturn(true);
+        when(userService.registerUser(any(SysUser.class))).thenAnswer(invocation -> {
+            SysUser user = invocation.getArgument(0);
+            user.setUserId(88L);
+            return true;
+        });
+
+        String message = service.register(form);
+
+        assertEquals("加入申请已提交，请等待企业管理员或平台管理员审核", message);
+        verify(companyMapper).updateUserCompanyId(88L, 5L);
+        verify(companyMapper).insertEnterpriseBinding(88L, 5L, "招聘HR", 0);
+        verify(memberRoleService).assignJoinRole(5L, 88L, 102L);
+        verify(companyMapper, org.mockito.Mockito.never()).insertCompany(any(Company.class));
+    }
+
+    @Test
+    void rejectsJoinWhenCompanyNotApproved()
+    {
+        Map<String, Object> form = baseForm();
+        form.put("companyId", 5L);
+        form.put("roleId", 102L);
+        Company company = new Company();
+        company.setCmpId(5L);
+        company.setCmpStatus(1);
+        company.setCmpVerifyStatus(0);
+        when(companyMapper.selectCompanyByCmpId(5L)).thenReturn(company);
+
+        ServiceException error = assertThrows(ServiceException.class, () -> service.register(form));
+        assertEquals("企业不存在或未通过审核", error.getMessage());
+    }
 
     @Test
     void appRegistrationWritesLicenseAndAddress()
