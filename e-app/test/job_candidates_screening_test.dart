@@ -437,6 +437,22 @@ void main() {
     });
   }
 
+  testWidgets('360dp 手机求职者操作按钮保持同一行且高度一致', (tester) async {
+    final source = ScreeningSource();
+    await mountCandidates(tester, source, size: const Size(360, 900));
+    final greeting = find.byKey(const ValueKey('job-candidate-11-greeting'));
+    final inviteGroup = find.byKey(
+      const ValueKey('job-candidate-11-invite-group'),
+    );
+    expect(greeting, findsOneWidget);
+    expect(inviteGroup, findsOneWidget);
+    final greetingRect = tester.getRect(greeting);
+    final groupRect = tester.getRect(inviteGroup);
+    expect((greetingRect.center.dy - groupRect.center.dy).abs(), lessThan(1));
+    expect(groupRect.height, closeTo(greetingRect.height, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final setting in [
     (const Size(320, 700), 1.0),
     (const Size(900, 420), 1.0),

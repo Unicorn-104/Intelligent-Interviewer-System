@@ -18,10 +18,7 @@ import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_i
 void main() {
   testWidgets('资料卡内展示打招呼与拆分邀约按钮，菜单操作与原面板正常', (tester) async {
     final source = TalentFakeSource();
-    source.detail = {
-      ...source.detail,
-      'userId': 19,
-    };
+    source.detail = {...source.detail, 'userId': 19};
     source.workflow = {
       'stages': [
         {'stageId': 41, 'name': '在线笔试', 'sortOrder': 1},
@@ -58,6 +55,15 @@ void main() {
     );
     expect(find.byKey(const Key('talent-greeting')), findsOneWidget);
     expect(find.byKey(const Key('talent-invite')), findsOneWidget);
+    final greetingSize = tester.getSize(
+      find.byKey(const Key('talent-greeting')),
+    );
+    final inviteGroupSize = tester.getSize(
+      find.byKey(const Key('talent-invite-group')),
+    );
+    final moreSize = tester.getSize(find.byKey(const Key('talent-more')));
+    expect(inviteGroupSize.height, closeTo(greetingSize.height, 0.1));
+    expect(moreSize.height, closeTo(greetingSize.height, 0.1));
     expect(find.text('在线笔试'), findsOneWidget);
     expect(
       tester.getBottomLeft(find.text('在线笔试')).dy,
@@ -230,10 +236,7 @@ void main() {
     );
     expect(statusLabel, findsOneWidget);
     expect(statusIcon, findsOneWidget);
-    expect(
-      tester.widget<Text>(statusLabel).style?.color,
-      AppColors.warning,
-    );
+    expect(tester.widget<Text>(statusLabel).style?.color, AppColors.warning);
     expect(tester.widget<Icon>(statusIcon).color, AppColors.warning);
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     source.resumePending!.complete(talentResumeJson());
