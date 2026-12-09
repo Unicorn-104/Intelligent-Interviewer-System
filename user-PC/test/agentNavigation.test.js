@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { computed, reactive } from 'vue'
 import { agentPageDefinitions } from '../src/router/agentPages.js'
 import { appHref, candidateRedirect, isCandidatePath, toAppRoute } from '../src/utils/agentNavigation.js'
 
@@ -42,6 +43,39 @@ function actualRouter(base) {
     createRouter, createMemoryHistory, {}, agentPageDefinitions, toAppRoute
   )
 }
+
+test('视频面试全流程和旧入口禁用求职助手，普通求职和模拟练习不受影响', async () => {
+  const blocked = ['conference-join', 'video-meeting', ...agentPageDefinitions.map(([page]) => page).filter(page => page.startsWith('conference-'))]
+  for (const base of ['/', '/user/']) {
+    const router = actualRouter(base)
+    for (const path of blocked) {
+      assert.equal(router.resolve(`/${path}?token=synthetic#room`).meta.hideAiAssistant, true, path)
+    }
+    for (const [page] of agentPageDefinitions.filter(([page]) => !blocked.includes(page))) {
+      assert.equal(router.resolve(`/${page}`).meta.hideAiAssistant, false, page)
+    }
+    for (const legacy of ['/agent/video-meeting', '/video-meeting.html', '/agent/conference-ai', '/conference-ai.html', '/interview-room', '/interview-room.html', '/agent/interview-check']) {
+      await router.push(`${legacy}?token=synthetic`)
+      assert.equal(router.currentRoute.value.meta.hideAiAssistant, true, legacy)
+    }
+    await router.push('/mock-interview')
+    assert.equal(router.currentRoute.value.meta.hideAiAssistant, false)
+  }
+})
+
+test('根组件按路由卸载助手而非CSS隐藏，从面试返回普通页面后可重新显示', () => {
+  const source = fs.readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
+  assert.match(source, /<AiAssistant\s+v-if="showAiAssistant"\s+:key="assistantIdentity"/)
+  const script = source.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+  const route = reactive({ meta: {} })
+  const setup = new Function('computed', 'useRoute', 'useUserStore', 'onMounted', script + ';return {showAiAssistant}')
+  const page = setup(computed, () => route, () => ({ token: '', id: '' }), () => {})
+  assert.equal(page.showAiAssistant.value, true)
+  route.meta = { hideAiAssistant: true }
+  assert.equal(page.showAiAssistant.value, false)
+  route.meta = { hideAiAssistant: false }
+  assert.equal(page.showAiAssistant.value, true)
+})
 
 test('实际路由表以 BASE_URL 为根，页面路由不再带 agent 前缀', async () => {
   for (const base of ['/', '/user/']) {
