@@ -64,6 +64,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('点击输入框外区域收起键盘', (tester) async {
+    await openPage(tester);
+    final title = find.byKey(const Key('job-title'));
+    await tester.ensureVisible(title);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tapAt(tester.getTopLeft(title) - const Offset(0, 24));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('预览保留真实输入并阻止重复提交', (tester) async {
     final pending = Completer<Map<String, dynamic>>();
     var calls = 0;

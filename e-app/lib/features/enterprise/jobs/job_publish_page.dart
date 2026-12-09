@@ -25,6 +25,11 @@ typedef JdDocumentParser = Future<JdImportDraft> Function(
   ProgressCallback? onSendProgress,
 });
 
+/// 点击输入框以外的区域时收起键盘。
+void _dismissKeyboard(PointerDownEvent _) {
+  FocusManager.instance.primaryFocus?.unfocus();
+}
+
 /// Full job form backed by t_pos and the existing structured JD fields.
 class JobPublishPage extends StatefulWidget {
   const JobPublishPage({
@@ -1127,6 +1132,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
             TextFormField(
               key: const Key('job-title'),
               controller: _title,
+              onTapOutside: _dismissKeyboard,
               maxLength: 100,
               style: _inputStyle,
               textInputAction: TextInputAction.next,
@@ -1200,6 +1206,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
               TextFormField(
                 key: const Key('job-salary-min'),
                 controller: _salaryMin,
+                onTapOutside: _dismissKeyboard,
                 style: _inputStyle,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
@@ -1218,6 +1225,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
               TextFormField(
                 key: const Key('job-salary-max'),
                 controller: _salaryMax,
+                onTapOutside: _dismissKeyboard,
                 style: _inputStyle,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
@@ -1280,6 +1288,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
             TextFormField(
               key: const Key('job-responsibilities'),
               controller: _responsibilities,
+              onTapOutside: _dismissKeyboard,
               minLines: 4,
               maxLines: 10,
               maxLength: 10000,
@@ -1296,6 +1305,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
             TextFormField(
               key: const Key('job-requirements'),
               controller: _requirements,
+              onTapOutside: _dismissKeyboard,
               minLines: 4,
               maxLines: 10,
               maxLength: 10000,
@@ -1671,6 +1681,7 @@ class _JdSkillEditorState extends State<_JdSkillEditor> {
               TextFormField(
                 key: const Key('job-skill-name'),
                 controller: _name,
+                onTapOutside: _dismissKeyboard,
                 maxLength: 50,
                 decoration: InputDecoration(
                   labelText: '技能名称',
