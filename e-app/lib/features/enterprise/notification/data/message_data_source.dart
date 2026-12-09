@@ -35,9 +35,8 @@ class MessageDataSource {
 
   Future<ChatContext> loadChatContext(Map<String, dynamic> session) async {
     await _requireSession();
-    return ChatContextDataSource(
-      client: client ?? EnterpriseApiClient(),
-    ).load(session);
+    return ChatContextDataSource(client: client ?? EnterpriseApiClient())
+        .load(session);
   }
 
   Future<EnterpriseProfile> loadRecruiterProfile() =>
@@ -86,6 +85,53 @@ class MessageDataSource {
               '/system/im/sessions/$sessionId/messages',
             ))['data'],
           );
+    return _orderedMessages(rows);
+  }
+
+  /// 分页读取聊天记录：默认最新 30 条；beforeId 读取更早，afterId 读取增量。
+  Future<ConversationPage> loadMessagePage(
+    int sessionId, {
+    int? beforeId,
+    int? afterId,
+    int size = 30,
+  }) async {
+    if (size < 1 || size > 100 || beforeId != null && afterId != null) {
+      throw const FormatException('消息分页参数无效');
+    }
+    await _requireSession();
+    final query = <String, Object>{'size': size};
+    if (beforeId != null) query['beforeId'] = beforeId;
+    if (afterId != null) query['afterId'] = afterId;
+    final data = client == null
+        ? await im.listImMessagesPage(
+            sessionId,
+            beforeId: beforeId,
+            afterId: afterId,
+            size: size,
+          )
+        : await _pageData(
+            (await client!.get(
+              '/system/im/sessions/$sessionId/messages/page',
+              query: query,
+            ))['data'],
+          );
+    final items = data['items'];
+    final hasMore = data['hasMore'];
+    if (items is! List || hasMore is! bool) {
+      throw const FormatException('消息分页返回格式不正确');
+    }
+    return ConversationPage(
+      items: _orderedMessages(messageRows(items)),
+      hasMore: hasMore,
+    );
+  }
+
+  Future<Map<String, dynamic>> _pageData(Object? raw) async {
+    if (raw is! Map) throw const FormatException('消息分页返回格式不正确');
+    return Map<String, dynamic>.from(raw);
+  }
+
+  List<ConversationMessage> _orderedMessages(List<Map<String, dynamic>> rows) {
     final messages = rows.map(ConversationMessage.fromJson).toList();
     messages.sort((a, b) {
       final time = (a.time ?? DateTime.utc(1970)).compareTo(

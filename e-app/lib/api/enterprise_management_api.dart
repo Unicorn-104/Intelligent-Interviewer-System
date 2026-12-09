@@ -50,27 +50,3 @@ Future<List<Map<String, dynamic>>> loadEnterpriseMembers() async => _listData(
   await EnterpriseApiClient().get('/system/enterprise/settings/members'),
   '成员列表',
 );
-
-Future<void> updateMemberRole(int userId, int roleId) async {
-  await EnterpriseApiClient().put(
-    '/system/enterprise/settings/members/$userId/role',
-    body: {'roleId': roleId},
-  );
-}
-
-Future<void> updateMemberStatus(int userId, bool enabled) async {
-  await EnterpriseApiClient().put(
-    '/system/enterprise/settings/members/$userId/status',
-    body: {'enabled': enabled},
-  );
-}
-
-Future<Map<String, dynamic>> inviteEnterpriseMember(
-  Map<String, Object?> body,
-) async => _mapData(
-  await EnterpriseApiClient().post(
-    '/system/enterprise/settings/members/invite',
-    body: body,
-  ),
-  '邀请成员',
-);

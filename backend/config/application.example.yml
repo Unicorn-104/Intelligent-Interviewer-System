@@ -17,12 +17,54 @@ app:
         min-score: ${MEMORY_MIN_SCORE:0.45}
         connect-timeout-seconds: 3
         request-timeout-seconds: 10
+    enterprise:
+      memory:
+        enabled: ${ENTERPRISE_MEMORY_ENABLED:true}
+        collection: ${ENTERPRISE_MEMORY_COLLECTION:enterprise_memory_bge_small_zh_v1}
+        recall-limit: ${ENTERPRISE_MEMORY_RECALL_LIMIT:30}
+        rerank-top-n: ${ENTERPRISE_MEMORY_RERANK_TOP_N:5}
+        max-facts: ${ENTERPRISE_MEMORY_MAX_FACTS:500}
+        outbox-delay-ms: ${ENTERPRISE_MEMORY_OUTBOX_DELAY_MS:30000}
+        # Reranker 未部署时保持 false，部署完成并验证 /rerank 后再开启。
+        rerank:
+          enabled: ${ENTERPRISE_MEMORY_RERANK_ENABLED:false}
+          url: ${ENTERPRISE_MEMORY_RERANK_URL:http://127.0.0.1:8092/rerank}
+          model: ${ENTERPRISE_MEMORY_RERANK_MODEL:BAAI/bge-reranker-base}
+          timeout-seconds: ${ENTERPRISE_MEMORY_RERANK_TIMEOUT_SECONDS:3}
+          top-n: ${ENTERPRISE_MEMORY_RERANK_TOP_N:5}
+      rag:
+        enabled: ${ENTERPRISE_RAG_ENABLED:false}
+        collection: ${ENTERPRISE_RAG_COLLECTION:enterprise_knowledge_bge_small_zh_v1}
   resume:
     structure:
       enabled: true
       api-url: https://api.deepseek.com/chat/completions
       model: deepseek-chat
       api-key: ""
+  # 面试报告：面试结束后用 LiveKit 录像调用 SenseVoice 批量转写，再交给模型评分。
+  # 识别服务与实时字幕 app.asr 相互独立；base-url 指向 SenseVoice /asr 所在根地址。
+  report:
+    enabled: true
+    transcription:
+      enabled: ${INTERVIEW_ASR_ENABLED:true}
+      base-url: ${INTERVIEW_ASR_BASE_URL:http://127.0.0.1:1270}
+      language: ${INTERVIEW_ASR_LANGUAGE:auto}
+      connect-timeout-seconds: 5
+      read-timeout-seconds: 600
+      wait-recording-seconds: 90
+      poll-seconds: 3
+      max-file-mb: 1024
+      min-text-chars: 20
+    # 笔试 AI 报告：分数固定使用系统判分，模型只生成总结、薄弱点、建议与逐题点评。
+    exam:
+      enabled: ${EXAM_REPORT_ENABLED:true}
+      max-tokens: 4000
+      call-timeout-seconds: 90
+      max-concurrent-requests: 2
+      retry-window-minutes: 10
+      max-answer-chars: 2000
+      max-questions: 80
+      max-payload-chars: 60000
   # 实时字幕（仅 AI 面试模式 1-3 启用，模式 4 纯人工面试不转写）
   asr:
     enabled: true
@@ -43,6 +85,7 @@ app:
 livekit:
   api-key: ""
   api-secret: ""
+  webhook-token: ""
   url: ws://localhost:7880
   token-ttl-seconds: 7200
   egress-url: http://localhost:8089

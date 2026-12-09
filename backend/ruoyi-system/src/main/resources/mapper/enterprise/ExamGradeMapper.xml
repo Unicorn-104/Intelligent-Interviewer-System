@@ -12,13 +12,17 @@
                t.tal_user_id as candidateUserId,
                ifnull(u.real_name, u.nick_name) as candidateName,
                s.esd_id as scheduleId, s.esd_position_id as positionId,
+               s.esd_stage_id as stageId, s.esd_template_version as templateVersion,
                s.esd_paper_id as paperId, s.esd_pass_threshold as passThreshold,
                s.esd_auto_flow_json as autoFlow,
                p.epa_name as paperName, p.epa_total_score as paperTotalScore,
                pos.pos_title as positionTitle, pos.pos_company_id as companyId,
                date_format(r.erc_submit_at, '%Y-%m-%d %H:%i:%s') as submitAt,
                res.ers_objective_score as objectiveScore,
-               res.ers_subjective_score as subjectiveScore, res.ers_comment as comment
+               res.ers_subjective_score as subjectiveScore, res.ers_comment as comment,
+               res.ers_ai_status as aiStatus, res.ers_ai_error as aiError,
+               cast(res.ers_ai_report as char) as aiReportJson,
+               date_format(res.ers_ai_generated_at, '%Y-%m-%d %H:%i:%s') as aiGeneratedAt
         from t_exam_record r
         join t_exam_schedule s on s.esd_id = r.erc_schedule_id
         join t_exam_paper p on p.epa_id = s.esd_paper_id
@@ -81,6 +85,10 @@
             ers_total_score = values(ers_total_score),
             ers_pass_status = values(ers_pass_status),
             ers_comment = values(ers_comment),
+            ers_ai_status = 0,
+            ers_ai_error = null,
+            ers_ai_report = null,
+            ers_ai_generated_at = null,
             ers_updated_at = now()
     </insert>
 
@@ -95,7 +103,9 @@
                r.erc_total_score as totalScore,
                res.ers_objective_score as objectiveScore,
                res.ers_subjective_score as subjectiveScore,
-               res.ers_comment as comment
+               res.ers_comment as comment,
+               res.ers_ai_status as aiStatus,
+               (select count(*) from t_exam_violation v where v.evl_record_id = r.erc_id) as violationCount
         from t_exam_record r
         join t_exam_schedule s on s.esd_id = r.erc_schedule_id
         join t_exam_paper p on p.epa_id = s.esd_paper_id
@@ -123,6 +133,92 @@
         join t_exam_question q on q.eqs_id = a.ean_question_id
         where a.ean_record_id = #{recordId}
         order by a.ean_id
+    </select>
+
+    <select id="selectViolations" resultType="java.util.LinkedHashMap">
+        select evl_id as id, evl_type as type, evl_duration_seconds as seconds,
+               date_format(evl_created_at, '%Y-%m-%d %H:%i:%s') as createdAt
+        from t_exam_violation
+        where evl_record_id = #{recordId}
+        order by evl_id desc
+    </select>
+
+    <!-- ============ AI 笔试报告 ============ -->
+
+    <select id="selectExamReportSource" resultType="java.util.LinkedHashMap">
+        select r.erc_id as recordId, r.erc_status as status, r.erc_pass_status as passStatus,
+               r.erc_total_score as totalScore,
+               ifnull(u.real_name, u.nick_name) as candidateName,
+               s.esd_position_id as positionId, s.esd_pass_threshold as passThreshold,
+               pos.pos_title as positionTitle, cast(pos.pos_jd_json as char) as positionJd,
+               p.epa_name as paperName, p.epa_total_score as paperTotalScore,
+               res.ers_objective_score as objectiveScore,
+               res.ers_subjective_score as subjectiveScore,
+               res.ers_ai_status as aiStatus,
+               date_format(r.erc_submit_at, '%Y-%m-%d %H:%i:%s') as submitAt
+        from t_exam_record r
+        join t_exam_schedule s on s.esd_id = r.erc_schedule_id
+        join t_exam_paper p on p.epa_id = s.esd_paper_id
+        join t_pos pos on pos.pos_id = s.esd_position_id
+        join t_tal t on t.tal_id = r.erc_candidate_id
+        left join sys_user u on u.user_id = t.tal_user_id
+        left join t_exam_result res on res.ers_record_id = r.erc_id
+        where r.erc_id = #{recordId}
+    </select>
+
+    <select id="selectExamReportQuestions" resultType="java.util.LinkedHashMap">
+        select a.ean_question_id as questionId, q.eqs_type as type,
+               q.eqs_type_name as typeName, q.eqs_content as content,
+               cast(q.eqs_options_json as char) as optionsJson,
+               q.eqs_skill_tag as skillTag, q.eqs_answer as standardAnswer,
+               q.eqs_analysis as analysis, a.ean_content as answer,
+               a.ean_max_score as maxScore, a.ean_score as score,
+               a.ean_is_correct as isCorrect
+        from t_exam_answer a
+        join t_exam_question q on q.eqs_id = a.ean_question_id
+        where a.ean_record_id = #{recordId}
+        order by a.ean_id
+    </select>
+
+    <update id="claimExamAiReport">
+        update t_exam_result
+        set ers_ai_status = 1, ers_ai_error = null, ers_updated_at = now()
+        where ers_record_id = #{recordId}
+          and (ers_ai_status in (0, 3)
+               or (ers_ai_status = 1
+                   and ers_updated_at &lt; date_sub(now(), interval #{retryWindowMinutes} minute)))
+    </update>
+
+    <update id="markExamAiSuccess">
+        update t_exam_result
+        set ers_ai_status = 2, ers_ai_error = null, ers_ai_report = #{report},
+            ers_ai_generated_at = now(), ers_updated_at = now()
+        where ers_record_id = #{recordId}
+    </update>
+
+    <update id="markExamAiFailed">
+        update t_exam_result
+        set ers_ai_status = 3, ers_ai_error = #{error}, ers_updated_at = now()
+        where ers_record_id = #{recordId}
+    </update>
+
+    <select id="selectExamAiReport" resultType="java.util.LinkedHashMap">
+        select r.erc_id as recordId,
+               ifnull(u.real_name, u.nick_name) as candidateName,
+               pos.pos_title as positionTitle, p.epa_name as paperName,
+               r.erc_total_score as totalScore, p.epa_total_score as paperTotalScore,
+               s.esd_pass_threshold as passThreshold, r.erc_pass_status as passStatus,
+               res.ers_ai_status as aiStatus, res.ers_ai_error as aiError,
+               cast(res.ers_ai_report as char) as aiReportJson,
+               date_format(res.ers_ai_generated_at, '%Y-%m-%d %H:%i:%s') as aiGeneratedAt
+        from t_exam_record r
+        join t_exam_schedule s on s.esd_id = r.erc_schedule_id
+        join t_exam_paper p on p.epa_id = s.esd_paper_id
+        join t_pos pos on pos.pos_id = s.esd_position_id
+        join t_tal t on t.tal_id = r.erc_candidate_id
+        left join sys_user u on u.user_id = t.tal_user_id
+        left join t_exam_result res on res.ers_record_id = r.erc_id
+        where r.erc_id = #{recordId}
     </select>
 
 </mapper>

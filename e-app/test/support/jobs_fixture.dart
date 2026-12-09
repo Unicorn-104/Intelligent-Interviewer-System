@@ -1,7 +1,7 @@
 import 'dart:async';
 
 class JobsFixture {
-  final calls = <({String? keyword, int? status, int page})>[];
+  final calls = <({String? keyword, String? dept, int? status, int page})>[];
   final writes = <(int, int)>[];
   final rows = List.generate(
     25,
@@ -35,7 +35,7 @@ class JobsFixture {
     required int pageNum,
     required int pageSize,
   }) async {
-    calls.add((keyword: keyword, status: status, page: pageNum));
+    calls.add((keyword: keyword, dept: dept, status: status, page: pageNum));
     if (loadGate != null) return loadGate!.future;
     if (error != null) throw error!;
     if (failNextPage && pageNum > 1) {
@@ -44,6 +44,7 @@ class JobsFixture {
     final filtered = rows.where(
       (row) =>
           (status == null || row['status'] == status) &&
+          (dept == null || row['dept'] == dept) &&
           (keyword == null ||
               keyword.isEmpty ||
               '${row['title']} ${row['dept']}'.contains(keyword)),

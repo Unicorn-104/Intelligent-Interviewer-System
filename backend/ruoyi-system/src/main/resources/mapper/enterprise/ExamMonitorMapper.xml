@@ -92,7 +92,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    s.esd_end_at), '%Y-%m-%d %H:%i:%s') as deadlineAt,
                s.esd_force_dual_camera as forceDualCamera,
                m.emt_sub_status as subStatus,
-               date_format(m.emt_last_heartbeat_at, '%Y-%m-%d %H:%i:%s') as subHeartbeatAt
+               date_format(m.emt_last_heartbeat_at, '%Y-%m-%d %H:%i:%s') as subHeartbeatAt,
+               (select count(*) from t_exam_violation v where v.evl_record_id = r.erc_id) as violationCount
         from t_exam_record r
         join t_exam_schedule s on s.esd_id = r.erc_schedule_id
         join t_exam_paper p on p.epa_id = s.esd_paper_id
@@ -103,5 +104,182 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where r.erc_status = 1 and pos.pos_company_id = #{companyId}
         order by r.erc_start_at desc
     </select>
+
+    <select id="selectLatestRecordBySchedule" resultType="java.util.LinkedHashMap">
+        select r.erc_id as recordId, r.erc_status as status, r.erc_schedule_id as scheduleId,
+               date_format(r.erc_start_at, '%Y-%m-%d %H:%i:%s') as startAt,
+               p.epa_name as paperName, p.epa_duration_min as durationMin,
+               pos.pos_title as positionTitle,
+               s.esd_force_dual_camera as forceDualCamera,
+               u.nick_name as candidateName,
+               m.emt_sub_status as subStatus,
+               date_format(m.emt_last_heartbeat_at, '%Y-%m-%d %H:%i:%s') as subHeartbeatAt
+        from t_exam_record r
+        join t_exam_schedule s on s.esd_id = r.erc_schedule_id
+        join t_exam_paper p on p.epa_id = s.esd_paper_id
+        join t_pos pos on pos.pos_id = s.esd_position_id
+        join t_tal t on t.tal_id = r.erc_candidate_id
+        join sys_user u on u.user_id = t.tal_user_id
+        left join t_exam_monitor m on m.emt_record_id = r.erc_id
+        where r.erc_schedule_id = #{scheduleId}
+          and t.tal_user_id = #{candidateUserId}
+          and pos.pos_company_id = #{companyId}
+        order by r.erc_id desc
+        limit 1
+    </select>
+
+    <!--
+        监考总览：一名候选人在一个场次下一张卡。
+        数据源为分配表 t_exam_schedule_candidate，左连考试记录，保证未开始考生也能出卡。
+        状态推导按规范 6.1.3 优先级在 SQL 内完成，前端不得二次推断。
+    -->
+    <select id="selectOverview" resultType="java.util.LinkedHashMap">
+        select t.* from (
+            select ec.esc_id as assignmentId,
+                   r.erc_id as recordId,
+                   r.erc_status as recordStatus,
+                   s.esd_id as scheduleId,
+                   ec.esc_candidate_id as talId,
+                   ec.esc_application_id as applicationId,
+                   u.nick_name as candidateName,
+                   pos.pos_title as positionTitle,
+                   p.epa_name as paperName,
+                   s.esd_start_at as startAt,
+                   coalesce(least(timestampadd(MINUTE, p.epa_duration_min, r.erc_start_at),
+                       s.esd_end_at), s.esd_end_at) as deadlineAt,
+                   s.esd_start_at as sortStartAt,
+                   case
+                       when s.esd_status = 3 then 'cancelled'
+                       when r.erc_status in (2, 4) then 'finished'
+                       when r.erc_status = 3 then 'finished'
+                       when r.erc_status = 1 then 'ongoing'
+                       when r.erc_status = 0 and now() &gt;= s.esd_start_at then 'ongoing'
+                       when now() &lt; s.esd_start_at then 'pending'
+                       else 'finished'
+                   end as examState,
+                   case
+                       when r.erc_status = 1 and r.erc_start_at is not null
+                            and now() &gt; least(timestampadd(MINUTE, p.epa_duration_min, r.erc_start_at), s.esd_end_at)
+                       then 1 else 0
+                   end as overdue,
+                   s.esd_force_dual_camera as forceDualCamera,
+                   m.emt_sub_status as subStatus,
+                   m.emt_last_heartbeat_at as subHeartbeatAt,
+                   (select count(*) from t_exam_violation v where v.evl_record_id = r.erc_id) as violationCount,
+                   r.erc_total_score as score,
+                   r.erc_screen_share_status as screenShareStatus,
+                   r.erc_recording_status as recordingStatus
+            from t_exam_schedule_candidate ec
+            join t_exam_schedule s on s.esd_id = ec.esc_schedule_id
+            join t_exam_paper p on p.epa_id = s.esd_paper_id
+            join t_pos pos on pos.pos_id = s.esd_position_id
+            join t_tal tal on tal.tal_id = ec.esc_candidate_id
+            join sys_user u on u.user_id = tal.tal_user_id
+            left join t_exam_record r on r.erc_schedule_id = ec.esc_schedule_id
+                and r.erc_candidate_id = ec.esc_candidate_id
+            left join t_exam_monitor m on m.emt_record_id = r.erc_id
+            where ec.esc_revoked_at is null
+              and pos.pos_company_id = #{companyId}
+        ) t
+        <where>
+            <if test="examState != null and examState != '' and examState != 'all'">
+                and t.examState = #{examState}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                and (t.candidateName like concat('%', #{keyword}, '%')
+                     or t.positionTitle like concat('%', #{keyword}, '%')
+                     or t.paperName like concat('%', #{keyword}, '%'))
+            </if>
+        </where>
+        order by case t.examState
+                     when 'ongoing' then 0
+                     when 'pending' then 1
+                     when 'finished' then 2
+                     else 3
+                 end,
+                 case when t.examState = 'pending' then t.sortStartAt end asc,
+                 t.sortStartAt desc,
+                 t.scheduleId desc
+    </select>
+
+    <select id="selectScheduleInfo" resultType="java.util.LinkedHashMap">
+        select s.esd_id as scheduleId,
+               date_format(s.esd_start_at, '%Y-%m-%d %H:%i:%s') as scheduleStartAt,
+               date_format(s.esd_end_at, '%Y-%m-%d %H:%i:%s') as scheduleEndAt,
+               s.esd_force_dual_camera as forceDualCamera,
+               p.epa_name as paperName, p.epa_duration_min as durationMin,
+               pos.pos_title as positionTitle
+        from t_exam_schedule s
+        join t_exam_paper p on p.epa_id = s.esd_paper_id
+        join t_pos pos on pos.pos_id = s.esd_position_id
+        where s.esd_id = #{scheduleId} and pos.pos_company_id = #{companyId}
+    </select>
+
+    <!-- ==================== 笔试录制与屏幕共享（P4） ==================== -->
+
+    <update id="claimRecording">
+        update t_exam_record
+        set erc_recording_status = 0,
+            erc_recording_started_at = now(),
+            erc_recording_error = null,
+            erc_updated_at = now()
+        where erc_id = #{recordId}
+          and (erc_recording_status is null or erc_recording_status = 2)
+    </update>
+
+    <update id="attachRecordingEgress">
+        update t_exam_record
+        set erc_egress_id = #{egressId}, erc_recording_url = #{url}, erc_updated_at = now()
+        where erc_id = #{recordId} and erc_recording_status = 0
+    </update>
+
+    <update id="failRecording">
+        update t_exam_record
+        set erc_recording_status = 2, erc_recording_error = #{error},
+            erc_recording_ended_at = now(), erc_updated_at = now()
+        where erc_id = #{recordId} and erc_recording_status = 0
+    </update>
+
+    <update id="markRecordingStopped">
+        update t_exam_record
+        set erc_recording_ended_at = coalesce(erc_recording_ended_at, now()), erc_updated_at = now()
+        where erc_id = #{recordId} and erc_recording_status = 0
+    </update>
+
+    <update id="finishRecordingByEgressId">
+        update t_exam_record
+        set erc_recording_status = #{status},
+            erc_recording_url = coalesce(#{url}, erc_recording_url),
+            erc_recording_size = coalesce(#{size}, erc_recording_size),
+            erc_recording_error = coalesce(#{error}, erc_recording_error),
+            erc_recording_ended_at = coalesce(erc_recording_ended_at, now()),
+            erc_updated_at = now()
+        where erc_egress_id = #{egressId} and erc_recording_status = 0
+    </update>
+
+    <select id="selectRecording" resultType="java.util.LinkedHashMap">
+        select erc_id as recordId, erc_egress_id as egressId, erc_recording_status as recordingStatus,
+               erc_recording_url as recordingUrl, erc_recording_error as recordingError,
+               erc_recording_size as recordingSize,
+               date_format(erc_recording_started_at, '%Y-%m-%d %H:%i:%s') as recordingStartedAt,
+               date_format(erc_recording_ended_at, '%Y-%m-%d %H:%i:%s') as recordingEndedAt
+        from t_exam_record where erc_id = #{recordId}
+    </select>
+
+    <select id="selectRecordingAccess" resultType="java.util.LinkedHashMap">
+        select r.erc_id as recordId, pos.pos_company_id as companyId,
+               r.erc_recording_status as recordingStatus, r.erc_recording_url as recordingUrl,
+               r.erc_recording_error as recordingError, r.erc_recording_size as recordingSize
+        from t_exam_record r
+        join t_exam_schedule s on s.esd_id = r.erc_schedule_id
+        join t_pos pos on pos.pos_id = s.esd_position_id
+        where r.erc_id = #{recordId}
+    </select>
+
+    <update id="updateScreenShareStatus">
+        update t_exam_record
+        set erc_screen_share_status = #{status}, erc_updated_at = now()
+        where erc_id = #{recordId}
+    </update>
 
 </mapper>

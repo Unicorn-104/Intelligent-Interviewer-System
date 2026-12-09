@@ -2,6 +2,8 @@ package com.ruoyi.web.controller.admin;
 
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +25,8 @@ import java.util.Map;
 @RequestMapping("/admin/probe")
 public class BusinessProbeController extends BaseController {
 
+    private static final Logger log = LoggerFactory.getLogger(BusinessProbeController.class);
+
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -31,9 +35,9 @@ public class BusinessProbeController extends BaseController {
     public AjaxResult jobFunnel(@RequestParam(required = false) Long posId) {
         List<Map<String, Object>> rows = new ArrayList<>();
         if (posId != null) {
-            long applied = queryForLong("SELECT COUNT(*) FROM t_tal WHERE pos_id=?", posId);
-            long interviewed = queryForLong("SELECT COUNT(*) FROM t_tal WHERE pos_id=? AND tal_status>=2", posId);
-            long offered = queryForLong("SELECT COUNT(*) FROM t_tal WHERE pos_id=? AND tal_status>=4", posId);
+            long applied = queryForLong("SELECT COUNT(*) FROM t_app_record WHERE app_position_id=?", posId);
+            long interviewed = queryForLong("SELECT COUNT(*) FROM t_app_record WHERE app_position_id=? AND app_status IN (1,2,3,4)", posId);
+            long offered = queryForLong("SELECT COUNT(*) FROM t_app_record WHERE app_position_id=? AND app_status IN (2,3,4)", posId);
             rows.add(stage("投递", applied));
             rows.add(stage("进面", interviewed));
             rows.add(stage("Offer", offered));
@@ -54,10 +58,10 @@ public class BusinessProbeController extends BaseController {
             return AjaxResult.success(list);
         }
         Map<String, Object> res = new HashMap<>();
-        res.put("employees", queryForLong("SELECT COUNT(*) FROM sys_user WHERE company_id=?", companyId));
-        res.put("jobs", queryForLong("SELECT COUNT(*) FROM t_pos WHERE cmp_id=?", companyId));
-        res.put("candidates", queryForLong("SELECT COUNT(*) FROM t_tal WHERE cmp_id=?", companyId));
-        res.put("interviews", queryForLong("SELECT COUNT(*) FROM t_exam_record WHERE cmp_id=?", companyId));
+        res.put("employees", queryForLong("SELECT COUNT(*) FROM t_cmp_binding WHERE bnd_company_id=? AND bnd_status=1", companyId));
+        res.put("jobs", queryForLong("SELECT COUNT(*) FROM t_pos WHERE pos_company_id=?", companyId));
+        res.put("candidates", queryForLong("SELECT COUNT(*) FROM t_tal WHERE tal_company_id=?", companyId));
+        res.put("interviews", queryForLong("SELECT COUNT(*) FROM t_exam_record r JOIN t_tal t ON t.tal_id=r.erc_candidate_id WHERE t.tal_company_id=?", companyId));
         return AjaxResult.success(res);
     }
 
@@ -72,11 +76,13 @@ public class BusinessProbeController extends BaseController {
         Map<String, Object> res = new HashMap<>();
         try {
             res.put("info", jdbc.queryForMap(
-                    "SELECT t.tal_id, u.nick_name AS tal_name, t.tal_status, t.pos_id, t.tal_created_at AS created_at FROM t_tal t LEFT JOIN sys_user u ON t.tal_user_id=u.user_id WHERE t.tal_id=?", talId));
+                    "SELECT t.tal_id, u.nick_name AS tal_name, t.tal_status, t.tal_company_id, " +
+                    "(SELECT a.app_position_id FROM t_app_record a WHERE a.app_candidate_id=t.tal_id ORDER BY a.app_id DESC LIMIT 1) AS pos_id, " +
+                    "t.tal_created_at AS created_at FROM t_tal t LEFT JOIN sys_user u ON t.tal_user_id=u.user_id WHERE t.tal_id=?", talId));
         } catch (Exception e) {
             return AjaxResult.error("候选人不存在");
         }
-        res.put("interviews", jdbc.queryForList("SELECT * FROM t_exam_record WHERE tal_id=? ORDER BY exam_id DESC", talId));
+        res.put("interviews", jdbc.queryForList("SELECT * FROM t_exam_record WHERE erc_candidate_id=? ORDER BY erc_id DESC", talId));
         return AjaxResult.success(res);
     }
 
@@ -108,6 +114,7 @@ public class BusinessProbeController extends BaseController {
             Long n = jdbc.queryForObject(sql, Long.class, args);
             return n == null ? 0 : n;
         } catch (Exception e) {
+            log.warn("探查统计查询失败: {}", e.getMessage());
             return 0;
         }
     }

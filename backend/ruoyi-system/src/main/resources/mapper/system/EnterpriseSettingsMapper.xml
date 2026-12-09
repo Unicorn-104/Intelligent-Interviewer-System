@@ -82,13 +82,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <!-- ============ 用户权限 ============ -->
 
     <select id="selectMembers" resultType="java.util.LinkedHashMap">
-        select u.user_id as userId, u.nick_name as nickName, u.user_name as userName,
-               b.bnd_department as dept, b.bnd_job_title as jobTitle,
-               (select r.role_id from sys_user_role ur join sys_role r on r.role_id = ur.role_id
-                 where ur.user_id = u.user_id and r.role_id in (101,102,103) limit 1) as roleId,
+        select u.user_id as "userId", u.nick_name as "nickName", u.user_name as "userName",
+               u.avatar as "avatar", b.bnd_department as dept, b.bnd_job_title as "jobTitle",
+               coalesce(cr.role_id, (select min(ur.role_id) from sys_user_role ur
+                 where ur.user_id = u.user_id and ur.role_id in (101,102,103))) as "roleId",
+               coalesce(cr.role_name, (select r.role_name from sys_user_role ur join sys_role r on r.role_id=ur.role_id
+                 where ur.user_id=u.user_id and ur.role_id in (101,102,103) order by ur.role_id limit 1)) as "roleName",
                case when u.status = '0' then 1 else 0 end as enabled
         from t_cmp_binding b
         join sys_user u on u.user_id = b.bnd_user_id
+        left join t_cmp_member_custom_role a on a.company_id=b.bnd_company_id and a.user_id=u.user_id
+        left join t_cmp_custom_role cr on cr.company_id=a.company_id and cr.role_id=a.role_id
         where b.bnd_company_id = #{companyId} and u.del_flag = '0'
         order by u.user_id
     </select>
@@ -175,6 +179,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select cmp_id as "id", cmp_name as name, cmp_industry as industry, cmp_size as size,
                cmp_city as city, cmp_address as address, cmp_website as website,
                cmp_intro as intro, cmp_logo_url as "logoUrl",
+               cmp_business_license_url as "licenseUrl",
                cmp_verify_status as "verifyStatus", cmp_status as status
         from t_cmp
         where cmp_id = #{companyId}
@@ -190,6 +195,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             cmp_website = #{website},
             cmp_intro = #{intro},
             cmp_logo_url = #{logoUrl},
+            <if test="licenseUrl != null">
+                cmp_business_license_url = #{licenseUrl},
+            </if>
             cmp_updated_at = now()
         where cmp_id = #{companyId}
     </update>

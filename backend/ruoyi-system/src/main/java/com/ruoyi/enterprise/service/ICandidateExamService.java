@@ -28,6 +28,9 @@ public interface ICandidateExamService
     /** 交卷（可携带最终作答；超时按 submitRule.autoSubmit 处理） */
     public Map<String, Object> submit(Long userId, Long recordId, List<Map<String, Object>> answers);
 
+    /** 上报主机位姿态违规（10 秒未恢复），返回累计违规次数 */
+    public Map<String, Object> reportViolation(Long userId, Long recordId, String type, Integer seconds);
+
     /**
      * 定时结算到期考试记录：已开考未交卷自动交卷；未开考且安排结束按缺考收口
      *

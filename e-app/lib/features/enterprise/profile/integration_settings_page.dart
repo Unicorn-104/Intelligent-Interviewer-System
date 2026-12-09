@@ -4,6 +4,7 @@ import '../../../api/enterprise_memory_api.dart';
 import '../../../api/integration_settings_api.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/module_page_app_bar.dart';
 import '../assistant/enterprise_agent_sessions_page.dart';
 import '../assistant/enterprise_knowledge_page.dart';
 import '../assistant/enterprise_memory_page.dart';
@@ -176,16 +177,7 @@ class _IntegrationSettingsPageState extends State<IntegrationSettingsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
-    appBar: AppBar(
-      title: const Text(
-        '集成配置',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-          color: AppColors.brand,
-        ),
-      ),
-    ),
+    appBar: const ModulePageAppBar(title: '集成配置'),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
         : RefreshIndicator(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
 import 'data/talent_pool_data_source.dart';
@@ -152,6 +153,7 @@ class _TalentPageState extends State<TalentPage> {
   }
 
   void _applyFilters() {
+    FocusManager.instance.primaryFocus?.unfocus();
     _keyword = _search.text.trim();
     _load();
   }
@@ -238,7 +240,9 @@ class _TalentPageState extends State<TalentPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.discovery ? '人才库' : '候选人管理')),
+    appBar: ModulePageAppBar(
+      title: widget.discovery ? '人才库' : '候选人管理',
+    ),
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -246,31 +250,35 @@ class _TalentPageState extends State<TalentPage> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.discovery ? '发现全站已注册求职者' : '人才库 · 当前企业全部候选人',
-                      style: TextStyle(fontSize: 12, color: AppColors.muted),
-                    ),
-                  ),
-                  if (_hasFilters)
-                    TextButton(
-                      key: const ValueKey('talent-clear'),
-                      onPressed: _clearFilters,
-                      child: const Text('清除条件'),
-                    ),
-                ],
-              ),
+              if (!widget.discovery || _hasFilters)
+                Row(
+                  children: [
+                    if (!widget.discovery)
+                      Expanded(
+                        child: Text(
+                          '人才库 · 当前企业全部候选人',
+                          style: TextStyle(fontSize: 12, color: AppColors.muted),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    if (_hasFilters)
+                      TextButton(
+                        key: const ValueKey('talent-clear'),
+                        onPressed: _clearFilters,
+                        child: const Text('清除条件'),
+                      ),
+                  ],
+                ),
               Row(
                 children: [
                   Expanded(
                     child: DecoratedBox(
                       key: const ValueKey('talent-search-bar'),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF00B8B0),
+                        color: AppColors.interactive,
                         border: Border.all(
-                          color: const Color(0xFF00B8B0),
+                          color: AppColors.interactive,
                           width: 1.5,
                         ),
                         borderRadius: BorderRadius.circular(8),
@@ -296,6 +304,8 @@ class _TalentPageState extends State<TalentPage> {
                                     child: TextField(
                                       key: const ValueKey('talent-search'),
                                       controller: _search,
+                                      onTapOutside: (_) =>
+                                          FocusManager.instance.primaryFocus?.unfocus(),
                                       style: const TextStyle(fontSize: 14),
                                       textAlignVertical:
                                           TextAlignVertical.center,
@@ -330,7 +340,7 @@ class _TalentPageState extends State<TalentPage> {
                                   tooltip: '搜索',
                                   onPressed: _applyFilters,
                                   style: IconButton.styleFrom(
-                                    backgroundColor: const Color(0xFF00B8B0),
+                                    backgroundColor: AppColors.interactive,
                                     foregroundColor: AppColors.canvas,
                                     padding: EdgeInsets.zero,
                                     shape: const RoundedRectangleBorder(
@@ -400,14 +410,16 @@ class _TalentPageState extends State<TalentPage> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  widget.discovery ? '仅展示基础资料与求职期望' : '通用评分，非岗位维度',
-                  style: TextStyle(fontSize: 11, color: AppColors.muted),
+              if (!widget.discovery) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '通用评分，非岗位维度',
+                    style: TextStyle(fontSize: 11, color: AppColors.muted),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

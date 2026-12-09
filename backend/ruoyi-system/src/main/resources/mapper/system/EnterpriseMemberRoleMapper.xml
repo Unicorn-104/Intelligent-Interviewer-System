@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.EnterpriseMemberRoleMapper">
+  <select id="companyForUser" resultType="Long">
+    select b.bnd_company_id from t_cmp_binding b join t_cmp c on c.cmp_id=b.bnd_company_id
+    where b.bnd_user_id=#{userId} and b.bnd_status=1 and c.cmp_status=1 and c.cmp_verify_status=1
+    order by b.bnd_id limit 1
+  </select>
+  <select id="lockCompany" resultType="Long">
+    select cmp_id from t_cmp where cmp_id=#{companyId} and cmp_status=1 and cmp_verify_status=1 for update
+  </select>
+  <select id="isManager" resultType="int">
+    select count(*) from sys_user u where u.user_id=#{userId} and u.del_flag='0' and u.status='0'
+    and exists(select 1 from t_cmp_binding b where b.bnd_user_id=u.user_id and b.bnd_company_id=#{companyId} and b.bnd_status=1)
+    and exists(select 1 from sys_user_role ur join sys_role r on r.role_id=ur.role_id
+      where ur.user_id=u.user_id and (r.role_id=101 or r.role_key='admin') and r.status='0' and r.del_flag='0')
+  </select>
+  <select id="lockMember" resultType="Long">
+    select u.user_id from sys_user u where u.user_id=#{userId} and u.del_flag='0'
+    and exists(select 1 from t_cmp_binding b where b.bnd_user_id=u.user_id and b.bnd_company_id=#{companyId} and b.bnd_status=1)
+    for update
+  </select>
+  <select id="activeCompanies" resultType="int">
+    select count(distinct bnd_company_id) from t_cmp_binding where bnd_user_id=#{userId} and bnd_status=1
+  </select>
+  <select id="managerCount" resultType="int">
+    select count(distinct b.bnd_user_id) from t_cmp_binding b join sys_user u on u.user_id=b.bnd_user_id
+    where b.bnd_company_id=#{companyId} and b.bnd_status=1 and u.del_flag='0' and u.status='0'
+    and exists(select 1 from sys_user_role ur join sys_role r on r.role_id=ur.role_id
+      where ur.user_id=u.user_id and (r.role_id=101 or r.role_key='admin') and r.status='0' and r.del_flag='0')
+  </select>
+  <select id="baseRole" resultType="Long">
+    select min(role_id) from sys_user_role where user_id=#{userId} and role_id in (101,102,103)
+  </select>
+  <select id="roles" resultType="java.util.LinkedHashMap">
+    select r.role_id as "id", r.role_name as "name", r.base_role_id as "baseRoleId",
+      (select count(*) from t_cmp_member_custom_role a where a.company_id=r.company_id and a.role_id=r.role_id) as "memberCount"
+    from t_cmp_custom_role r where r.company_id=#{companyId} order by r.role_id
+  </select>
+  <select id="role" resultType="java.util.LinkedHashMap">
+    select role_id as "id", role_name as "name", base_role_id as "baseRoleId"
+    from t_cmp_custom_role where company_id=#{companyId} and role_id=#{id}
+  </select>
+  <insert id="insertRole" useGeneratedKeys="true" keyProperty="id" keyColumn="role_id">
+    insert into t_cmp_custom_role(company_id, role_name, base_role_id, created_by)
+    values(#{companyId}, #{name}, 103, #{actorId})
+  </insert>
+  <delete id="deleteRole">delete from t_cmp_custom_role where company_id=#{companyId} and role_id=#{id}</delete>
+  <select id="assignmentsExcept" resultType="int">
+    select count(*) from t_cmp_member_custom_role where company_id=#{companyId} and role_id=#{id} and user_id &lt;&gt; #{userId}
+  </select>
+  <delete id="clearAssignment">delete from t_cmp_member_custom_role where company_id=#{companyId} and user_id=#{userId}</delete>
+  <insert id="assign">
+    insert into t_cmp_member_custom_role(company_id,user_id,role_id) values(#{companyId},#{userId},#{id})
+  </insert>
+  <delete id="clearBaseRoles">delete from sys_user_role where user_id=#{userId} and role_id in (101,102,103)</delete>
+  <insert id="assignBaseRole">insert into sys_user_role(user_id,role_id) values(#{userId},#{roleId})</insert>
+</mapper>

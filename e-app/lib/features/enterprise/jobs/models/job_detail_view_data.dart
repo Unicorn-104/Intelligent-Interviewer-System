@@ -143,12 +143,16 @@ class JobRankedCandidate {
     this.candidate,
     this.score,
     this.resultScore,
-    this.originalIndex,
-  );
+    this.originalIndex, {
+    this.examScoreRate,
+  });
   final Map<String, dynamic> candidate;
   final num? score;
   final num? resultScore;
   final int originalIndex;
+
+  /// 笔试阶段使用系统笔试得分换算的百分制分数；非笔试阶段为 null。
+  final num? examScoreRate;
 }
 
 /// The detail response is the only source of membership and original order.
@@ -166,28 +170,40 @@ List<JobRankedCandidate> rankJobCandidates(
   final ranked = <JobRankedCandidate>[];
   for (var index = 0; index < candidates.length; index++) {
     final candidate = candidates[index];
-    final score = jobScore(
+    final resultScore = jobScore(
       byId[jobPositiveId(candidate['talId'])]?['totalScore'],
     );
+    // 笔试阶段优先展示系统笔试分数（百分制），不再显示「暂无评分数据」；
+    // 非笔试阶段仍使用原有 AI 初筛结果/岗位匹配分。
+    final isExamStage = '${candidate['currentStageType'] ?? ''}' == '1';
+    final examScoreRate = isExamStage
+        ? jobScore(candidate['examScoreRate'])
+        : null;
+    final score =
+        examScoreRate ??
+        (byId.containsKey(jobPositiveId(candidate['talId']))
+            ? resultScore
+            : jobScore(candidate['matchScore']));
     ranked.add(
       JobRankedCandidate(
         candidate,
-        byId.containsKey(jobPositiveId(candidate['talId']))
-            ? score
-            : jobScore(candidate['matchScore']),
         score,
+        resultScore,
         index,
+        examScoreRate: examScoreRate,
       ),
     );
   }
   ranked.sort((a, b) {
-    if (a.score == null && b.score != null) {
+    final left = a.examScoreRate ?? a.resultScore ?? a.score;
+    final right = b.examScoreRate ?? b.resultScore ?? b.score;
+    if (left == null && right != null) {
       return 1;
     }
-    if (a.score != null && b.score == null) {
+    if (left != null && right == null) {
       return -1;
     }
-    final comparison = a.score == null ? 0 : b.score!.compareTo(a.score!);
+    final comparison = left == null ? 0 : right!.compareTo(left);
     return comparison == 0
         ? a.originalIndex.compareTo(b.originalIndex)
         : comparison;
@@ -200,7 +216,27 @@ Map<String, Object?> jobWorkflowSaveBody(Map<String, dynamic> data) {
   final template = data['template'] == null
       ? <String, dynamic>{}
       : jobObject(data['template'], '流程模板');
-  final stages = jobMaps(data['stages'], '招聘流程');
+  final rawStages = jobMaps(data['stages'], '招聘流程');
+  final byType = <int, Map<String, dynamic>>{};
+  for (final stage in rawStages) {
+    final type = int.tryParse('${stage['type']}');
+    if (type != 1 && type != 3) continue;
+    byType.putIfAbsent(type!, () => stage);
+  }
+  final stages = <Map<String, dynamic>>[];
+  for (final type in [1, 3]) {
+    final stage = byType[type];
+    if (stage == null) continue;
+    final normalized = Map<String, dynamic>.from(stage);
+    final name = '${normalized['name'] ?? ''}'.trim();
+    normalized['name'] = name.isEmpty
+        ? (type == 1
+              ? '\u5728\u7ebf\u7b14\u8bd5'
+              : 'HR\u7efc\u5408\u9762\u8bd5')
+        : name;
+    normalized['type'] = type;
+    stages.add(normalized);
+  }
   return {
     'templateName': template['name']?.toString() ?? '岗位招聘流程',
     'stages': stages.map((stage) {
@@ -210,6 +246,7 @@ Map<String, Object?> jobWorkflowSaveBody(Map<String, dynamic> data) {
           : jobObject(raw is String ? jsonDecode(raw) : raw, '阶段配置');
       return <String, Object?>{
         ...config,
+        'stageId': stage['stageId'] ?? stage['id'],
         'name': stage['name']?.toString() ?? '',
         'type': int.tryParse('${stage['type']}') ?? 3,
         'required':

@@ -2,6 +2,7 @@ package com.ruoyi.web.controller.system;
 
 import java.util.List;
 import java.util.Map;
+import com.github.pagehelper.PageHelper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,9 +13,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.ruoyi.common.constant.ErrorCode;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.service.IEnterpriseJobService;
 import org.springframework.security.access.prepost.PreAuthorize;
 
@@ -37,11 +40,21 @@ public class EnterpriseJobController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(@RequestParam(required = false) String keyword,
                               @RequestParam(required = false) String dept,
-                              @RequestParam(required = false) Integer status)
+                              @RequestParam(required = false) Integer status,
+                              @RequestParam(required = false) Boolean draftOnly,
+                              @RequestParam(defaultValue = "1") Integer pageNum,
+                              @RequestParam(defaultValue = "10") Integer pageSize)
     {
-        Long companyId = jobService.resolveCompanyId(getUserId());
-        startPage();
-        List<Map<String, Object>> list = jobService.selectJobList(companyId, keyword, dept, status);
+        // 关键词长度与分页大小设上限，避免超长参数与超大分页造成资源消耗
+        if (keyword != null && keyword.length() > 100)
+        {
+            throw new ServiceException("搜索关键词不能超过100个字符", ErrorCode.BAD_REQUEST);
+        }
+        Long companyId = jobService.requireCompanyId(getUserId());
+        int page = pageNum == null || pageNum < 1 ? 1 : pageNum;
+        int size = pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 100);
+        PageHelper.startPage(page, size);
+        List<Map<String, Object>> list = jobService.selectJobList(companyId, keyword, dept, status, draftOnly);
         return getDataTable(list);
     }
 
@@ -57,6 +70,7 @@ public class EnterpriseJobController extends BaseController
     /**
      * 切换岗位状态（0下线/1在招/2暂停）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
     @PutMapping("/{posId}/status/{status}")
     public AjaxResult changeStatus(@PathVariable("posId") Long posId, @PathVariable("status") Integer status)
     {
@@ -75,6 +89,7 @@ public class EnterpriseJobController extends BaseController
     /**
      * 发布新岗位，返回生成的岗位 ID
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
     @PostMapping
     public AjaxResult create(@RequestBody Map<String, Object> form)
     {
@@ -82,6 +97,7 @@ public class EnterpriseJobController extends BaseController
     }
 
     /** 更新当前企业已有岗位，不改变招聘状态与流程。 */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
     @PutMapping("/{posId}")
     public AjaxResult update(@PathVariable("posId") Long posId, @RequestBody Map<String, Object> form)
     {
@@ -91,6 +107,7 @@ public class EnterpriseJobController extends BaseController
     /**
      * 复制岗位为草稿（主体与技能关联复制，不改动原岗位）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
     @PostMapping("/{posId}/duplicate")
     public AjaxResult duplicate(@PathVariable("posId") Long posId)
     {
@@ -100,6 +117,7 @@ public class EnterpriseJobController extends BaseController
     /**
      * 删除岗位（连同投递、面试、笔试等相关业务数据一并删除）
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
     @DeleteMapping("/{posId}")
     public AjaxResult remove(@PathVariable("posId") Long posId)
     {
@@ -127,6 +145,7 @@ public class EnterpriseJobController extends BaseController
     /**
      * 保存岗位流程配置
      */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
     @PutMapping("/{posId}/workflow")
     public AjaxResult saveWorkflow(@PathVariable("posId") Long posId, @RequestBody Map<String, Object> body)
     {

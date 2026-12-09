@@ -124,6 +124,21 @@ public interface ConferenceMapper
     public List<Map<String, Object>> selectOutlineQuestions(@Param("sessionId") Long sessionId);
 
     /**
+     * 场次当前题目总数（实时统计，不依赖 meeting_state 快照）
+     */
+    public int countOutlineQuestions(@Param("sessionId") Long sessionId);
+
+    /**
+     * 追加一道面试题目（纯AI 面试自动出题）
+     */
+    public int insertOutlineQuestion(Map<String, Object> params);
+
+    /**
+     * 同步场次题目总数到 meeting_state（无会议状态行时不报错）
+     */
+    public int updateMeetingTotalQuestions(@Param("sessionId") Long sessionId, @Param("total") int total);
+
+    /**
      * 查询面试官对参考提示的采纳 / 忽略累计次数（偏好学习）
      */
     public List<Map<String, Object>> selectHintPreferences(@Param("userId") Long userId, @Param("companyId") Long companyId);
@@ -279,6 +294,16 @@ public interface ConferenceMapper
     public Map<String, Object> selectRecordingAccessContext(@Param("recordingId") Long recordingId);
 
     /**
+     * 企业管理员数量（存储策略、录制访问级别等企业级操作授权）
+     */
+    public int countCompanyAdmin(@Param("userId") Long userId, @Param("companyId") Long companyId);
+
+    /**
+     * 按 Egress ID 反查企业（Webhook 回落企业存储策略）
+     */
+    public Long selectCompanyIdByEgressId(@Param("egressId") String egressId);
+
+    /**
      * 回放详情（按录制记录ID）
      */
     public Map<String, Object> selectRecordingDetail(@Param("recordingId") Long recordingId);
@@ -400,4 +425,67 @@ public interface ConferenceMapper
      * 查询本企业全部在职用户（HR 发起面试时选择面试官）
      */
     public List<Map<String, Object>> selectCompanyEmployees(Map<String, Object> params);
+
+    /**
+     * 自动化邀约所需的预约上下文（含候选人账号、岗位、阶段与面试官）
+     */
+    public Map<String, Object> selectAppointmentForAutomation(@Param("appointmentId") Long appointmentId);
+
+    /**
+     * 扫描进入邀约窗口、尚未自动处理的预约
+     */
+    public List<Map<String, Object>> selectInviteCandidates(@Param("windowEnd") String windowEnd,
+            @Param("lockBefore") String lockBefore, @Param("limit") int limit);
+
+    /**
+     * 条件认领预约的自动处理权，只有更新 1 行的实例继续执行
+     */
+    public int claimAutomation(@Param("appointmentId") Long appointmentId, @Param("lockBefore") String lockBefore,
+            @Param("maxAttempts") int maxAttempts);
+
+    /**
+     * 推进自动化状态：成功置 1/2/3/4，异常置 5；fromStatus 非空时仅允许从该状态推进
+     */
+    public int markAutomationStatus(@Param("appointmentId") Long appointmentId, @Param("status") int status,
+            @Param("error") String error, @Param("fromStatus") Integer fromStatus);
+
+    /**
+     * 记录自动处理失败原因，达到最大尝试次数时置为异常待人工处理
+     */
+    public int recordAutomationError(@Param("appointmentId") Long appointmentId, @Param("error") String error,
+            @Param("maxAttempts") int maxAttempts);
+
+    /**
+     * 回收超时未完成的自动处理认领，允许失败后受控重试
+     */
+    public int releaseStaleAutomationLocks(@Param("lockBefore") String lockBefore);
+
+    /**
+     * 回写预约的会议链接（供邮件提醒等外部通道复用）
+     */
+    public int saveAppointmentMeetingUrl(@Param("appointmentId") Long appointmentId,
+            @Param("meetingUrl") String meetingUrl);
+
+    /**
+     * 扫描预约已结束且仍在进行中的纯AI场次（到点自动收口）
+     */
+    public List<Map<String, Object>> selectExpiredAiSessions(@Param("endBefore") String endBefore,
+            @Param("limit") int limit);
+
+    /**
+     * 扫描窗口结束仍未产生有效场次的预约（未参加）
+     */
+    public List<Map<String, Object>> selectNoShowAppointments(@Param("endBefore") String endBefore,
+            @Param("limit") int limit);
+
+    /**
+     * 查询预约对应的待开始 / 进行中场次（取消或失效时终止）
+     */
+    public Long selectActiveSessionIdByAppointment(@Param("appointmentId") Long appointmentId);
+
+    /**
+     * 写一条系统站内消息（发送人为系统 0）
+     */
+    public int insertSystemMessage(@Param("receiverId") Long receiverId, @Param("title") String title,
+            @Param("content") String content);
 }

@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.enterprise.mapper.RescheduleRequestMapper">
+    <!-- 来源以写入时系统原因优先，兼容历史数据再回退到预约面试官关系。 -->
+    <sql id="sourceExpression">
+        case
+            when t.tal_user_id = r.rsr_requester_id then 'candidate'
+            when r.rsr_reason = '面试官发起改期' then 'interviewer'
+            when r.rsr_requester_id = a.apt_interviewer_id then 'interviewer'
+            when exists (
+                select 1 from t_sch_appointment_interviewer ai
+                where ai.asi_appointment_id = r.rsr_appointment_id
+                  and ai.asi_user_id = r.rsr_requester_id
+            ) then 'interviewer'
+            else 'enterprise'
+        end
+    </sql>
     <sql id="columns">
         r.rsr_id as requestId, r.rsr_appointment_id as appointmentId,
         r.rsr_company_id as companyId, r.rsr_candidate_id as candidateId,
@@ -16,7 +30,7 @@
         date_format(r.rsr_reviewed_at, '%Y-%m-%d %H:%i:%s') as reviewedAt,
         coalesce(cu.nick_name, u.nick_name) as candidateName,
         u.nick_name as requesterName,
-        case when t.tal_user_id = r.rsr_requester_id then 'candidate' else 'enterprise' end as source,
+        <include refid="sourceExpression"/> as source,
         p.pos_title as positionName,
         iu.nick_name as interviewerName, ru.nick_name as reviewerName
     </sql>
@@ -34,6 +48,7 @@
         select <include refid="columns"/> <include refid="joins"/>
         where r.rsr_company_id = #{companyId}
         <if test="status != null">and r.rsr_status = #{status}</if>
+        <if test="source != null and source != ''">and (<include refid="sourceExpression"/>) = #{source}</if>
         order by r.rsr_created_at desc, r.rsr_id desc
     </select>
     <select id="selectOwnRequests" resultType="java.util.LinkedHashMap">

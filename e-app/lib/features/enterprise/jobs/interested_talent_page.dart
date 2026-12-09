@@ -194,6 +194,8 @@ class _InterestedTalentPageState extends State<InterestedTalentPage> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: _search,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText: '搜索姓名、求职方向或城市',

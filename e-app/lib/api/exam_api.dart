@@ -12,6 +12,7 @@
 /// 可分别只看平台或企业，缺省时后端返回「平台题库 + 本企业题库」。
 library;
 
+import '../config/app_config.dart';
 import '../core/network/enterprise_api_client.dart';
 
 /// 题库列表（TableDataInfo 解包 rows）。
@@ -167,36 +168,75 @@ Future<List<Map<String, dynamic>>> listExamPapers({int? positionId}) async {
 Future<int?> createExamSchedule({
   required int positionId,
   required int paperId,
+  required int stageId,
   required String startAt,
   required String endAt,
   required num passThreshold,
+  int? passThresholdPercent,
   int maxAttempts = 1,
 }) async {
+  final body = <String, Object?>{
+    'positionId': positionId,
+    'paperId': paperId,
+    'stageId': stageId,
+    'startAt': startAt,
+    'endAt': endAt,
+    'maxAttempts': maxAttempts,
+    'passThreshold': passThreshold,
+  };
+  if (passThresholdPercent != null) {
+    body['passThresholdPercent'] = passThresholdPercent;
+  }
   final response = await EnterpriseApiClient().post(
     '/enterprise/exam/schedules',
-    body: {
-      'positionId': positionId,
-      'paperId': paperId,
-      'startAt': startAt,
-      'endAt': endAt,
-      'maxAttempts': maxAttempts,
-      'passThreshold': passThreshold,
-    },
+    body: body,
   );
   final data = response['data'];
   if (data is int) return data;
   return int.tryParse('$data');
 }
 
+Future<List<Map<String, dynamic>>> listExamSchedules({
+  required int positionId,
+}) async {
+  final response = await EnterpriseApiClient().get(
+    '/enterprise/exam/schedules',
+    query: {'positionId': positionId, 'pageNum': 1, 'pageSize': 50},
+  );
+  final rows = response['rows'];
+  if (rows is! List) return const <Map<String, dynamic>>[];
+  return rows
+      .whereType<Map>()
+      .map((row) => Map<String, dynamic>.from(row))
+      .toList(growable: false);
+}
+
+Future<Map<String, dynamic>> assignExamCandidates(
+  int scheduleId, {
+  required List<int> candidateIds,
+}) async {
+  final response = await EnterpriseApiClient().post(
+    '/enterprise/exam/schedules/$scheduleId/candidates',
+    body: {'candidateIds': candidateIds, 'source': 'manual'},
+  );
+  return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
+}
+
 Future<Map<String, dynamic>> sendExamNotify(
   int scheduleId, {
   required List<int> candidateIds,
 }) async {
+  final candidateBase = AppConfig.candidateAppUrl.replaceFirst(
+    RegExp(r'/+$'),
+    '',
+  );
   final response = await EnterpriseApiClient().post(
     '/enterprise/exam/schedules/$scheduleId/notify',
     body: {
       'candidateIds': candidateIds,
       'channels': const ['inapp', 'email'],
+      // 站内卡片与邮件共用完整求职者入口，避免发送相对路径。
+      'examUrl': '$candidateBase/exam?scheduleId=$scheduleId',
     },
   );
   return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
@@ -210,8 +250,10 @@ Future<Map<String, dynamic>> getExamPaper(int paperId) async {
   return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
 }
 
-/// 新建试卷。mode=random 时传 [rule]（[{type,difficulty,skillTag,count,score}]），
-/// 后端约定包装为 rule:{rules:[...]}；mode=manual 时传 [questions]（[{questionId,score}]）。
+/// 新建试卷。mode=random 时传 [rule]（[{type,difficulty,skillTag,count,score}]）。
+/// [bankScopes] 为参与随机抽题的题库范围：platform / enterprise；
+/// 缺省或两者都传表示平台题库 + 本企业题库。
+/// 后端约定包装为 rule:{rules:[...], scopes:[...]}；mode=manual 时传 [questions]。
 /// 返回新试卷 paperId。
 Future<int?> createExamPaper({
   required String name,
@@ -219,8 +261,11 @@ Future<int?> createExamPaper({
   required int durationMin,
   required String mode,
   List<Map<String, dynamic>>? rule,
+  List<String>? bankScopes,
   List<Map<String, dynamic>>? questions,
 }) async {
+  final ruleBody = <String, dynamic>{'rules': rule};
+  if (bankScopes != null) ruleBody['scopes'] = bankScopes;
   final response = await EnterpriseApiClient().post(
     '/enterprise/exam/papers',
     body: {
@@ -228,11 +273,7 @@ Future<int?> createExamPaper({
       'positionId': positionId,
       'durationMin': durationMin,
       'mode': mode,
-      ...?rule == null
-          ? null
-          : {
-              'rule': {'rules': rule},
-            },
+      ...?rule == null ? null : {'rule': ruleBody},
       ...?questions == null ? null : {'questions': questions},
     },
   );
@@ -242,13 +283,16 @@ Future<int?> createExamPaper({
 }
 
 /// 随机抽题预览：按 [rule] 返回会被抽中的题目列表。
-/// 后端 drawPreview 的 body 直接是 {rules:[...]}。
+/// 后端 drawPreview 的 body 是 {rules:[...], scopes:[...]}，缺省 scopes 表示两个题库。
 Future<List<Map<String, dynamic>>> previewExamDraw(
-  List<Map<String, dynamic>> rule,
-) async {
+  List<Map<String, dynamic>> rule, {
+  List<String>? bankScopes,
+}) async {
+  final body = <String, Object?>{'rules': rule};
+  if (bankScopes != null) body['scopes'] = bankScopes;
   final response = await EnterpriseApiClient().post(
     '/enterprise/exam/papers/draw-preview',
-    body: {'rules': rule},
+    body: body,
   );
   final data = response['data'];
   if (data is List) {
@@ -271,6 +315,27 @@ Future<List<Map<String, dynamic>>> listExamJobs() async {
   return _rows(response);
 }
 
+/// 笔试 AI 报告：未生成 aiStatus=0，生成中=1，成功=2，失败=3。
+/// 分数由系统判分返回，不以前端或模型结果覆盖。
+Future<Map<String, dynamic>> getExamAiReport(int recordId) async {
+  final response = await EnterpriseApiClient().get(
+    '/enterprise/exam/results/$recordId/ai-report',
+  );
+  final data = response['data'];
+  if (data is! Map) throw const FormatException('笔试报告格式不正确');
+  return Map<String, dynamic>.from(data);
+}
+
+/// 触发笔试 AI 报告生成；后端异步执行，调用方按 aiStatus 轮询。
+Future<Map<String, dynamic>> generateExamAiReport(int recordId) async {
+  final response = await EnterpriseApiClient().post(
+    '/enterprise/exam/results/$recordId/ai-report',
+  );
+  final data = response['data'];
+  if (data is! Map) throw const FormatException('笔试报告格式不正确');
+  return Map<String, dynamic>.from(data);
+}
+
 List<Map<String, dynamic>> _rows(Map<String, dynamic> response) {
   return (response['rows'] as List?)
           ?.map((item) => Map<String, dynamic>.from(item as Map))
@@ -281,7 +346,9 @@ List<Map<String, dynamic>> _rows(Map<String, dynamic> response) {
 /// 监控监考：进行中的考试列表（AjaxResult 解包 data）。
 /// 保留自旧实现，exam_proctor_page.dart 依赖。
 Future<List<Map<String, dynamic>>> listOngoingExams() async {
-  final response = await EnterpriseApiClient().get('/enterprise/exam/ongoing');
+  final response = await EnterpriseApiClient().get(
+    '/enterprise/exam/monitor/ongoing',
+  );
   final data = response['data'];
   if (data is List) {
     return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();

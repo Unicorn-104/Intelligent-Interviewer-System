@@ -389,6 +389,7 @@ public class ScreeningServiceImpl implements IScreeningService
         int queuedPositions = 0;
         int queuedCandidates = 0;
         int skippedPositions = 0;
+        int busyPositions = 0;
         for (Long positionId : positionIds)
         {
             try
@@ -398,6 +399,7 @@ public class ScreeningServiceImpl implements IScreeningService
                 if (!task.containsKey("fullAnalysis"))
                 {
                     skippedPositions++;
+                    if ("processing".equals(task.get("state"))) busyPositions++;
                     continue;
                 }
                 queuedPositions++;
@@ -408,15 +410,27 @@ public class ScreeningServiceImpl implements IScreeningService
             catch (RuntimeException error)
             {
                 skippedPositions++;
+                busyPositions++;
             }
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("queuedPositions", queuedPositions);
         result.put("queuedCandidates", queuedCandidates);
         result.put("skippedPositions", skippedPositions);
-        result.put("message", queuedPositions == 0
-                ? "暂无需要发起 AI 初筛的岗位"
-                : "已为 " + queuedPositions + " 个岗位发起 AI 初筛，共 " + queuedCandidates + " 位求职者");
+        result.put("busyPositions", busyPositions);
+        String message;
+        if (queuedPositions == 0)
+        {
+            message = busyPositions > 0 ? "系统繁忙，部分岗位未能发起，请稍后重试" : "暂无需要发起 AI 初筛的岗位";
+        }
+        else
+        {
+            message = "已为 " + queuedPositions + " 个岗位发起 AI 初筛，共 " + queuedCandidates + " 位求职者";
+            if (skippedPositions > 0)
+                message += "；" + skippedPositions + " 个岗位跳过"
+                        + (busyPositions > 0 ? "（系统繁忙 " + busyPositions + " 个）" : "");
+        }
+        result.put("message", message);
         return result;
     }
 
@@ -478,10 +492,26 @@ public class ScreeningServiceImpl implements IScreeningService
                 }
                 candidate.putAll(analysis);
             }
+            // 笔试阶段展示系统笔试分数：统一换算为百分制用于圆环与排序，原始分与满分保留给报告
+            Double examScore = asDouble(candidate.get("examScore"));
+            Double examPaperScore = asDouble(candidate.get("examPaperScore"));
+            candidate.put("examScoreRate", examScore != null && examPaperScore != null && examPaperScore > 0
+                    ? Math.round(examScore / examPaperScore * 1000.0) / 10.0 : null);
             // HR 人工评分独立挂载，不覆盖 AI 六维字段，前端独立展示
             Map<String, Object> manual = readAnalysis(
                     screeningMapper.selectManualAnalysis(companyId, taskId, applicationId, id));
             if (manual != null) candidate.put("manualAnalysis", manual);
+            // 仅人工评分的候选人：用人工总分回填，使其进入「已评分」而不是停留在待人工评分
+            if (manual != null && candidate.get("totalScore") == null)
+            {
+                Double manualScore = asDouble(manual.get("totalScore"));
+                if (manualScore != null)
+                {
+                    candidate.put("totalScore", manualScore);
+                    candidate.put("source", "manual");
+                    candidate.put("manual", true);
+                }
+            }
             Double totalScore = asDouble(candidate.get("totalScore"));
             // 硬过滤技能口径改为该投递快照技能，不再读 t_tal 当前简历
             List<String> snapshotSkills = List.of();
@@ -601,8 +631,9 @@ public class ScreeningServiceImpl implements IScreeningService
     @Override
     public Map<String, Object> getGreeting(Long userId, Long resultId)
     {
-        requireCandidate(resolveCompanyId(userId), resultId);
-        Map<String, Object> record = screeningMapper.selectGreetingByCandidate(resultId);
+        Long companyId = resolveCompanyId(userId);
+        requireCandidate(companyId, resultId);
+        Map<String, Object> record = screeningMapper.selectGreetingByCandidate(companyId, resultId);
         if (record == null) throw new ServiceException("该候选人暂无个性化招呼语（Top 3 才自动生成）");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("content", record.get("content"));
@@ -628,9 +659,9 @@ public class ScreeningServiceImpl implements IScreeningService
             // 岗位上下文必须由调用方明确传入当前投递ID，禁止用 LIMIT 1 无 ORDER BY 反查猜测
             if (applicationId == null || applicationId <= 0)
                 throw new ServiceException("缺少当前投递ID，无法复核");
-            // 复核必须落在该候选人真实投递过的岗位上，避免跨岗位改写投递记录
-            if (screeningMapper.countOwnedApplication(companyId, positionId, resultId) == 0)
-                throw new ServiceException("该候选人未投递当前岗位，无法复核");
+            // 投递ID必须精确属于该企业、该岗位、该候选人，防止跨投递/跨企业终止或写错分析
+            if (screeningMapper.countOwnedApplicationById(companyId, positionId, resultId, applicationId) == 0)
+                throw new ServiceException("该投递不属于当前岗位或候选人，无法复核");
         }
         if (approved == null && positionId == null) throw new ServiceException("人工评分须指定岗位");
         Map<String, Object> result = new LinkedHashMap<>();

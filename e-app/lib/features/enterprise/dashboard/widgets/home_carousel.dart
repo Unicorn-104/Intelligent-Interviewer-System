@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../theme/app_theme.dart';
 import '../home_models.dart';
+import 'home_recruiting_art.dart';
 
 class HomeCarousel extends StatefulWidget {
   const HomeCarousel({
@@ -128,357 +129,198 @@ class HomeCarouselState extends State<HomeCarousel>
 
   @override
   Widget build(BuildContext context) {
-    final greeting = widget.identity == null
-        ? '欢迎来到招聘工作台'
-        : '欢迎回来，${widget.identity!.nickname}';
-    final progress = widget.stats?.activePositions == null
-        ? '查看岗位与候选人，让每一次沟通有序推进'
-        : '当前在招 ${widget.stats!.activePositions} 个岗位，及时关注候选人进展';
     final interview = widget.nextInterview;
-    final reminder = interview != null
-        ? '${interview.timeLabel} · ${interview.position}'
-        : widget.interviewsLoaded
-        ? '暂无即将进行的面试，留出时间发现合适的人才'
-        : '查看近期面试，提前安排每一次交流';
-    final slides = <(String, String, String, IconData, List<Color>)>[
-      (
-        '每一次相遇，都值得期待',
-        greeting,
-        '从这里开始今天的招聘工作',
-        Icons.handshake_outlined,
-        [
-          AppColors.brandDeep,
-          AppColors.brand,
-          Color.lerp(AppColors.brand, AppColors.interactive, .65)!,
-        ],
-      ),
+    final slides = [
+      ('连接人才 · 推进招聘', '把合适的人，\n带到合适的岗位', '每一次认真沟通，都是新的可能'),
       (
         '招聘进度',
-        '让合适的人，更快相遇',
-        progress,
-        Icons.trending_up_outlined,
-        [
-          AppColors.brand,
-          Color.lerp(AppColors.brand, AppColors.interactive, .6)!,
-          AppColors.interactive,
-        ],
+        '让合适的人，\n更快相遇',
+        widget.stats?.activePositions == null
+            ? '关注岗位与候选人，让沟通有序推进'
+            : '当前在招 ${widget.stats!.activePositions} 个岗位，及时关注候选人进展',
       ),
       (
         '面试提醒',
-        interview == null ? '为下一场面试做好准备' : '${interview.candidate}的面试安排',
-        reminder,
-        Icons.event_available_outlined,
-        [
-          AppColors.brandDeep,
-          Color.lerp(AppColors.brandDeep, AppColors.interactive, .35)!,
-          Color.lerp(AppColors.brand, AppColors.interactive, .85)!,
-        ],
+        interview == null ? '下一场面试，\n从容准备' : '${interview.candidate}的面试安排',
+        interview != null
+            ? '${interview.timeLabel} · ${interview.position}'
+            : widget.interviewsLoaded
+            ? '暂无即将进行的面试，留出时间发现合适的人才'
+            : '查看近期面试，提前安排每一次交流',
       ),
     ];
-    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return LayoutBuilder(
-      builder: (context, constraints) => SizedBox(
-        height: (constraints.maxWidth < 300 ? 304 : 272) * scale,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              NotificationListener<ScrollNotification>(
-                onNotification: _scroll,
-                child: PageView.builder(
-                  key: const ValueKey('home-carousel'),
-                  controller: _controller,
-                  itemCount: slides.length,
-                  onPageChanged: (index) => setState(() => _index = index),
-                  itemBuilder: (context, index) {
-                    final slide = slides[index];
-                    return Container(
-                      key: ValueKey('home-carousel-page-$index'),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: slide.$5,
-                          stops: const [0, .6, 1],
-                        ),
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final compact = constraints.maxWidth < 340 || scale > 1.3;
+        final height = compact ? 190.0 + (scale - 1).clamp(0, 2) * 110 : 174.0;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: SizedBox(
+            height: height,
+            child: Stack(
+              children: [
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.homePrimary, AppColors.homeBlue],
                       ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Positioned.fill(
-                            child: ExcludeSemantics(
-                              child: IgnorePointer(
-                                child: AnimatedBuilder(
-                                  animation: _controller,
-                                  builder: (context, child) {
-                                    final page =
-                                        _controller.hasClients &&
-                                            _controller
-                                                .position
-                                                .hasContentDimensions
-                                        ? _controller.page ?? _index.toDouble()
-                                        : _index.toDouble();
-                                    final delta = (page - index).clamp(
-                                      -1.0,
-                                      1.0,
-                                    );
-                                    return Transform.translate(
-                                      offset: Offset(
-                                        _reducedMotion ? 0 : delta * 28,
-                                        _reducedMotion ? 0 : delta.abs() * 10,
-                                      ),
-                                      child: child,
-                                    );
-                                  },
-                                  child: RepaintBoundary(
-                                    child: Stack(
-                                      children: [
-                                        Positioned.fill(
-                                          child: CustomPaint(
-                                            painter: _CarouselAmbientPainter(
-                                              animation: _ambient,
-                                              variant: index,
-                                              active:
-                                                  index == _index &&
-                                                  !_reducedMotion,
-                                            ),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          right: -88,
-                                          bottom: -112,
-                                          child: Container(
-                                            width: 320,
-                                            height: 320,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: AppColors.canvas
-                                                    .withValues(alpha: .08),
-                                                width: 40,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          right: -48,
-                                          top: -76,
-                                          child: Container(
-                                            width: 208,
-                                            height: 208,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              gradient: RadialGradient(
-                                                colors: [
-                                                  AppColors.canvas.withValues(
-                                                    alpha: .16,
-                                                  ),
-                                                  AppColors.canvas.withValues(
-                                                    alpha: 0,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          right: 22,
-                                          top: 24,
-                                          child: Transform.rotate(
-                                            angle: index == 1 ? -.12 : .08,
-                                            child: Icon(
-                                              slide.$4,
-                                              color: AppColors.canvas
-                                                  .withValues(alpha: .12),
-                                              size: 100,
-                                            ),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          right: 114,
-                                          top: 36,
-                                          child: Icon(
-                                            Icons.add_rounded,
-                                            color: AppColors.canvas.withValues(
-                                              alpha: .3,
-                                            ),
-                                            size: 18,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(22, 24, 22, 56),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.canvas.withValues(
-                                      alpha: .1,
-                                    ),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: AppColors.canvas.withValues(
-                                        alpha: .16,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      ExcludeSemantics(
-                                        child: Icon(
-                                          slide.$4,
-                                          size: 15,
-                                          color: AppColors.canvas,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          slide.$1,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: AppColors.canvas.withValues(
-                                              alpha: .9,
-                                            ),
-                                            fontSize: 12,
-                                            height: 1.3,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                Text(
-                                  slide.$2,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.canvas,
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.25,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  slide.$3,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: AppColors.canvas.withValues(
-                                      alpha: .8,
-                                    ),
-                                    fontSize: 13,
-                                    height: 1.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-              Positioned(
-                left: 22,
-                right: 14,
-                bottom: 8,
-                child: Semantics(
-                  label: '轮播图，第 ${_index + 1} 页，共 3 页',
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: ExcludeSemantics(
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: '0${_index + 1}',
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.canvas,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: ' / 03',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.canvas.withValues(
-                                        alpha: .5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      for (var index = 0; index < 3; index++)
-                        Semantics(
-                          button: true,
-                          selected: _index == index,
-                          label: '第 ${index + 1} 张',
-                          child: GestureDetector(
-                            key: ValueKey('home-carousel-dot-$index'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _controller.animateToPage(
-                              index,
-                              duration: const Duration(milliseconds: 350),
-                              curve: Curves.easeInOutCubic,
-                            ),
-                            child: SizedBox(
-                              width: 44,
-                              height: 44,
-                              child: Center(
-                                child: AnimatedContainer(
-                                  duration: _reducedMotion
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 220),
-                                  curve: Curves.easeOutCubic,
-                                  width: _index == index ? 24 : 6,
-                                  height: 5,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(4),
-                                    color: AppColors.canvas.withValues(
-                                      alpha: _index == index ? 1 : .35,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _CarouselAmbientPainter(
+                      animation: _ambient,
+                      variant: _index,
+                      active: _ambient.isAnimating,
+                    ),
+                  ),
+                ),
+                if (!compact)
+                  const Positioned(
+                    right: 4,
+                    top: 8,
+                    bottom: 12,
+                    width: 140,
+                    child: HomeRecruitingArt(),
+                  ),
+                NotificationListener<ScrollNotification>(
+                  onNotification: _scroll,
+                  child: PageView.builder(
+                    controller: _controller,
+                    itemCount: 3,
+                    onPageChanged: (index) => setState(() => _index = index),
+                    itemBuilder: (context, index) {
+                      final slide = slides[index];
+                      return Padding(
+                        key: ValueKey('home-carousel-page-$index'),
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          18,
+                          compact ? 20 : 130,
+                          35,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 0,
+                                vertical: 0,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.canvas.withValues(alpha: 0),
+                              ),
+                              child: Text(
+                                slide.$1,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.canvas,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              slide.$2,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.canvas,
+                                fontSize: 22,
+                                height: 1.3,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            Text(
+                              slide.$3,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.canvas.withValues(alpha: .86),
+                                fontSize: 10,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                Positioned(
+                  left: 20,
+                  right: 8,
+                  bottom: 0,
+                  child: Semantics(
+                    label: '轮播图，第 ${_index + 1} 页，共 3 页',
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              '0${_index + 1} / 03',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.canvas.withValues(alpha: .65),
+                              ),
+                            ),
+                          ),
+                        ),
+                        for (var index = 0; index < 3; index++)
+                          Semantics(
+                            button: true,
+                            selected: _index == index,
+                            label: '第 ${index + 1} 张',
+                            child: GestureDetector(
+                              key: ValueKey('home-carousel-dot-$index'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _controller.animateToPage(
+                                index,
+                                duration: _reducedMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 350),
+                                curve: Curves.easeInOutCubic,
+                              ),
+                              child: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Center(
+                                  child: AnimatedContainer(
+                                    duration: _reducedMotion
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 220),
+                                    width: _index == index ? 18 : 5,
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      color: AppColors.canvas.withValues(
+                                        alpha: _index == index ? .95 : .35,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

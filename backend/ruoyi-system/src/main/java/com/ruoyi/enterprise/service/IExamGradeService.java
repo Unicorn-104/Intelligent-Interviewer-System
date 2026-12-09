@@ -28,4 +28,10 @@ public interface IExamGradeService
 
     /** 成绩报告详情（记录元信息 + 逐题作答与判分明细） */
     public Map<String, Object> getResult(Long userId, Long recordId);
+
+    /** 读取笔试 AI 报告（企业隔离；未生成时返回 aiStatus 供轮询） */
+    public Map<String, Object> getAiReport(Long userId, Long recordId);
+
+    /** 触发笔试 AI 报告生成（异步，返回当前状态） */
+    public Map<String, Object> generateAiReport(Long userId, Long recordId);
 }

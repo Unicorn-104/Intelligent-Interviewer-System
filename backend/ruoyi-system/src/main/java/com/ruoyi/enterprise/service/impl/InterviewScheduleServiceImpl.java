@@ -18,6 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.ruoyi.common.enums.ApplicationStatus;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.PageUtils;
@@ -34,11 +38,13 @@ import com.ruoyi.enterprise.service.TalStatusService;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.EnterpriseJobMapper;
 import com.ruoyi.system.service.EmailService;
+import com.ruoyi.system.service.IInterviewAutomationService;
 
 /** 企业端阶段邀约与改期。所有写入在锁定候选人、面试官后进行，冲突时整笔回滚。 */
 @Service
 public class InterviewScheduleServiceImpl implements IInterviewScheduleService
 {
+    private static final Logger log = LoggerFactory.getLogger(InterviewScheduleServiceImpl.class);
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     @Autowired private InterviewScheduleMapper scheduleMapper;
     @Autowired private RescheduleRequestMapper rescheduleRequestMapper;
@@ -50,6 +56,7 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
     @Autowired private ApplicationStatusMapper applicationStatusMapper;
     @Autowired private ProcessStageInstanceService stageInstanceService;
     @Autowired(required = false) private EmailService emailService;
+    @Autowired private IInterviewAutomationService interviewAutomationService;
 
     private Long company(Long userId)
     {
@@ -258,12 +265,17 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
             if (stageId != null)
             {
                 if (!seen.add(stageId)) throw new ServiceException("招聘阶段不能重复");
-                Map<String, Object> stage = scheduleMapper.selectStageByIdForPosition(stageId, positionId);
+                Map<String, Object> stage = scheduleMapper.selectStageByIdForCandidate(
+                        stageId, candidateId, positionId);
                 if (stage == null) throw new ServiceException("招聘阶段已变更，请刷新后重新排期");
+                if (integer(stage.get("stageType"), 0) == ProcessStageInstance.TYPE_EXAM)
+                    throw new ServiceException("在线笔试由笔试安排统一管理，不能创建面试预约");
                 values.putAll(stage);
                 // 岗位流程中先有笔试阶段时，必须笔试节点通过才能安排后续面试（当前环节由真实节点计算）
-                if (scheduleMapper.countRequiredExamStagesBefore(positionId, integer(stage.get("stageOrder"), 0)) > 0
-                        && !hasPassedExamNode(candidateId, positionId))
+                if (scheduleMapper.countRequiredExamStagesBeforeCandidate(candidateId, positionId,
+                        integer(stage.get("stageOrder"), 0)) > 0
+                        && !hasPassedRequiredExamNodes(candidateId, positionId,
+                                integer(stage.get("stageOrder"), 0)))
                 {
                     throw new ServiceException("该岗位流程中笔试阶段尚未通过，暂不能安排后续面试");
                 }
@@ -451,9 +463,13 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
             history.put("originalInterviewerId", result.get("originalInterviewerId"));
             history.put("newStartTime", result.get("startTime"));
             history.put("newEndTime", result.get("endTime"));
-            history.put("reason", "企业发起改期");
+            List<Long> originalInterviewerIds = castIds(result.get("originalInterviewerIds"));
+            if (originalInterviewerIds.isEmpty())
+                originalInterviewerIds = new ArrayList<>(List.of(requiredId(result.get("originalInterviewerId"))));
+            boolean interviewerInitiated = originalInterviewerIds.contains(userId);
+            history.put("reason", interviewerInitiated ? "面试官发起改期" : "企业发起改期");
             history.put("reviewerId", userId);
-            history.put("reviewNote", "企业直接调整面试安排");
+            history.put("reviewNote", interviewerInitiated ? "面试官直接调整面试安排" : "企业直接调整面试安排");
             if (rescheduleRequestMapper != null) {
                 rescheduleRequestMapper.insertEnterpriseRecord(history);
             }
@@ -502,6 +518,7 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
             if (id != null) currentIds.add(id);
         }
         if (currentIds.isEmpty()) currentIds.add(oldInterviewer);
+        row.put("originalInterviewerIds", new ArrayList<>(currentIds));
         List<Long> nextIds = castIds(interviewerIds);
         if (nextIds.isEmpty())
         {
@@ -551,6 +568,8 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
         {
             throw new ServiceException("预约记录不存在");
         }
+        // 预约必须属于当前企业岗位，避免跨租户按 ID 触发提醒
+        requireJob(userId, requiredId(appointment.get("positionId")));
         // UC-07 步骤11：向候选人发送提醒（写入系统消息，消息类型枚举口径 P7 与通知模块对齐）
         scheduleMapper.insertReminderMessage(
                 Long.valueOf(String.valueOf(appointment.get("candidateUserId"))),
@@ -627,6 +646,43 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
         return result;
     }
 
+    /**
+     * 取消提交后再失效自动化并终止未结束场次：
+     * 避免终止失败回滚取消失败，也避免在持有预约锁时反向加场次锁。
+     */
+    private void invalidateAutomationAfterCommit(Long appointmentId, String reason)
+    {
+        if (appointmentId == null)
+        {
+            return;
+        }
+        Runnable task = () -> {
+            try
+            {
+                interviewAutomationService.invalidate(appointmentId, reason);
+            }
+            catch (Exception e)
+            {
+                log.warn("预约取消后终止自动化处理失败，appointmentId={}", appointmentId, e);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    task.run();
+                }
+            });
+        }
+        else
+        {
+            task.run();
+        }
+    }
+
     /** 候选人行锁 → 预约行锁，与创建/改期/改期申请审批保持同一锁顺序。 */
     private void lockCandidateAndAppointment(Map<String, Object> row)
     {
@@ -647,8 +703,11 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
     {
         int current = integer(row.get("status"), -1);
         if (current == 2)
+        {
+            invalidateAutomationAfterCommit(appointmentId, "预约已取消");
             return strict ? idempotentCancel(candidateId, positionId, appointmentId)
                     : skippedCancel(appointmentId, "该面试安排已取消，已跳过");
+        }
         if (current == 3)
         {
             if (strict) throw new ServiceException("该面试安排已完成，无法变更状态");
@@ -666,6 +725,8 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
                         : skippedCancel(appointmentId, "该面试安排已取消，已跳过");
             throw new ServiceException("该面试安排状态已变化，请刷新后重试");
         }
+        // 事务提交后再失效自动化并终止未结束场次，避免终止失败回滚取消结果
+        invalidateAutomationAfterCommit(appointmentId, "预约已取消");
         Long slotId = nullableId(row.get("slotId"));
         boolean slotReleased = false;
         if (slotId != null)
@@ -789,18 +850,23 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
         stageInstanceService.cancel(node.getId(), "面试安排取消");
     }
 
-    /** 该流程实例是否已有「通过」的笔试节点（排期前置闸门，当前环节由真实节点计算）。 */
-    private boolean hasPassedExamNode(Long candidateId, Long positionId)
+    /** 目标面试之前的所有必选笔试阶段均已通过，不能用任意笔试节点顶替。 */
+    private boolean hasPassedRequiredExamNodes(Long candidateId, Long positionId, int stageOrder)
     {
         Long instanceId = instanceIdOf(applicationStatusMapper.selectAppId(candidateId, positionId));
         if (instanceId == null) return false;
+        List<Long> required = new ArrayList<>(scheduleMapper.selectRequiredExamStageIdsBeforeCandidate(
+                candidateId, positionId, stageOrder));
+        if (required.isEmpty()) return true;
         for (ProcessStageInstance n : stageInstanceService.listNodes(instanceId))
         {
-            if (n.getNodeType() != null && n.getNodeType() == ProcessStageInstance.TYPE_EXAM
-                    && n.getResult() != null && n.getResult() == ProcessStageInstance.RESULT_PASS)
-                return true;
+            if (n.getNodeType() == null || n.getNodeType() != ProcessStageInstance.TYPE_EXAM
+                    || n.getResult() == null || n.getResult() != ProcessStageInstance.RESULT_PASS)
+                continue;
+            required.remove(n.getStageId());
+            if (required.isEmpty()) return true;
         }
-        return false;
+        return required.isEmpty();
     }
 
     /** 从阶段配置 JSON（psg_interviewer_config_json）读取面试时长，缺失或越界时拒绝排期。 */

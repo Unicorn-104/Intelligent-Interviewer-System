@@ -3,6 +3,7 @@ package com.ruoyi.web.controller.enterprise;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +30,7 @@ import com.ruoyi.system.service.IEnterpriseSettingsService;
  *
  * @author enterprise
  */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/exam")
 public class ExamController extends BaseController
@@ -68,7 +70,7 @@ public class ExamController extends BaseController
     @GetMapping("/questions/{questionId}")
     public AjaxResult question(@PathVariable("questionId") Long questionId)
     {
-        return success(examService.getQuestion(questionId));
+        return success(examService.getQuestion(questionId, getUserId()));
     }
 
     /** 新增题目（归属当前企业题库） */
@@ -118,7 +120,7 @@ public class ExamController extends BaseController
                 .get("forceRegenerate"));
         if (!force && questionId != null)
         {
-            Map<String, Object> question = examService.getQuestion(questionId);
+            Map<String, Object> question = examService.getQuestion(questionId, getUserId());
             String analysis = question.get("analysis") == null ? "" : String.valueOf(question.get("analysis")).trim();
             if (!analysis.isEmpty())
             {
@@ -257,6 +259,14 @@ public class ExamController extends BaseController
         return success("已取消");
     }
 
+    /** 将候选人加入笔试场次；重复加入保持幂等。 */
+    @PostMapping("/schedules/{scheduleId}/candidates")
+    public AjaxResult assignCandidates(@PathVariable("scheduleId") Long scheduleId,
+            @RequestBody Map<String, Object> body)
+    {
+        return success(examService.assignCandidates(getUserId(), scheduleId, body));
+    }
+
     // ==================== 笔试通知 ====================
 
     /** 保存笔试通知配置（渠道 email/inapp、标题/正文模板、考试入口地址） */
@@ -292,11 +302,29 @@ public class ExamController extends BaseController
         return success(examMonitorService.listOngoing(getUserId()));
     }
 
+    /** 监考总览卡片：按「考生 × 场次」聚合未开始/进行中/已结束/已取消 */
+    @GetMapping("/monitor/overview")
+    public TableDataInfo monitorOverview(@RequestParam(required = false) String examState,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "20") Integer pageSize)
+    {
+        return getDataTable(examMonitorService.overview(getUserId(), examState, keyword, pageNum, pageSize));
+    }
+
     /** 监考观察者入会令牌（主机位+副机位两路画面并排查看） */
     @GetMapping("/monitor/record/{recordId}/token")
     public AjaxResult monitorToken(@PathVariable("recordId") Long recordId)
     {
         return success(examMonitorService.proctorToken(getUserId(), recordId));
+    }
+
+    /** 指定考试安排下某候选人的最新考试记录状态（笔试通知卡片使用；无记录返回 null，表示待开始） */
+    @GetMapping("/monitor/schedule/{scheduleId}")
+    public AjaxResult monitorSchedule(@PathVariable("scheduleId") Long scheduleId,
+            @RequestParam("candidateUserId") Long candidateUserId)
+    {
+        return success(examMonitorService.scheduleStatus(getUserId(), scheduleId, candidateUserId));
     }
 
     // ==================== 成绩报告与判分 ====================
@@ -331,5 +359,19 @@ public class ExamController extends BaseController
         Object comment = body == null ? null : body.get("comment");
         return success(examGradeService.gradeSubjective(getUserId(), recordId, scores,
                 comment == null ? null : String.valueOf(comment)));
+    }
+
+    /** 笔试 AI 报告（未生成返回 aiStatus=0，生成中返回 1，成功返回 2） */
+    @GetMapping("/results/{recordId}/ai-report")
+    public AjaxResult aiReport(@PathVariable("recordId") Long recordId)
+    {
+        return success(examGradeService.getAiReport(getUserId(), recordId));
+    }
+
+    /** 触发笔试 AI 报告生成（异步） */
+    @PostMapping("/results/{recordId}/ai-report")
+    public AjaxResult generateAiReport(@PathVariable("recordId") Long recordId)
+    {
+        return success(examGradeService.generateAiReport(getUserId(), recordId));
     }
 }

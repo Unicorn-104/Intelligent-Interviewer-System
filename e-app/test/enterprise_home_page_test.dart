@@ -75,7 +75,11 @@ void main() {
   ]) {
     testWidgets('真实首页在 $size 和安全区内显示当日面试及三条岗位且不溢出', (tester) async {
       await mount(tester, HomeFixture(), size: size);
-      expect(find.text('示例企业'), findsOneWidget);
+      expect(find.text('示例企业'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('home-header-background')),
+        findsOneWidget,
+      );
       expect(inHome(find.byType(HomeInterviewPreview)), findsNWidgets(4));
       expect(inHome(find.byType(HomeApplicationRow)), findsNWidgets(3));
       final applications = inHome(find.widgetWithText(HomeSection, '岗位投递概览'));
@@ -88,27 +92,25 @@ void main() {
       )) {
         expect(row.companyName, '示例企业');
       }
-      for (final title in ['近期面试', '快捷统计']) {
+      for (final title in ['近期面试', '今日概览']) {
         expect(
           tester
               .widget<HomeSection>(
                 inHome(find.widgetWithText(HomeSection, title)),
               )
               .wrapInCard,
-          isTrue,
+          title == '近期面试' ? isTrue : isFalse,
         );
       }
       final badge = tester.widget<Badge>(
         find.byKey(const ValueKey('home-notice-badge')),
       );
       expect(badge.isLabelVisible, isTrue);
-      await tester.ensureVisible(find.byKey(const ValueKey('home-stat-待终审')));
+      expect(find.byKey(const ValueKey('home-stat-待终审')), findsNothing);
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey('home-stat-待终审'))).data,
-        '—',
-      );
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('home-stat-在招岗位'))).data,
+        tester
+            .widget<Text>(find.byKey(const ValueKey('home-today-application')))
+            .data,
         '0',
       );
       expect(tester.takeException(), isNull);
@@ -175,9 +177,13 @@ void main() {
       ..empty = true
       ..unread = 0;
     await mount(tester, source);
-    expect(find.text('当日无面试，可切换日期查看安排'), findsOneWidget);
+    expect(find.text('当日暂无面试安排'), findsOneWidget);
+    expect(find.text('切换上方日期，查看其他面试日程'), findsNothing);
     expect(find.text('暂无岗位投递数据'), findsOneWidget);
-    expect(find.text('暂无统计数据'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-briefs-viewport')), findsOneWidget);
+    expect(find.text('暂无新的招聘动态'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-brief-empty-art')), findsOneWidget);
+    expect(find.text('今天暂无新的招聘动态'), findsNothing);
     expect(
       tester
           .widget<Badge>(find.byKey(const ValueKey('home-notice-badge')))

@@ -93,6 +93,15 @@
                 >
               </template>
               <el-button v-else type="warning" size="small" link @click="handleRevoke(scope.row)">撤销</el-button>
+              <el-button
+                v-if="scope.row.verifyStatus === 1"
+                type="success"
+                size="small"
+                link
+                v-hasPermi="['tenant:company:audit']"
+                @click="openBindings(scope.row)"
+                >加入申请</el-button
+              >
               <el-button type="primary" size="small" link @click="handleDetail(scope.row)">详情</el-button>
             </div>
           </template>
@@ -170,11 +179,42 @@
         <el-button type="danger" @click="submitReject">确认拒绝</el-button>
       </template>
     </el-dialog>
+
+    <!-- 成员加入申请对话框 -->
+    <el-dialog title="成员加入申请" v-model="bindingsOpen" width="760px" append-to-body>
+      <p class="bindings-company">企业：{{ bindingsCompanyName }}</p>
+      <el-table v-loading="bindingsLoading" :data="bindings" border size="small">
+        <el-table-column label="姓名" prop="nickName" width="110" show-overflow-tooltip />
+        <el-table-column label="账号" prop="userName" width="110" show-overflow-tooltip />
+        <el-table-column label="手机号" prop="phone" width="120" />
+        <el-table-column label="申请角色" prop="roleName" width="100" />
+        <el-table-column label="申请时间" width="150">
+          <template #default="scope">{{ formatTime(scope.row.appliedAt) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" align="center" width="80">
+          <template #default="scope">
+            <el-tag :type="bindingStatusTag(scope.row.bindingStatus)" size="small">
+              {{ bindingStatusLabel(scope.row.bindingStatus) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" align="center" width="130" fixed="right">
+          <template #default="scope">
+            <template v-if="scope.row.bindingStatus === 0">
+              <el-button type="success" size="small" link @click="handleBindingAudit(scope.row, 1)">通过</el-button>
+              <el-button type="danger" size="small" link @click="handleBindingAudit(scope.row, 2)">拒绝</el-button>
+            </template>
+            <span v-else class="text-muted">已处理</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <p v-if="!bindingsLoading && !bindings.length" class="bindings-empty">暂无加入申请</p>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="CompanyAudit">
-import { listCompany, auditCompany, statsCompany, getCompany, revokeCompany } from '@/api/tenant/company'
+import { listCompany, auditCompany, statsCompany, getCompany, revokeCompany, listCompanyBindings, auditCompanyBinding } from '@/api/tenant/company'
 import request from '@/utils/request'
 
 const { proxy } = getCurrentInstance()
@@ -194,6 +234,12 @@ const rejectForm = ref({ companyId: undefined, companyName: '', rejectReason: ''
 const rejectRules = {
   rejectReason: [{ required: true, message: '请填写驳回理由', trigger: 'blur' }]
 }
+
+const bindingsOpen = ref(false)
+const bindingsLoading = ref(false)
+const bindingsCompanyId = ref(undefined)
+const bindingsCompanyName = ref('')
+const bindings = ref([])
 
 const queryParams = ref({
   pageNum: 1,
@@ -293,6 +339,46 @@ function verifyStatusLabel(val) {
   return map[val] || '未知'
 }
 
+function openBindings(row) {
+  bindingsCompanyId.value = row.companyId
+  bindingsCompanyName.value = row.companyName
+  bindingsOpen.value = true
+  loadBindings()
+}
+
+function loadBindings() {
+  bindingsLoading.value = true
+  listCompanyBindings(bindingsCompanyId.value, 0)
+    .then((res) => {
+      bindings.value = res.data || []
+    })
+    .finally(() => {
+      bindingsLoading.value = false
+    })
+}
+
+function handleBindingAudit(row, status) {
+  const action = status === 1 ? '通过' : '拒绝'
+  proxy.$modal
+    .confirm(`确认${action}「${row.nickName}」的加入申请吗？`)
+    .then(() => auditCompanyBinding(bindingsCompanyId.value, row.bndId, status))
+    .then(() => {
+      proxy.$modal.msgSuccess(`已${action}该加入申请`)
+      loadBindings()
+    })
+    .catch(() => {})
+}
+
+function bindingStatusLabel(val) {
+  const map = { 0: '待审核', 1: '已通过', 2: '已拒绝' }
+  return map[val] || '未知'
+}
+
+function bindingStatusTag(val) {
+  const map = { 0: 'warning', 1: 'success', 2: 'danger' }
+  return map[val] || 'info'
+}
+
 function verifyStatusTag(val) {
   const map = { 0: 'warning', 1: 'success', 2: 'danger' }
   return map[val] || 'info'
@@ -377,5 +463,20 @@ getList()
 }
 .action-buttons .el-button + .el-button {
   margin-left: 0;
+}
+.bindings-company {
+  margin: 0 0 10px;
+  color: #606266;
+  font-size: 13px;
+}
+.bindings-empty {
+  text-align: center;
+  color: #909399;
+  font-size: 13px;
+  padding: 12px 0 0;
+}
+.text-muted {
+  color: #909399;
+  font-size: 12px;
 }
 </style>

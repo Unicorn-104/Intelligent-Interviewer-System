@@ -288,22 +288,13 @@ Future<void> requestRecordingAccess(
   );
 }
 
-/// UC-12：录制下载码申请。
-/// 已对接：POST /system/conference/recordings/{sessionId}/download-code
-Future<void> requestRecordingDownloadCode(int sessionId) async {
-  await _client.post('/system/conference/recordings/$sessionId/download-code');
-}
-
-/// UC-12：录制下载。
-/// 已对接：POST /system/conference/recordings/{sessionId}/download
-Future<void> downloadRecording(
-  int sessionId,
-  Map<String, Object?> payload,
-) async {
-  await _client.post(
-    '/system/conference/recordings/$sessionId/download',
-    body: payload,
+/// UC-12：录制下载（登录 + 录制权限校验后返回短时签名地址）。
+/// 已对接：POST /system/conference/recordings/{recordingId}/download
+Future<Map<String, dynamic>> requestRecordingDownload(int recordingId) async {
+  final response = await _client.post(
+    '/system/conference/recordings/$recordingId/download',
   );
+  return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
 }
 
 /// UC-12：录制存储空间占用（已用/上限/使用率/保留天数）。

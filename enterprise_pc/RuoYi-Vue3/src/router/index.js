@@ -185,7 +185,7 @@ export const constantRoutes = [
       },
       {
         path: 'screening',
-        redirect: { path: '/enterprise/resume-screening/ai' },
+        redirect: to => ({ path: '/enterprise/resume-screening/ai', query: to.query }),
         name: 'EnterpriseScreening'
       },
       {
@@ -235,6 +235,18 @@ export const constantRoutes = [
         component: () => import('@/views/enterprise/exam/proctor-room.vue'),
         name: 'EnterpriseExamProctorRoom',
         meta: { title: '监考房间' }
+      },
+      {
+        path: 'exam/proctor/preview',
+        component: () => import('@/views/enterprise/exam/proctor-preview.vue'),
+        name: 'EnterpriseExamProctorPreview',
+        meta: { title: '笔试详情' }
+      },
+      {
+        path: 'exam/proctor/review',
+        component: () => import('@/views/enterprise/exam/proctor-review.vue'),
+        name: 'EnterpriseExamProctorReview',
+        meta: { title: '笔试回放' }
       },
       {
         path: 'interviews',

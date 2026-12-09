@@ -90,6 +90,14 @@
             </label>
 
             <template v-if="!exam.scheduleId">
+              <label v-if="examStages.length > 1" class="sc-field">
+                <span>笔试阶段</span>
+                <select v-model="exam.stageId" class="sc-input">
+                  <option :value="null">请选择笔试阶段</option>
+                  <option v-for="s in examStages" :key="s.stageId" :value="s.stageId">{{ s.name }}</option>
+                </select>
+              </label>
+              <div v-if="!examStages.length" class="sc-note warn">该岗位无可用笔试阶段</div>
               <label class="sc-field">
                 <span>试卷</span>
                 <select v-model="exam.paperId" class="sc-input">
@@ -99,48 +107,7 @@
                   </option>
                 </select>
               </label>
-              <div class="sc-grid2">
-                <label class="sc-field">
-                  <span>开始时间</span>
-                  <input v-model="exam.startAt" type="datetime-local" class="sc-input" />
-                </label>
-                <label class="sc-field">
-                  <span>截止时间</span>
-                  <input v-model="exam.endAt" type="datetime-local" class="sc-input" />
-                </label>
-              </div>
-              <div class="sc-grid2">
-                <label class="sc-field">
-                  <span>作答次数</span>
-                  <input v-model.number="exam.maxAttempts" type="number" min="1" max="5" class="sc-input" />
-                </label>
-                <label class="sc-field">
-                  <span>通过分数线</span>
-                  <input v-model.number="exam.passThreshold" type="number" min="0" max="100" class="sc-input" />
-                </label>
-              </div>
-              <div class="sc-block">
-                <div class="sc-block-title">自动邀约面试（可选）</div>
-                <div class="sc-grid3">
-                  <label class="sc-field">
-                    <span>面试官</span>
-                    <select v-model="exam.autoInterviewerId" class="sc-input">
-                      <option value="">不自动流转</option>
-                      <option v-for="it in interviewers" :key="it.userId" :value="String(it.userId)">
-                        {{ interviewerName(it) }}
-                      </option>
-                    </select>
-                  </label>
-                  <label class="sc-field">
-                    <span>结束后 N 天</span>
-                    <input v-model.number="exam.autoInviteDays" type="number" min="1" max="30" class="sc-input" />
-                  </label>
-                  <label class="sc-field">
-                    <span>面试时长（分钟）</span>
-                    <input v-model.number="exam.autoInviteDuration" type="number" min="15" max="180" step="5" class="sc-input" />
-                  </label>
-                </div>
-              </div>
+              <ScheduleConfigFields :form="exam" :interviewers="interviewers" :total-score="examPaperTotal" :show-submit-rule="false" />
             </template>
 
             <div class="sc-field">
@@ -296,8 +263,10 @@ import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
 import { appStatusInfo, isTerminalAppStatus } from '@/views/enterprise/components/appStatus'
 import { listTalents, listApplications } from '@/api/talent'
 import { getSendContext, inviteInterviewStages } from '@/api/send'
-import { listPapers, listSchedules, createSchedule, sendExamNotify } from '@/api/exam'
+import { listPapers, listSchedules, createSchedule, assignExamCandidates, sendExamNotify } from '@/api/exam'
 import { listInterviewers, createRoomLink } from '@/api/system/conference'
+import ScheduleConfigFields from '../exam/components/ScheduleConfigFields.vue'
+import { schedulePayload } from '../exam/scheduleForm'
 
 const STAGE_TYPE_MODE = { 2: 2, 3: 4, 4: 1 }
 const MODE_OPTIONS = [
@@ -326,10 +295,14 @@ const schedules = ref([])
 const interviewers = ref([])
 
 const exam = reactive({
-  scheduleId: null, paperId: null, startAt: '', endAt: '',
-  maxAttempts: 1, passThreshold: 60, channels: ['inapp'], title: '',
+  scheduleId: null, stageId: null, paperId: null, startAt: '', endAt: '',
+  maxAttempts: 1, passThreshold: 60,
+  forceDualCamera: 0, dualAngle: '侧后方 45°，须拍到桌面与双手', dualNote: '',
+  autoSubmit: true, allowEarly: true, autosaveInterval: 30,
+  channels: ['inapp'], title: '',
   autoInterviewerId: '', autoInviteDays: 3, autoInviteDuration: 45, sending: false
 })
+const examPaperTotal = computed(() => papers.value.find(p => Number(p.paperId) === Number(exam.paperId))?.totalScore || '')
 const examResult = ref(null)
 
 const interview = reactive({
@@ -343,6 +316,7 @@ const terminal = computed(() => current.value
   ? (context.value ? context.value.terminal : isTerminalAppStatus(current.value.appStatus))
   : false)
 const passedStages = computed(() => (context.value?.stages || []).filter(s => s.passed))
+const examStages = computed(() => (context.value?.stages || []).filter(s => Number(s.type) === 1 && !s.passed))
 const interviewStages = computed(() => (context.value?.stages || [])
   .filter(s => !s.passed && Number(s.type) !== 1))
 const currentStageName = computed(() => interviewStages.value[0]?.name || '—')
@@ -408,6 +382,8 @@ async function pickApplication(row) {
 async function loadContext(row) {
   const res = await getSendContext({ candidateId: row.talentId, positionId: row.positionId }).catch(() => null)
   context.value = res?.data || null
+  exam.stageId = null
+  if (examStages.value.length === 1) exam.stageId = examStages.value[0].stageId
   buildMultiStages()
 }
 
@@ -429,6 +405,7 @@ async function loadInterviewers() {
 
 function resetExam() {
   exam.scheduleId = null
+  exam.stageId = null
   exam.paperId = null
   exam.startAt = futureTime(24)
   exam.endAt = futureTime(26)
@@ -490,6 +467,7 @@ async function sendExam() {
   if (terminal.value) return notify('该投递已进入终态，无法发送')
   if (exam.sending) return
   if (!exam.scheduleId) {
+    if (!exam.stageId) return notify('该岗位无可用笔试阶段')
     if (!exam.paperId) return notify('请选择试卷')
     if (!exam.startAt || !exam.endAt) return notify('请选择笔试开始与截止时间')
     if (new Date(exam.endAt) <= new Date(exam.startAt)) return notify('截止时间必须晚于开始时间')
@@ -499,25 +477,14 @@ async function sendExam() {
   try {
     let scheduleId = exam.scheduleId
     if (!scheduleId) {
-      const res = await createSchedule({
-        positionId: current.value.positionId,
-        paperId: Number(exam.paperId),
-        startAt: exam.startAt.replace('T', ' '),
-        endAt: exam.endAt.replace('T', ' '),
-        maxAttempts: Number(exam.maxAttempts) || 1,
-        passThreshold: Number(exam.passThreshold) || 60,
-        forceDualCamera: 0,
-        dualCameraConfig: null,
-        submitRule: { autoSubmit: true, allowEarly: true, autosaveInterval: 30 },
-        autoFlow: exam.autoInterviewerId ? {
-          interviewerId: Number(exam.autoInterviewerId),
-          startAfterDays: Number(exam.autoInviteDays) || 3,
-          durationMin: Number(exam.autoInviteDuration) || 45
-        } : null
-      })
+      const res = await createSchedule(schedulePayload(exam, { positionId: current.value.positionId, stageId: exam.stageId }))
       scheduleId = res.data
       exam.scheduleId = scheduleId
     }
+    // 通知对象来自场次已加入的候选人，先加入再发送，否则会发送 0 条
+    const assignRes = await assignExamCandidates(scheduleId, { candidateIds: [current.value.talentId], source: 'send_center' })
+    const rejected = assignRes?.data?.rejected || []
+    if (rejected.length) return notify(rejected[0].reason || '候选人无法加入该笔试场次')
     const res = await sendExamNotify(scheduleId, {
       channels: exam.channels,
       title: exam.title || undefined,

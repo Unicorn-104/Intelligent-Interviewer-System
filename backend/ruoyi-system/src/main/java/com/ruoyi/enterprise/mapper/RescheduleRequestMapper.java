@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Param;
 public interface RescheduleRequestMapper
 {
     List<Map<String, Object>> selectCompanyRequests(@Param("companyId") Long companyId,
-            @Param("status") Integer status);
+            @Param("status") Integer status, @Param("source") String source);
     List<Map<String, Object>> selectOwnRequests(@Param("userId") Long userId);
     Map<String, Object> selectRequest(@Param("requestId") Long requestId,
             @Param("companyId") Long companyId);

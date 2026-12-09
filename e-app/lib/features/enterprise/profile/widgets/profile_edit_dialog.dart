@@ -53,6 +53,7 @@ class _ProfilePasswordDialogState extends State<ProfilePasswordDialog> {
     child: TextFormField(
       key: Key('profile-password-$id'),
       controller: controller,
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       enabled: !_saving,
       obscureText: !(_visible[id] ?? false),
       autocorrect: false,

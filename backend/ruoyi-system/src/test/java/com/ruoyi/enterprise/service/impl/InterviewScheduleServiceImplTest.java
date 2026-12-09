@@ -51,7 +51,7 @@ public class InterviewScheduleServiceImplTest
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("CREATE ALIAS date_format FOR 'com.ruoyi.enterprise.service.impl.InterviewScheduleServiceImplTest.dateFormat'");
         for (String sql : List.of(
-            "create table sys_user(user_id bigint primary key, status varchar(1), user_name varchar(100), nick_name varchar(100), email varchar(200))",
+            "create table sys_user(user_id bigint primary key, status varchar(1), user_name varchar(100), nick_name varchar(100), email varchar(200), avatar varchar(500))",
             "create table t_tal(tal_id bigint primary key, tal_user_id bigint, tal_status int default 0, tal_updated_at timestamp)",
             "create table t_pos(pos_id bigint primary key, pos_company_id bigint, pos_title varchar(100), pos_process_template_id bigint)",
             "create table t_process_instance(pin_candidate_id bigint, pin_position_id bigint, pin_status int default 0)",
@@ -63,7 +63,7 @@ public class InterviewScheduleServiceImplTest
             // app_created_at 与生产 t_app_record 对齐，供面试日程 applicationId 关联子查询按业务时间过滤
             "create table t_app_record(app_id bigint auto_increment primary key, app_candidate_id bigint, app_position_id bigint, app_status int, app_created_at timestamp default current_timestamp, app_updated_at timestamp)",
             "create table t_sch_slot(slt_id bigint auto_increment primary key, slt_interviewer_id bigint, slt_position_id bigint, slt_start_time timestamp, slt_end_time timestamp, slt_status int, slt_updated_at timestamp)",
-            "create table t_sch_appointment(apt_id bigint auto_increment primary key, apt_candidate_id bigint, apt_position_id bigint, apt_stage_id bigint, apt_stage_name varchar(100), apt_stage_type int, apt_stage_order int, apt_interviewer_id bigint, apt_slot_id bigint, apt_start_time timestamp, apt_end_time timestamp, apt_status int, apt_notified int default 0, apt_meeting_url varchar(255), apt_room_id varchar(100), apt_updated_at timestamp)",
+            "create table t_sch_appointment(apt_id bigint auto_increment primary key, apt_candidate_id bigint, apt_position_id bigint, apt_stage_id bigint, apt_stage_name varchar(100), apt_stage_type int, apt_stage_order int, apt_interviewer_id bigint, apt_slot_id bigint, apt_start_time timestamp, apt_end_time timestamp, apt_status int, apt_notified int default 0, apt_meeting_url varchar(255), apt_room_id varchar(100), apt_auto_status int default 0, apt_updated_at timestamp)",
             "create table t_sch_appointment_interviewer(asi_id bigint auto_increment primary key, asi_appointment_id bigint not null, asi_user_id bigint not null, asi_is_primary int not null default 0, asi_accept_status int not null default 0, unique(asi_appointment_id, asi_user_id))",
             "create table t_msg(msg_receiver_id bigint, msg_sender_id bigint, msg_type int, msg_title varchar(200), msg_content varchar(2000), msg_is_read int default 0)",
             "insert into sys_user(user_id,status,user_name,nick_name,email) values(19,'0','interviewer','面试官','i1@example.com'),(20,'0','interviewer2','面试官二','i2@example.com'),(11,'0','candidate','候选人',null),(12,'0','candidate2','候选人二',null)",
@@ -72,7 +72,7 @@ public class InterviewScheduleServiceImplTest
             "insert into t_process_instance values(11,7,0),(12,7,0)",
             "insert into t_cmp_binding values(1,19,1),(1,20,1)",
             "insert into t_app_record(app_candidate_id,app_position_id,app_status) values(11,7,1),(12,7,1)",
-            "insert into t_process_stage(psg_id,psg_template_id,psg_name,psg_type,psg_sort_order,psg_interviewer_config_json) values(31,1,'在线笔试',1,1,'{\"duration\":30}'),(32,1,'技术面试',2,2,'{\"duration\":60}')")) jdbc.execute(sql);
+            "insert into t_process_stage(psg_id,psg_template_id,psg_name,psg_type,psg_sort_order,psg_interviewer_config_json) values(31,1,'HR综合面试',3,1,'{\"duration\":30}'),(32,1,'技术面试',2,2,'{\"duration\":60}')")) jdbc.execute(sql);
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setMapperLocations(new ClassPathResource("mapper/enterprise/InterviewScheduleMapper.xml"));
@@ -147,7 +147,7 @@ public class InterviewScheduleServiceImplTest
         assertEquals(2,count("t_sch_appointment"));
         assertNotEquals(results.get(0).get("appointmentId"),results.get(1).get("appointmentId"));
         var list = service.candidateAppointments(1L,11L,7L);
-        assertEquals("在线笔试",list.get(0).get("stageName"));
+        assertEquals("HR综合面试",list.get(0).get("stageName"));
         assertEquals(31L,((Number)list.get(0).get("stageId")).longValue());
         assertEquals("2099-01-02 10:30",list.get(1).get("endTime"));
     }

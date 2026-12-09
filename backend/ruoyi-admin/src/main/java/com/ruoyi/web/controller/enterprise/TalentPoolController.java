@@ -10,6 +10,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import com.ruoyi.enterprise.domain.TalentSearchCriteria;
@@ -37,6 +38,7 @@ import com.ruoyi.system.domain.app.AppResumePdfDocument;
  *
  * @author enterprise
  */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/talent")
 public class TalentPoolController extends BaseController

@@ -43,6 +43,26 @@ Future<void> card(
 }
 
 void main() {
+  testWidgets('热招仅在招且投递达到5时显示，不使用缺失或非法统计', (tester) async {
+    for (final (status, count, hot) in <(int?, Object?, bool)>[
+      (1, 4, false),
+      (1, 5, true),
+      (1, '6', true),
+      (0, 20, false),
+      (2, 20, false),
+      (null, 20, false),
+      (1, null, false),
+      (1, -1, false),
+      (1, 5.5, false),
+    ]) {
+      await card(tester, {'status': status, 'applicantCount': count});
+      expect(
+        find.byKey(const ValueKey('job-hot-1')),
+        hot ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets('岗位统计位于卡片右上，投递统计点击进入求职者且状态按钮独立', (tester) async {
     var opened = 0, applicants = 0, toggled = 0;
     await card(
@@ -62,7 +82,7 @@ void main() {
     );
     expect(find.text('查看详情'), findsNothing);
     expect(find.text('看过'), findsOneWidget);
-    expect(find.text('投递过'), findsOneWidget);
+    expect(find.text('投递'), findsOneWidget);
     expect(find.text('感兴趣'), findsOneWidget);
     expect(find.text('705'), findsOneWidget);
     expect(find.text('120'), findsOneWidget);
@@ -106,7 +126,7 @@ void main() {
   });
 
   for (final entry in [
-    (0, '停招', AppColors.hairline, AppColors.textSecondary),
+    (0, '已下线', AppColors.hairline, AppColors.textSecondary),
     (1, '在招', AppColors.success, AppColors.canvas),
     (2, '暂停', AppColors.hairline, AppColors.textSecondary),
   ]) {
@@ -118,7 +138,7 @@ void main() {
       expect((button.child as Text).data, entry.$2);
       expect(button.style!.backgroundColor!.resolve({}), entry.$3);
       expect(button.style!.foregroundColor!.resolve({}), entry.$4);
-      expect(find.text('已下线'), findsNothing);
+      expect(find.text('已下线'), entry.$1 == 0 ? findsOneWidget : findsNothing);
       expect(find.text('下线'), findsNothing);
       expect(find.text('上线'), findsNothing);
     });
@@ -174,7 +194,7 @@ void main() {
         find.byKey(const ValueKey('job-applicants-circle-1')),
         findsNothing,
       );
-      expect(find.byTooltip('投递过 $count 人'), findsOneWidget);
+      expect(find.byTooltip('投递 $count 人'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('job-applicants-1')));
       expect(opened, 1);
     });

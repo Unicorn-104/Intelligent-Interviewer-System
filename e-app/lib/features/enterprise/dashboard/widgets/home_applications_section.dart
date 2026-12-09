@@ -71,15 +71,15 @@ class HomeApplicationRow extends StatelessWidget {
       elevation: 0,
       color: AppColors.canvas,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppColors.hairline),
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.homeBorder),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('home-job-${application.positionId}'),
         onTap: application.positionId == null ? null : onOpen,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -90,34 +90,36 @@ class HomeApplicationRow extends StatelessWidget {
                     Expanded(
                       child: Text(
                         application.title,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textPrimary,
+                          height: 1.35,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.homeInk,
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth * .55,
+                        maxWidth: constraints.maxWidth * .46,
                       ),
                       child: Text(
                         _salary,
                         textAlign: TextAlign.right,
                         style: const TextStyle(
                           fontSize: 15,
+                          height: 1.4,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.accentOrange,
+                          color: AppColors.homeSalary,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 7),
               Text(
                 company.isEmpty
                     ? application.department
@@ -126,39 +128,45 @@ class HomeApplicationRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 12,
-                  color: AppColors.textMuted,
+                  height: 1.4,
+                  color: AppColors.homeMuted,
                 ),
               ),
               if (tags.isNotEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
-                  runSpacing: 8,
+                  runSpacing: 6,
                   children: [
                     for (final tag in tags)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          vertical: 2,
+                          vertical: 3,
                           horizontal: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.interactiveSoft,
-                          borderRadius: BorderRadius.circular(4),
+                          color: AppColors.homeBlueSoft,
+                          borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           tag,
                           style: const TextStyle(
                             fontSize: 12,
-                            color: AppColors.interactive,
+                            height: 1.3,
+                            color: AppColors.homePrimary,
                           ),
                         ),
                       ),
                   ],
                 ),
               ],
-              const SizedBox(height: 16),
-              const Divider(height: 1, thickness: 1, color: AppColors.hairline),
               const SizedBox(height: 12),
+              const Divider(
+                height: 1,
+                thickness: 1,
+                color: AppColors.homeBorder,
+              ),
+              const SizedBox(height: 9),
               LayoutBuilder(
                 builder: (context, constraints) {
                   final count = Text.rich(
@@ -168,8 +176,9 @@ class HomeApplicationRow extends StatelessWidget {
                         TextSpan(
                           text: '${application.applicants ?? '—'}',
                           style: const TextStyle(
-                            color: AppColors.interactive,
-                            fontSize: 22,
+                            color: AppColors.homeInk,
+                            fontSize: 17,
+                            height: 1.2,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -177,8 +186,9 @@ class HomeApplicationRow extends StatelessWidget {
                       ],
                     ),
                     style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textMuted,
+                      fontSize: 13,
+                      height: 1.2,
+                      color: AppColors.homeMuted,
                     ),
                   );
                   final detail = Row(
@@ -187,15 +197,15 @@ class HomeApplicationRow extends StatelessWidget {
                       const Text(
                         '查看详情',
                         style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
+                          fontSize: 13,
+                          color: AppColors.homePrimary,
                         ),
                       ),
                       const SizedBox(width: 4),
                       const Icon(
                         Icons.chevron_right,
                         size: 18,
-                        color: AppColors.textMuted,
+                        color: AppColors.homePrimary,
                       ),
                     ],
                   );

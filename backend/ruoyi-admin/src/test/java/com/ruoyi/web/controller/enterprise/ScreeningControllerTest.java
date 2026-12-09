@@ -7,6 +7,7 @@ import java.util.Map;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.enterprise.service.IScreeningService;
+import com.ruoyi.system.service.IEnterpriseSettingsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -17,7 +18,11 @@ class ScreeningControllerTest
     @Test void appUsesDedicatedAsyncEndpointWithAuthenticatedUser() throws Exception
     {
         var service = mock(IScreeningService.class);
+        var settings = mock(com.ruoyi.system.service.IEnterpriseSettingsService.class);
         var controller = new ScreeningController(); ReflectionTestUtils.setField(controller, "screeningService", service);
+        ReflectionTestUtils.setField(controller, "settingsService", settings);
+        when(settings.resolveCompanyId(3L)).thenReturn(3L);
+        when(settings.examAnalysisSettings(3L)).thenReturn(Map.of("screeningAnalysisMode", "incremental"));
         when(service.triggerScreeningAsync(3L, 7L, 20)).thenReturn(Map.of("taskId", 7L, "processing", true));
         try (var security = mockStatic(SecurityUtils.class))
         {
@@ -48,19 +53,20 @@ class ScreeningControllerTest
         }
     }
 
-    @Test void legacyEndpointKeepsSynchronousCompletionContract() throws Exception
+    @Test void legacyEndpointDelegatesToAsyncExecution() throws Exception
     {
         var service = mock(IScreeningService.class);
         var controller = new ScreeningController(); ReflectionTestUtils.setField(controller, "screeningService", service);
-        when(service.triggerScreening(3L, 7L, 10)).thenReturn(Map.of("taskId", 7L, "processing", false, "passedCount", 2));
+        when(service.triggerScreeningAsync(3L, 7L, 10)).thenReturn(Map.of("taskId", 7L, "processing", true));
         try (var security = mockStatic(SecurityUtils.class))
         {
             LoginUser login = new LoginUser(); login.setUserId(3L);
             security.when(SecurityUtils::getLoginUser).thenReturn(login);
             MockMvcBuilders.standaloneSetup(controller).build().perform(post("/enterprise/screening/tasks")
                     .contentType(MediaType.APPLICATION_JSON).content("{\"positionId\":7,\"topN\":10}"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.processing").value(false));
-            verify(service).triggerScreening(3L, 7L, 10);
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.processing").value(true));
+            verify(service).triggerScreeningAsync(3L, 7L, 10);
+            verify(service, never()).triggerScreening(any(), any(), any());
         }
     }
 

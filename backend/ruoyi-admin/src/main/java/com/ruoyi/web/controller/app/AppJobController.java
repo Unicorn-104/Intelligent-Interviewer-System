@@ -84,6 +84,14 @@ public class AppJobController extends BaseController
 
     public record ApplyRequest(Long resumeId) { }
 
+    /** 求职者看过岗位：同一岗位同一求职者只计一次，重复调用不增加。 */
+    @PostMapping("/jobs/{positionId}/view")
+    public AjaxResult view(@PathVariable Long positionId)
+    {
+        jobService.recordView(getUserId(), positionId);
+        return success();
+    }
+
     @Log(title = "C端岗位投递", businessType = BusinessType.INSERT)
     @PostMapping("/jobs/{positionId}/apply")
     public AjaxResult apply(@PathVariable Long positionId, @RequestBody(required = false) ApplyRequest request)

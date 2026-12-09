@@ -202,6 +202,40 @@ public class TenantCompanyController extends BaseController {
     }
 
     /**
+     * 企业成员加入申请列表
+     */
+    @PreAuthorize("@ss.hasPermi('tenant:company:audit')")
+    @GetMapping("/{companyId}/bindings")
+    public AjaxResult bindings(@PathVariable Long companyId,
+            @RequestParam(value = "status", required = false) Integer status)
+    {
+        return success(companyService.listCompanyBindings(companyId, status));
+    }
+
+    /**
+     * 平台管理员审批成员加入申请：1通过 2拒绝
+     */
+    @PreAuthorize("@ss.hasPermi('tenant:company:audit')")
+    @Log(title = "成员加入申请", businessType = BusinessType.UPDATE)
+    @PutMapping("/bindings/{bndId}/audit")
+    public AjaxResult auditBinding(@PathVariable Long bndId, @RequestBody Map<String, Object> data)
+    {
+        Object companyIdObj = data.get("companyId");
+        Object statusObj = data.get("status");
+        if (companyIdObj == null)
+        {
+            return AjaxResult.error("企业ID不能为空");
+        }
+        if (statusObj == null)
+        {
+            return AjaxResult.error("审核状态不能为空");
+        }
+        Long companyId = Long.valueOf(companyIdObj.toString());
+        Integer status = Integer.valueOf(statusObj.toString());
+        return toAjax(companyService.auditCompanyBinding(companyId, bndId, status, getUserId()));
+    }
+
+    /**
      * 审核状态统计：0待审核 1已通过 2已拒绝
      */
     @PreAuthorize("@ss.hasPermi('tenant:company:list')")

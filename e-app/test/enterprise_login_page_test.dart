@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:enterprise_recruiter/core/network/api_client.dart';
 import 'package:enterprise_recruiter/core/network/api_exception.dart';
+import 'package:enterprise_recruiter/core/network/session_expiry_controller.dart';
 import 'package:enterprise_recruiter/features/enterprise/login_page.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -249,6 +250,34 @@ void main() {
     );
   });
 
+  testWidgets('已登录会话收到401时立即返回登录页并清理令牌', (tester) async {
+    await _mount(
+      tester,
+      client,
+      stored: {'enterprise_access_token': 'synthetic-existing-session'},
+    );
+    expect(find.text('合成工作台：退出'), findsOneWidget);
+
+    SessionExpiryController.instance.expire();
+    await _settleLogin(tester);
+
+    expect(find.text('合成工作台：退出'), findsNothing);
+    expect(find.text('欢迎回来'), findsOneWidget);
+    expect(find.text('登录已失效，请重新登录'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('enterprise-login-password')),
+      findsOneWidget,
+    );
+    expect(
+      await const FlutterSecureStorage().read(key: 'enterprise_access_token'),
+      isNull,
+    );
+    expect(
+      client.calls.where((call) => call.path == '/captchaImage').length,
+      1,
+    );
+  });
+
   testWidgets('恢复会话网络失败保留令牌，重试成功恢复工作台', (tester) async {
     client.sessionError = const ApiException('合成连接超时');
     await _mount(
@@ -304,7 +333,13 @@ void main() {
     await _settleLogin(tester);
     expect(find.text('请输入图形验证码'), findsOneWidget);
     expect(client.authCalls, isEmpty);
-    expect(find.byType(Image), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('enterprise-login-captcha-refresh')),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('enterprise-login-captcha')),
       '  7  ',
@@ -593,7 +628,7 @@ void main() {
     });
   });
 
-  testWidgets('注册入口位于卡片下方，仅提示开发中且不请求或跳转', (tester) async {
+  testWidgets('注册入口位于卡片下方，进入企业入驻协议页并可返回登录', (tester) async {
     await _mount(tester, client);
     final register = find.byKey(const ValueKey('enterprise-login-register'));
     expect(find.text('还没有账号？'), findsOneWidget);
@@ -604,22 +639,18 @@ void main() {
     final calls = client.calls.length;
     await tester.ensureVisible(register);
     await tester.tap(register);
-    await _settleLogin(tester);
-    expect(find.text('企业账号注册功能开发中'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('企业入驻'), findsOneWidget);
+    expect(find.text('入驻公告'), findsOneWidget);
+    expect(find.text('服务协议'), findsOneWidget);
+    expect(find.byKey(const ValueKey('register-primary')), findsOneWidget);
     expect(client.calls.length, calls);
+    await tester.tap(find.byKey(const ValueKey('register-back')));
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('enterprise-login-submit')),
       findsOneWidget,
     );
-    expect(
-      Navigator.of(tester.element(find.byType(LoginPage))).canPop(),
-      isFalse,
-    );
-    final sms = find.byKey(const ValueKey('login-mode-sms'));
-    await tester.ensureVisible(sms);
-    await tester.tap(sms);
-    await _settleLogin(tester);
-    expect(register, findsOneWidget);
     expect(client.calls.length, calls);
   });
 }

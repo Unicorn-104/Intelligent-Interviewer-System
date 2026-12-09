@@ -1,6 +1,9 @@
 package com.ruoyi.enterprise.service.impl;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -11,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.PageUtils;
@@ -20,6 +24,7 @@ import com.ruoyi.enterprise.mapper.ApplicationStatusMapper;
 import com.ruoyi.enterprise.mapper.ExamMapper;
 import com.ruoyi.enterprise.service.ApplicationStatusService;
 import com.ruoyi.enterprise.ai.agent.exam.IExamAiService;
+import com.ruoyi.enterprise.service.ExamInvitationCardService;
 import com.ruoyi.enterprise.service.IExamService;
 import com.ruoyi.enterprise.service.TalStatusService;
 import com.ruoyi.system.mapper.DashboardMapper;
@@ -77,6 +82,9 @@ public class ExamServiceImpl implements IExamService
     @Autowired
     private ApplicationStatusMapper applicationStatusMapper;
 
+    @Autowired
+    private ExamInvitationCardService examInvitationCards;
+
     // ==================== 题库 ====================
 
     @Override
@@ -95,12 +103,17 @@ public class ExamServiceImpl implements IExamService
     }
 
     @Override
-    public Map<String, Object> getQuestion(Long questionId)
+    public Map<String, Object> getQuestion(Long questionId, Long userId)
     {
         Map<String, Object> question = examMapper.selectQuestionById(questionId);
         if (question == null)
         {
-            throw new ServiceException("题目不存在");
+            throw new ServiceException("题目不存在或无权访问");
+        }
+        Object owner = question.get("companyId");
+        if (owner != null && !resolveCompanyId(userId).equals(((Number) owner).longValue()))
+        {
+            throw new ServiceException("题目不存在或无权访问");
         }
         question.put("options", parseJson(question.get("optionsJson")));
         return question;
@@ -113,8 +126,7 @@ public class ExamServiceImpl implements IExamService
         Map<String, Object> params = buildQuestionParams(body, null);
         params.put("companyId", companyId);
         examMapper.insertQuestion(params);
-        long id = examMapper.selectLastQuestionId();
-        return id == 0 ? null : id;
+        return asLong(params.get("id"));
     }
 
     @Override
@@ -171,14 +183,34 @@ public class ExamServiceImpl implements IExamService
         if (owner != null)
         {
             Long companyId = resolveCompanyId(userId);
-            if (companyId == null || !companyId.equals(((Number) owner).longValue()))
+            if (!companyId.equals(((Number) owner).longValue()))
             {
                 throw new ServiceException("无权操作其他企业的题目");
             }
         }
-        if (examMapper.updateQuestionAnalysis(questionId, analysis, forceRegenerate) == 0)
+        else if (forceRegenerate && StringUtils.isNotEmpty(asString(existing.get("analysis"))))
         {
-            throw new ServiceException(forceRegenerate ? "解析保存失败，请重试" : "该题目已有解析，无需重复补全");
+            throw new ServiceException("平台题库解析已存在，不可覆盖");
+        }
+        boolean effectiveForce = owner != null && forceRegenerate;
+        if (examMapper.updateQuestionAnalysis(questionId, analysis, effectiveForce) == 0)
+        {
+            throw new ServiceException(effectiveForce ? "解析保存失败，请重试" : "该题目已有解析，无需重复补全");
+        }
+    }
+
+    /** 平台题库或本企业题目可见；其他企业私有题目按不存在处理 */
+    private void requireVisibleQuestion(Long companyId, Long questionId)
+    {
+        Map<String, Object> question = questionId == null ? null : examMapper.selectQuestionById(questionId);
+        if (question == null)
+        {
+            throw new ServiceException("题目不存在或无权访问");
+        }
+        Object owner = question.get("companyId");
+        if (owner != null && !companyId.equals(((Number) owner).longValue()))
+        {
+            throw new ServiceException("题目不存在或无权访问");
         }
     }
 
@@ -308,7 +340,7 @@ public class ExamServiceImpl implements IExamService
         }
         else
         {
-            selected = validateManualQuestions(body.get("questions"));
+            selected = validateManualQuestions(companyId, body.get("questions"));
             totalScore = sumScore(selected);
         }
         Map<String, Object> params = new LinkedHashMap<>();
@@ -318,7 +350,11 @@ public class ExamServiceImpl implements IExamService
         params.put("durationMin", durationMin);
         params.put("ruleJson", ruleJson);
         examMapper.insertPaper(params);
-        Long paperId = (long) examMapper.selectLastPaperId();
+        Long paperId = asLong(params.get("id"));
+        if (paperId == null)
+        {
+            throw new ServiceException("试卷创建失败，请重试");
+        }
         for (int i = 0; i < selected.size(); i++)
         {
             Map<String, Object> q = selected.get(i);
@@ -411,10 +447,7 @@ public class ExamServiceImpl implements IExamService
             else
             {
                 Long questionId = asLong(q.get("questionId"));
-                if (questionId == null || examMapper.selectQuestionById(questionId) == null)
-                {
-                    throw new ServiceException("题目不存在：" + questionId);
-                }
+                requireVisibleQuestion(companyId, questionId);
                 item.put("questionId", questionId);
             }
             items.add(item);
@@ -423,8 +456,9 @@ public class ExamServiceImpl implements IExamService
         {
             if (saveToBank)
             {
-                examMapper.insertQuestion(newQuestions.get(i));
-                items.get(i).put("questionId", (long) examMapper.selectLastQuestionId());
+                Map<String, Object> created = newQuestions.get(i);
+                examMapper.insertQuestion(created);
+                items.get(i).put("questionId", asLong(created.get("id")));
             }
         }
         String name = asString(body.get("name"));
@@ -440,7 +474,11 @@ public class ExamServiceImpl implements IExamService
         params.put("durationMin", durationMin);
         params.put("ruleJson", "{\"type\":\"ai\"}");
         examMapper.insertPaper(params);
-        Long paperId = (long) examMapper.selectLastPaperId();
+        Long paperId = asLong(params.get("id"));
+        if (paperId == null)
+        {
+            throw new ServiceException("试卷创建失败，请重试");
+        }
         for (int i = 0; i < items.size(); i++)
         {
             Map<String, Object> q = items.get(i);
@@ -657,7 +695,7 @@ public class ExamServiceImpl implements IExamService
                 continue;
             }
             List<Map<String, Object>> picked = examMapper.drawQuestions(type, filterDifficulty, null,
-                    null, count, companyId);
+                    null, count, null, companyId);
             if (picked.size() < count)
             {
                 throw new ServiceException("题库中" + TYPE_LABELS[type] + "题不足（需 " + count
@@ -741,7 +779,7 @@ public class ExamServiceImpl implements IExamService
         }
         else
         {
-            selected = validateManualQuestions(body.get("questions"));
+            selected = validateManualQuestions(resolveCompanyId(userId), body.get("questions"));
             totalScore = sumScore(selected);
             Map<String, Object> oldRule = asMap(parseJson(paper.get("ruleJson")));
             if (oldRule != null && "ai".equals(asString(oldRule.get("type"))))
@@ -796,6 +834,7 @@ public class ExamServiceImpl implements IExamService
     public Map<String, Object> previewDraw(Map<String, Object> rule, Long userId)
     {
         Long companyId = resolveCompanyId(userId);
+        String scope = resolveDrawScope(rule == null ? null : rule.get("scopes"));
         List<Map<String, Object>> rules = asRuleList(rule);
         List<Long> excludeIds = new ArrayList<>();
         List<Map<String, Object>> drawn = new ArrayList<>();
@@ -812,7 +851,7 @@ public class ExamServiceImpl implements IExamService
                 throw new ServiceException("抽题规则每题数量与分值必须大于0");
             }
             List<Map<String, Object>> picked = examMapper.drawQuestions(type, difficulty, skillTag,
-                    excludeIds.isEmpty() ? null : excludeIds, count, companyId);
+                    excludeIds.isEmpty() ? null : excludeIds, count, scope, companyId);
             if (picked.size() < count)
             {
                 throw new ServiceException("题库中满足条件的题目不足（需 " + count + " 题，仅 "
@@ -834,6 +873,72 @@ public class ExamServiceImpl implements IExamService
         return result;
     }
 
+    /**
+     * 解析随机抽题的题库范围。null 表示未指定（兼容旧规则，平台+企业都参与）；
+     * 仅选一个时返回 platform/enterprise，两个都选也返回 null。
+     */
+    static String resolveDrawScope(Object rawScopes)
+    {
+        if (rawScopes == null)
+        {
+            return null;
+        }
+        List<String> scopes = new ArrayList<>();
+        if (rawScopes instanceof List<?> list)
+        {
+            for (Object item : list)
+            {
+                addScopeValues(scopes, item);
+            }
+        }
+        else
+        {
+            addScopeValues(scopes, rawScopes);
+        }
+        if (scopes.isEmpty())
+        {
+            throw new ServiceException("请至少选择一个题库");
+        }
+        boolean platform = false;
+        boolean enterprise = false;
+        for (String scope : scopes)
+        {
+            if ("platform".equals(scope))
+            {
+                platform = true;
+            }
+            else if ("enterprise".equals(scope))
+            {
+                enterprise = true;
+            }
+            else
+            {
+                throw new ServiceException("题库范围不合法");
+            }
+        }
+        if (platform && enterprise)
+        {
+            return null;
+        }
+        return platform ? "platform" : "enterprise";
+    }
+
+    private static void addScopeValues(List<String> scopes, Object raw)
+    {
+        if (raw == null)
+        {
+            return;
+        }
+        for (String part : String.valueOf(raw).split(","))
+        {
+            String scope = part.trim();
+            if (!scope.isEmpty() && !scopes.contains(scope))
+            {
+                scopes.add(scope);
+            }
+        }
+    }
+
     /** 校验随机抽题规则并返回预计总分 */
     private BigDecimal validateRandomRule(Map<String, Object> rule, Long companyId)
     {
@@ -842,6 +947,7 @@ public class ExamServiceImpl implements IExamService
         {
             throw new ServiceException("随机抽题规则不能为空");
         }
+        String scope = resolveDrawScope(rule == null ? null : rule.get("scopes"));
         BigDecimal total = BigDecimal.ZERO;
         List<String> pickedKeys = new ArrayList<>();
         for (Map<String, Object> item : rules)
@@ -855,7 +961,7 @@ public class ExamServiceImpl implements IExamService
             {
                 throw new ServiceException("抽题规则需包含题型、每题数量与每题分值");
             }
-            int available = examMapper.countDrawQuestions(type, difficulty, skillTag, companyId);
+            int available = examMapper.countDrawQuestions(type, difficulty, skillTag, scope, companyId);
             if (available < count)
             {
                 throw new ServiceException("题型 " + type + " 可用题目不足（需 " + count + " 题，仅 "
@@ -872,7 +978,7 @@ public class ExamServiceImpl implements IExamService
     }
 
     /** 校验人工选题清单，返回规范化 [{questionId, score}] */
-    private List<Map<String, Object>> validateManualQuestions(Object raw)
+    private List<Map<String, Object>> validateManualQuestions(Long companyId, Object raw)
     {
         List<Map<String, Object>> questions = asList(raw);
         if (questions.isEmpty())
@@ -884,10 +990,7 @@ public class ExamServiceImpl implements IExamService
         {
             Long questionId = asLong(q.get("questionId"));
             BigDecimal score = asDecimal(q.get("score"));
-            if (questionId == null || examMapper.selectQuestionById(questionId) == null)
-            {
-                throw new ServiceException("题目不存在：" + questionId);
-            }
+            requireVisibleQuestion(companyId, questionId);
             if (score == null || score.compareTo(BigDecimal.ZERO) <= 0)
             {
                 throw new ServiceException("每题分值必须大于0");
@@ -951,7 +1054,95 @@ public class ExamServiceImpl implements IExamService
         }
         Map<String, Object> scheduleParams = buildScheduleParams(body, null, companyId);
         examMapper.insertSchedule(scheduleParams);
-        return (long) examMapper.selectLastScheduleId();
+        Long scheduleId = asLong(scheduleParams.get("id"));
+        if (scheduleId == null)
+        {
+            throw new ServiceException("考试安排创建失败，请重试");
+        }
+        return scheduleId;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> assignCandidates(Long userId, Long scheduleId, Map<String, Object> body)
+    {
+        Long companyId = resolveCompanyId(userId);
+        Map<String, Object> schedule = requireSchedule(companyId, scheduleId);
+        int status = asInt(schedule.get("status"), 0);
+        if (status >= 2)
+        {
+            throw new ServiceException("考试安排已结束或已取消，不能加入候选人");
+        }
+        LocalDateTime endTime = parseScheduleTime(asString(schedule.get("endAt")));
+        int durationMin = asInt(schedule.get("durationMin"), 0);
+        if (endTime != null && durationMin > 0
+                && java.time.Duration.between(LocalDateTime.now(), endTime).toMinutes() < durationMin)
+        {
+            throw new ServiceException("场次剩余时间不足一份试卷时长，请创建新的考试安排");
+        }
+        Long positionId = asLong(schedule.get("positionId"));
+        Long stageId = asLong(schedule.get("stageId"));
+        if (stageId == null)
+        {
+            throw new ServiceException("考试安排缺少笔试阶段，请重新创建场次");
+        }
+        Map<String, Object> stage = examMapper.selectExamStage(companyId, positionId, stageId);
+        if (stage == null)
+        {
+            throw new ServiceException("笔试阶段已变更，不能加入候选人");
+        }
+        Object raw = body == null ? null : body.get("candidateIds");
+        if (!(raw instanceof List<?> ids) || ids.isEmpty())
+        {
+            throw new ServiceException("请选择要加入笔试的候选人");
+        }
+        if (ids.size() > 500)
+        {
+            throw new ServiceException("单次最多加入 500 名候选人");
+        }
+        int assigned = 0;
+        int skipped = 0;
+        List<Map<String, Object>> rejected = new ArrayList<>();
+        for (Object rawId : ids)
+        {
+            Long candidateId = asLong(rawId);
+            if (candidateId == null)
+            {
+                skipped++;
+                continue;
+            }
+            Long appId = applicationStatusMapper.selectAppId(candidateId, positionId);
+            if (appId == null)
+            {
+                rejected.add(Map.of("candidateId", candidateId, "reason", "未投递该岗位"));
+                continue;
+            }
+            Map<String, Object> app = applicationStatusMapper.selectApplicationById(appId);
+            Long instanceId = app == null ? null : asLong(app.get("instanceId"));
+            if (instanceId == null)
+            {
+                rejected.add(Map.of("candidateId", candidateId, "reason", "投递流程实例缺失，请先修复流程"));
+                continue;
+            }
+            Object currentStage = applicationStatusMapper.selectCurrentStageId(appId);
+            if (currentStage != null && !String.valueOf(stageId).equals(String.valueOf(currentStage)))
+            {
+                rejected.add(Map.of("candidateId", candidateId, "reason", "候选人尚未进入该笔试阶段"));
+                continue;
+            }
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("scheduleId", scheduleId);
+            params.put("applicationId", appId);
+            params.put("candidateId", candidateId);
+            params.put("processInstanceId", instanceId);
+            params.put("stageId", stageId);
+            params.put("templateVersion", schedule.get("templateVersion"));
+            params.put("source", body.getOrDefault("source", "manual"));
+            params.put("createdBy", userId);
+            examMapper.upsertScheduleCandidate(params);
+            assigned++;
+        }
+        return Map.of("assigned", assigned, "skipped", skipped, "rejected", rejected);
     }
 
     @Override
@@ -963,6 +1154,26 @@ public class ExamServiceImpl implements IExamService
         if (status >= 2)
         {
             throw new ServiceException("已结束或已取消的考试安排不能修改");
+        }
+        if (examMapper.countStartedRecords(scheduleId) > 0)
+        {
+            Long paperId = asLong(body.get("paperId"));
+            Integer attempts = asInt(body.get("maxAttempts"), null);
+            BigDecimal threshold = asDecimal(body.get("passThreshold"));
+            BigDecimal oldThreshold = asDecimal(existing.get("passThreshold"));
+            String start = normalizeTime(asString(body.get("startAt")));
+            String end = normalizeTime(asString(body.get("endAt")));
+            String oldStart = normalizeTime(asString(existing.get("startAt")));
+            String oldEnd = normalizeTime(asString(existing.get("endAt")));
+            boolean changed = (paperId != null && !paperId.equals(asLong(existing.get("paperId"))))
+                    || (attempts != null && attempts.intValue() != asInt(existing.get("maxAttempts"), 1))
+                    || (threshold != null && (oldThreshold == null || threshold.compareTo(oldThreshold) != 0))
+                    || (start != null && !start.equals(oldStart))
+                    || (end != null && !end.equals(oldEnd));
+            if (changed)
+            {
+                throw new ServiceException("已有候选人开始考试，试卷、阈值和次数规则已冻结");
+            }
         }
         Map<String, Object> params = buildScheduleParams(body, scheduleId, companyId);
         examMapper.updateSchedule(params);
@@ -1013,6 +1224,13 @@ public class ExamServiceImpl implements IExamService
             throw new ServiceException("考试安排岗位与试卷关联岗位不一致");
         }
         requireExamStage(positionId);
+        Long stageId = asLong(body.get("stageId"));
+        Map<String, Object> stage = stageId == null ? null
+                : examMapper.selectExamStage(companyId, positionId, stageId);
+        if (stageId == null || stage == null)
+        {
+            throw new ServiceException("请选择该岗位流程中的具体笔试阶段");
+        }
         String startAt = normalizeTime(asString(body.get("startAt")));
         String endAt = normalizeTime(asString(body.get("endAt")));
         if (startAt == null || endAt == null)
@@ -1024,20 +1242,25 @@ public class ExamServiceImpl implements IExamService
             throw new ServiceException("截止时间必须晚于开考时间");
         }
         Integer maxAttempts = asInt(body.get("maxAttempts"), 1);
-        BigDecimal passThreshold = asDecimal(body.get("passThreshold"));
+        if (maxAttempts > 1)
+        {
+            throw new ServiceException("当前版本单场考试仅支持 1 次作答");
+        }
+        BigDecimal totalScore = new BigDecimal(String.valueOf(paper.get("totalScore")));
+        int durationMin = asInt(paper.get("durationMin"), 0);
+        LocalDateTime startTime = parseScheduleTime(startAt);
+        LocalDateTime endTime = parseScheduleTime(endAt);
+        if (durationMin > 0 && startTime != null && endTime != null
+                && java.time.Duration.between(startTime, endTime).toMinutes() < durationMin)
+        {
+            throw new ServiceException("考试时间窗必须至少覆盖一份试卷时长");
+        }
         if (maxAttempts == null || maxAttempts < 1)
         {
             throw new ServiceException("最大考试次数至少为1");
         }
-        if (passThreshold == null || passThreshold.compareTo(BigDecimal.ZERO) <= 0)
-        {
-            throw new ServiceException("通过阈值必须大于0");
-        }
-        BigDecimal totalScore = new BigDecimal(String.valueOf(paper.get("totalScore")));
-        if (passThreshold.compareTo(totalScore) > 0)
-        {
-            throw new ServiceException("通过阈值不能超过试卷总分 " + totalScore);
-        }
+        BigDecimal passThreshold = resolvePassThreshold(totalScore, asDecimal(body.get("passThreshold")),
+                asDecimal(body.get("passThresholdPercent")));
         Object dual = body.get("dualCameraConfig");
         Object submit = body.get("submitRule");
         Object autoFlow = body.get("autoFlow");
@@ -1045,6 +1268,11 @@ public class ExamServiceImpl implements IExamService
         params.put("id", id);
         params.put("positionId", positionId);
         params.put("paperId", paperId);
+        params.put("stageId", stageId);
+        params.put("templateVersion", stage.get("templateVersion"));
+        params.put("stageSnapshotJson", JSON.toJSONString(Map.of(
+                "stageId", stage.get("stageId"), "name", stage.get("stageName"),
+                "type", stage.get("stageType"), "sortOrder", stage.get("stageOrder"))));
         params.put("startAt", startAt);
         params.put("endAt", endAt);
         params.put("maxAttempts", maxAttempts);
@@ -1057,6 +1285,34 @@ public class ExamServiceImpl implements IExamService
         params.put("autoFlow", autoFlow == null ? null
                 : (autoFlow instanceof String ? autoFlow : JSON.toJSONString(autoFlow)));
         return params;
+    }
+
+    /**
+     * 将流程中的百分比阈值按试卷总分折算为实际合格线。
+     * 同时保留旧客户端直接传具体分数的兼容路径。
+     */
+    static BigDecimal resolvePassThreshold(BigDecimal totalScore, BigDecimal passThreshold,
+            BigDecimal passThresholdPercent)
+    {
+        if (passThresholdPercent != null)
+        {
+            if (passThresholdPercent.compareTo(BigDecimal.ONE) < 0
+                    || passThresholdPercent.compareTo(new BigDecimal("100")) > 0)
+            {
+                throw new ServiceException("通过阈值百分比必须在1到100之间");
+            }
+            passThreshold = totalScore.multiply(passThresholdPercent)
+                    .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        }
+        if (passThreshold == null || passThreshold.compareTo(BigDecimal.ZERO) <= 0)
+        {
+            throw new ServiceException("通过阈值必须大于0");
+        }
+        if (passThreshold.compareTo(totalScore) > 0)
+        {
+            throw new ServiceException("通过阈值不能超过试卷总分 " + totalScore);
+        }
+        return passThreshold;
     }
 
     private void decorateSchedule(Map<String, Object> item)
@@ -1072,6 +1328,9 @@ public class ExamServiceImpl implements IExamService
     /** 允许的通知渠道 */
     private static final List<String> NOTIFY_CHANNELS = java.util.Arrays.asList("email", "inapp");
 
+    /** 候选人笔试入口允许的路径 */
+    private static final List<String> EXAM_URL_PATHS = List.of("/exam", "/user/exam", "/agent/exam");
+
     @Override
     public void saveNotifyConfig(Long userId, Long scheduleId, Map<String, Object> body)
     {
@@ -1084,9 +1343,9 @@ public class ExamServiceImpl implements IExamService
         List<String> channels = normalizeChannels(body.get("channels"));
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("channels", channels);
-        config.put("title", asString(body.get("title")));
-        config.put("content", asString(body.get("content")));
-        config.put("examUrl", asString(body.get("examUrl")));
+        config.put("title", limitText(asString(body.get("title")), 120, "通知标题不能超过120字"));
+        config.put("content", limitText(asString(body.get("content")), 2000, "通知正文不能超过2000字"));
+        config.put("examUrl", normalizeExamUrl(asString(body.get("examUrl")), scheduleId, true));
         examMapper.updateScheduleNotifyConfig(scheduleId, JSON.toJSONString(config));
     }
 
@@ -1099,6 +1358,7 @@ public class ExamServiceImpl implements IExamService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> sendNotify(Long userId, Long scheduleId, Map<String, Object> body)
     {
         Long companyId = resolveCompanyId(userId);
@@ -1111,14 +1371,14 @@ public class ExamServiceImpl implements IExamService
         Map<String, Object> saved = asMap(parseJson(schedule.get("notifyConfig")));
         List<String> channels = body != null && body.containsKey("channels")
                 ? normalizeChannels(body.get("channels")) : normalizeChannels(saved.get("channels"));
-        String title = pick(asString(body == null ? null : body.get("title")),
-                asString(saved.get("title")), "笔试通知 - {positionTitle}");
-        String content = pick(asString(body == null ? null : body.get("content")),
+        String title = truncateText(pick(asString(body == null ? null : body.get("title")),
+                asString(saved.get("title")), "笔试通知 - {positionTitle}"), 120);
+        String content = truncateText(pick(asString(body == null ? null : body.get("content")),
                 asString(saved.get("content")),
                 "候选人{candidateName}您好：您受邀参加岗位「{positionTitle}」的在线笔试《{paperName}》，"
-                        + "作答时间 {startAt} ~ {endAt}，试卷时长 {durationMin} 分钟。请在截止前进入笔试作答：{examUrl}");
-        String examUrl = pick(asString(body == null ? null : body.get("examUrl")),
-                asString(saved.get("examUrl")), "/exam?scheduleId=" + scheduleId);
+                        + "作答时间 {startAt} ~ {endAt}，试卷时长 {durationMin} 分钟。请在截止前进入笔试作答：{examUrl}"), 2000);
+        String examUrl = normalizeExamUrl(pick(asString(body == null ? null : body.get("examUrl")),
+                asString(saved.get("examUrl")), "/exam?scheduleId=" + scheduleId), scheduleId, false);
 
         List<Map<String, Object>> targets = examMapper.selectNotifyTargets(companyId, scheduleId);
         if (body != null && body.get("candidateIds") instanceof List && !((List<?>) body.get("candidateIds")).isEmpty())
@@ -1144,6 +1404,10 @@ public class ExamServiceImpl implements IExamService
                 }
                 targets = filtered;
             }
+        }
+        if (targets.size() > 500)
+        {
+            throw new ServiceException("单次最多向 500 名候选人发送通知");
         }
 
         List<Map<String, Object>> results = new ArrayList<>();
@@ -1181,20 +1445,37 @@ public class ExamServiceImpl implements IExamService
             }
             if (channels.contains("inapp"))
             {
-                examMapper.insertExamNotifyMessage(asLong(target.get("userId")), renderTitle, renderContent);
+                Long candidateUserId = asLong(target.get("userId"));
+                if (candidateUserId == null)
+                {
+                    throw new ServiceException("笔试通知接收账号无效");
+                }
+                examMapper.insertExamNotifyMessage(candidateUserId, renderTitle, renderContent);
+                examInvitationCards.sendCard(userId, candidateUserId,
+                        examInviteCardText(schedule, examUrl), examInviteCardSummary(schedule));
                 channelsResult.put("inapp", "sent");
             }
             else
             {
                 channelsResult.put("inapp", "not_selected");
             }
-            sentCount++;
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("talId", target.get("talId"));
             item.put("name", target.get("name"));
             item.put("email", target.get("email"));
             item.put("channels", channelsResult);
             results.add(item);
+            boolean channelSuccess = channelsResult.values().stream()
+                    .anyMatch(value -> "sent".equals(String.valueOf(value)));
+            if (channelSuccess) sentCount++;
+            Map<String, Object> notify = new LinkedHashMap<>();
+            notify.put("scheduleId", scheduleId);
+            notify.put("candidateId", target.get("talId"));
+            notify.put("success", channelSuccess ? 1 : 0);
+            notify.put("status", channelSuccess ? "success" : "failed");
+            notify.put("error", channelSuccess ? null : "所有通知渠道均未发送成功");
+            notify.put("resultJson", JSON.toJSONString(channelsResult));
+            examMapper.markScheduleCandidateNotify(notify);
         }
         // HR 正式发送第一场笔试通知 = 启动招聘流程：已投递(0)→招聘中(1)。
         // 多轮笔试/补考/改期全程保持招聘中，不重复流转；已终态(已录用/未录用)不动。
@@ -1243,6 +1524,35 @@ public class ExamServiceImpl implements IExamService
         result.put("channels", channels);
         result.put("results", results);
         return result;
+    }
+
+    /** 与求职者 PC 消息中心一致的笔试邀请卡片正文；URL 用完整候选人入口。 */
+    private String examInviteCardText(Map<String, Object> schedule, String examUrl)
+    {
+        String paperName = cardText(schedule.get("paperName"), "在线笔试");
+        String positionTitle = cardText(schedule.get("positionTitle"), "应聘岗位");
+        String startAt = cardText(schedule.get("startAt"), "待定");
+        String endAt = cardText(schedule.get("endAt"), "待定");
+        String duration = cardText(schedule.get("durationMin"), "—");
+        return "【笔试邀请·" + paperName + "】" + positionTitle
+                + "，作答时间 " + startAt + " ~ " + endAt
+                + "，试卷时长 " + duration + " 分钟。请点击链接进入：" + examUrl;
+    }
+
+    private String examInviteCardSummary(Map<String, Object> schedule)
+    {
+        return "【笔试邀请】" + cardText(schedule.get("paperName"), "在线笔试");
+    }
+
+    private String cardText(Object raw, String fallback)
+    {
+        String text = StringUtils.nvl(raw == null ? null : String.valueOf(raw), "")
+                .replace("】", "").replace("\r", " ").replace("\n", " ").trim();
+        if (text.isEmpty())
+        {
+            return fallback;
+        }
+        return text.length() > 80 ? text.substring(0, 80) : text;
     }
 
     private List<String> normalizeChannels(Object raw)
@@ -1307,11 +1617,124 @@ public class ExamServiceImpl implements IExamService
         return schedule;
     }
 
-    /** 解析当前用户所属公司（未绑定默认公司1，与其他企业端模块一致） */
+    /** 解析当前用户所属公司（未绑定企业时拒绝，避免回落默认企业造成跨租户访问） */
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
+    }
+
+    /**
+     * 规范化笔试通知地址：仅允许候选人笔试入口路径，且 scheduleId 必须与当前安排一致。
+     * strict=true 时非法地址直接拒绝；false 时回落到默认相对地址，避免历史配置阻断发送。
+     */
+    private String normalizeExamUrl(String raw, Long scheduleId, boolean strict)
+    {
+        String fallback = "/exam?scheduleId=" + scheduleId;
+        if (StringUtils.isEmpty(raw))
+        {
+            return fallback;
+        }
+        String value = raw.trim();
+        if (value.length() > 512 || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0)
+        {
+            return invalidExamUrl(strict, fallback);
+        }
+        try
+        {
+            URI uri = new URI(value);
+            String path = uri.getPath();
+            if (path == null || !EXAM_URL_PATHS.contains(path))
+            {
+                return invalidExamUrl(strict, fallback);
+            }
+            Long parsedScheduleId = parseScheduleId(uri.getRawQuery());
+            if (parsedScheduleId == null || !parsedScheduleId.equals(scheduleId))
+            {
+                return invalidExamUrl(strict, fallback);
+            }
+            String prefix = "";
+            if (uri.isAbsolute())
+            {
+                String scheme = uri.getScheme();
+                if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                {
+                    return invalidExamUrl(strict, fallback);
+                }
+                prefix = scheme.toLowerCase() + "://" + uri.getRawAuthority();
+            }
+            return prefix + path + "?scheduleId=" + scheduleId;
+        }
+        catch (URISyntaxException e)
+        {
+            return invalidExamUrl(strict, fallback);
+        }
+    }
+
+    private String invalidExamUrl(boolean strict, String fallback)
+    {
+        if (strict)
+        {
+            throw new ServiceException("笔试通知地址无效，请使用候选人笔试入口并携带当前安排ID");
+        }
+        return fallback;
+    }
+
+    private Long parseScheduleId(String query)
+    {
+        if (StringUtils.isEmpty(query))
+        {
+            return null;
+        }
+        Long value = null;
+        for (String part : query.split("&"))
+        {
+            String[] kv = part.split("=", 2);
+            if (kv.length == 2 && "scheduleId".equals(kv[0]))
+            {
+                if (value != null)
+                {
+                    return null;
+                }
+                try
+                {
+                    value = Long.valueOf(kv[1]);
+                }
+                catch (NumberFormatException e)
+                {
+                    return null;
+                }
+            }
+        }
+        return value;
+    }
+
+    private String limitText(String value, int max, String message)
+    {
+        if (value == null)
+        {
+            return null;
+        }
+        String text = value.replace("\r", "");
+        if (text.length() > max)
+        {
+            throw new ServiceException(message);
+        }
+        return text;
+    }
+
+    private String truncateText(String value, int max)
+    {
+        if (value == null)
+        {
+            return null;
+        }
+        String text = value.replace("\r", "");
+        return text.length() > max ? text.substring(0, max) : text;
     }
 
     private String normalizeTime(String value)
@@ -1334,6 +1757,15 @@ public class ExamServiceImpl implements IExamService
         {
             return null;
         }
+    }
+
+    private LocalDateTime parseScheduleTime(String value)
+    {
+        if (StringUtils.isEmpty(value)) return null;
+        String text = value.trim().replace('T', ' ');
+        if (text.length() == 16) text += ":00";
+        try { return LocalDateTime.parse(text, TIME_FORMAT); }
+        catch (RuntimeException ignored) { return null; }
     }
 
     private Object parseJson(Object value)

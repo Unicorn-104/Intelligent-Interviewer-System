@@ -22,6 +22,7 @@
             <div class="cj-row"><span>面试官</span><b>{{ interviewerText }}</b></div>
           </div>
           <p class="cj-tip">{{ info.expiresTip || '面试结束前均可通过本链接进入' }}</p>
+          <p v-if="info.joinWindowStart" class="cj-tip">可进入时间：{{ info.joinWindowStart }} 至 {{ info.joinWindowEnd || '面试结束' }}</p>
           <p v-if="info.mode === 1" class="cj-tip">本场为纯 AI 面试，无人工面试官，登录后即可直接开始。</p>
           <div class="cj-actions">
             <button class="cj-primary" @click="asCandidate">以求职者身份登录并进入</button>
@@ -30,9 +31,9 @@
         </template>
 
         <template v-else>
-          <span class="cj-badge warn">{{ finished ? '面试已结束' : '链接无效' }}</span>
-          <h1>{{ finished ? '本场面试已结束' : '面试链接无效或已失效' }}</h1>
-          <p class="cj-tip">{{ info?.expiresTip || '请确认链接是否完整，或联系面试官重新获取邀请链接。' }}</p>
+          <span class="cj-badge warn">{{ info?.joinReasonText || (finished ? '面试已结束' : '链接无效') }}</span>
+          <h1>{{ info?.joinReasonText || (finished ? '本场面试已结束' : '面试链接无效或已失效') }}</h1>
+          <p class="cj-tip">{{ finished ? '请返回消息列表，关注 HR 的后续通知。' : '请在面试时间内通过邀请链接重新进入，或联系 HR 确认。' }}</p>
         </template>
       </section>
     </main>

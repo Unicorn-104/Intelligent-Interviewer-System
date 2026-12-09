@@ -52,22 +52,38 @@ public class LiveKitTokenServiceImpl implements ILiveKitTokenService
     @Override
     public Map<String, Object> issueToken(Long userId, Long sessionId)
     {
-        if (StringUtils.isEmpty(apiKey) || StringUtils.isEmpty(apiSecret))
-        {
-            throw new ServiceException("LiveKit 服务未配置（livekit.api-key / livekit.api-secret）");
-        }
+        validateConfig();
         // 复用既有场次上下文校验：非参与人（面试官/关联面试官/候选人）直接抛无权访问
         Map<String, Object> ctx = conferenceService.getSessionContext(userId, sessionId);
 
         Object roomId = ctx.get("roomId");
         String room = (roomId == null || StringUtils.isEmpty(String.valueOf(roomId)))
                 ? "INTERVIEW-" + sessionId : String.valueOf(roomId);
-        String identity = "u" + userId;
 
-        // 观察者（OBSERVER）仅入会旁听，禁止发布音视频/数据；候选人/面试官可正常发布
+        // 仅候选人/面试官可入会发布；同企业观察者只能在结束后查看结果，不签发会议令牌
         String role = ctx.get("role") == null ? null : String.valueOf(ctx.get("role"));
-        boolean canPublish = !"OBSERVER".equals(role);
+        if ("OBSERVER".equals(role))
+        {
+            throw new ServiceException("无权加入面试");
+        }
+        return issueTokenForRoom(userId, room, true);
+    }
 
+    @Override
+    public Map<String, Object> issueCallToken(Long userId, String room)
+    {
+        validateConfig();
+        if (StringUtils.isEmpty(room) || !room.startsWith("CALL-"))
+        {
+            throw new ServiceException("通话房间无效");
+        }
+        // 普通聊天通话不涉及面试角色，双方均可发布音视频。
+        return issueTokenForRoom(userId, room, true);
+    }
+
+    private Map<String, Object> issueTokenForRoom(Long userId, String room, boolean canPublish)
+    {
+        String identity = "u" + userId;
         long now = System.currentTimeMillis() / 1000L;
         Map<String, Object> video = new LinkedHashMap<>();
         video.put("kind", "participant");
@@ -90,6 +106,14 @@ public class LiveKitTokenServiceImpl implements ILiveKitTokenService
         result.put("room", room);
         result.put("identity", identity);
         return result;
+    }
+
+    private void validateConfig()
+    {
+        if (StringUtils.isEmpty(apiKey) || StringUtils.isEmpty(apiSecret))
+        {
+            throw new ServiceException("LiveKit 服务未配置（livekit.api-key / livekit.api-secret）");
+        }
     }
 
     /** 生成 LiveKit Access Token（header.payload.signature，Base64URL 无填充） */

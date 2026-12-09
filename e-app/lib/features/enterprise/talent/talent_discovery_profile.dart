@@ -61,7 +61,7 @@ class DiscoveryTalentCard extends StatelessWidget {
   final Map<String, dynamic> profile;
   final bool contactEnabled;
   final VoidCallback onOpen, onContact;
-  static const _teal = Color(0xFF00AFA6);
+  static const _accent = AppColors.interactive;
 
   Widget _identity(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,7 +144,7 @@ class DiscoveryTalentCard extends StatelessWidget {
     children: [
       Padding(
         padding: const EdgeInsets.only(top: 2),
-        child: Icon(icon, size: 16, color: emphasize ? _teal : AppColors.muted),
+        child: Icon(icon, size: 16, color: emphasize ? _accent : AppColors.muted),
       ),
       const SizedBox(width: 6),
       Expanded(
@@ -190,7 +190,7 @@ class DiscoveryTalentCard extends StatelessWidget {
     key: ValueKey('discovery-contact-${profile['userId']}'),
     onPressed: contactEnabled ? onContact : null,
     style: FilledButton.styleFrom(
-      backgroundColor: _teal,
+      backgroundColor: _accent,
       foregroundColor: AppColors.canvas,
       minimumSize: const Size(92, 44),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import java.security.SecureRandom;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.mapper.DashboardMapper;
+import com.ruoyi.system.mapper.CompanyMapper;
 import com.ruoyi.system.mapper.EnterpriseSettingsMapper;
 import com.ruoyi.system.service.IEnterpriseSettingsService;
 
@@ -24,11 +26,15 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
 {
     private static final String EXAM_FORCE_REGENERATE = "enterprise.exam.analysis.force-regenerate";
     private static final String SCREENING_ANALYSIS_MODE = "enterprise.screening.analysis.mode";
+
+    private static final SecureRandom RANDOM = new SecureRandom();
     @Autowired
     private EnterpriseSettingsMapper settingsMapper;
 
     @Autowired
     private DashboardMapper dashboardMapper;
+    @Autowired private EnterpriseMemberRoleService memberRoles;
+    @Autowired private CompanyMapper companyMapper;
 
     @Override
     public Long resolveCompanyId(Long userId)
@@ -124,12 +130,9 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Transactional
     public int changeMemberRole(Long companyId, Long userId, Long roleId)
     {
-        if (roleId == null || roleId < 101L || roleId > 103L)
-        {
-            throw new ServiceException("非法角色");
-        }
-        settingsMapper.deleteUserBizRoles(userId);
-        return settingsMapper.insertUserRole(userId, roleId);
+        memberRoles.save(companyId, SecurityUtils.getUserId(), userId,
+                new com.ruoyi.system.domain.EnterpriseRoleEdit(roleId, null, null));
+        return 1;
     }
 
     @Override
@@ -150,15 +153,39 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         {
             throw new ServiceException("登录账号已存在");
         }
-        String initPassword = "Recruit@" + (int) ((Math.random() * 9 + 1) * 100000);
+        memberRoles.validateInvitation(companyId, SecurityUtils.getUserId(), roleId);
+        String initPassword = "Recruit@" + (100000 + RANDOM.nextInt(900000));
         settingsMapper.insertUser(userName, nickName, email, SecurityUtils.encryptPassword(initPassword));
         Long userId = settingsMapper.selectUserIdByName(userName);
         settingsMapper.insertBinding(userId, companyId, StringUtils.isEmpty(dept) ? "未分配" : dept);
-        settingsMapper.insertUserRole(userId, roleId == null ? 102L : roleId);
+        memberRoles.assignInvitation(companyId, userId, roleId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("userId", userId);
         result.put("initPassword", initPassword);
         return result;
+    }
+
+    @Override
+    public List<Map<String, Object>> listBindings(Long companyId, Integer status)
+    {
+        return companyMapper.selectCompanyBindings(companyId, status);
+    }
+
+    @Override
+    @Transactional
+    public int auditBinding(Long companyId, Long actorId, Long bndId, Integer status)
+    {
+        if (status == null || (status != 1 && status != 2))
+        {
+            throw new ServiceException("审核状态无效");
+        }
+        memberRoles.requireManager(companyId, actorId);
+        int rows = companyMapper.updateBindingAudit(bndId, companyId, status, actorId);
+        if (rows == 0)
+        {
+            throw new ServiceException("该申请已处理或不存在");
+        }
+        return rows;
     }
 
     @Override
@@ -187,18 +214,19 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
         }
         String industry = cleanField(form.get("industry"), 50);
         String size = cleanField(form.get("size"), 20);
-        String city = cleanField(form.get("city"), 50);
+        String city = cleanField(form.get("city"), 1000);
         String address = cleanField(form.get("address"), 200);
         String website = cleanField(form.get("website"), 255);
         String intro = cleanField(form.get("intro"), 4000);
         String logoUrl = cleanField(form.get("logoUrl"), 255);
+        String licenseUrl = cleanField(form.get("licenseUrl"), 255);
         if (settingsMapper.selectOwnCompany(companyId) == null)
         {
             throw new ServiceException("企业信息不存在，请先完成企业绑定");
         }
         try
         {
-            if (settingsMapper.updateOwnCompany(companyId, name, industry, size, city, address, website, intro, logoUrl) != 1)
+            if (settingsMapper.updateOwnCompany(companyId, name, industry, size, city, address, website, intro, logoUrl, licenseUrl) != 1)
             {
                 throw new ServiceException("企业信息保存失败，请稍后重试");
             }

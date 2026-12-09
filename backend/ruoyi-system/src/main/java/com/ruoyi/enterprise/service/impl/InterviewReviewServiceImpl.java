@@ -80,11 +80,12 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
     private ApplicationEventPublisher eventPublisher;
 
     @Override
-    public List<Map<String, Object>> listReviews(Long userId, Integer status, Integer pageNum, Integer pageSize)
+    public List<Map<String, Object>> listReviews(Long userId, Integer status, String state,
+            Integer pageNum, Integer pageSize)
     {
         Long companyId = resolveCompanyId(userId);
         PageUtils.startPage(pageNum, pageSize);
-        return reviewMapper.selectReviewList(companyId, status);
+        return reviewMapper.selectReviewList(companyId, status, normalizeState(state));
     }
 
     @Override
@@ -96,10 +97,13 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
             throw new ServiceException("面试记录或评估结果不存在");
         }
         Map<String, Object> result = new LinkedHashMap<>(detail);
-        result.put("dimensionScores", detail.get("dimensionScores") == null ? null
-                : JSON.parse(String.valueOf(detail.get("dimensionScores"))));
+        Object dimensions = detail.get("dimensionScores");
+        result.put("dimensionScores", dimensions == null ? null
+                : normalizeDimensionKeys((Map<?, ?>) JSON.parse(String.valueOf(dimensions))));
         result.put("aiSnapshot", detail.get("aiSnapshot") == null ? null
                 : JSON.parse(String.valueOf(detail.get("aiSnapshot"))));
+        // 报告详情页展示整场逐字稿；批量转写未区分说话人时由 intent 标记
+        result.put("transcript", reportMapper.selectTranscript(sessionId));
         return result;
     }
 
@@ -132,6 +136,7 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
             Integer recommendation, String comment)
     {
         Map<String, Object> session = requireSession(userId, sessionId);
+        requireGeneratedReport(sessionId);
         // UC-12 步骤8：确认通过（HR 结论与评语随确认一同落库）
         reviewMapper.updateHrStatus(sessionId, HR_CONFIRMED,
                 recommendation == null ? 1 : recommendation, comment);
@@ -164,20 +169,32 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
             Integer recommendation, String comment, Boolean isFinal)
     {
         Map<String, Object> session = requireSession(userId, sessionId);
+        requireGeneratedReport(sessionId);
         if (dims == null || dims.isEmpty())
         {
             throw new ServiceException("调整的五维评分不能为空");
         }
         // UC-12 步骤8：调整后通过——重算综合分（五维平均，维度权重以评分卡配置为准）
+        Map<String, Object> normalizedDims = new LinkedHashMap<>();
         double total = 0;
-        for (Object value : dims.values())
+        for (Map.Entry<String, Object> entry : dims.entrySet())
         {
-            total += Double.parseDouble(String.valueOf(value));
+            String key = normalizeDimensionKey(entry.getKey());
+            if (!key.matches("\\d+"))
+            {
+                continue;
+            }
+            normalizedDims.put(key, entry.getValue());
+            total += Double.parseDouble(String.valueOf(entry.getValue()));
         }
-        double overall = round(total / dims.size());
+        if (normalizedDims.isEmpty())
+        {
+            throw new ServiceException("调整的五维评分不能为空");
+        }
+        double overall = round(total / normalizedDims.size());
         // 首次调整前留存 AI 原始评分，便于终审页对比，重复调整不覆盖首次快照
         reviewMapper.snapshotAiEvaluation(sessionId);
-        reviewMapper.updateDimensionScores(sessionId, JSON.toJSONString(dims), overall);
+        reviewMapper.updateDimensionScores(sessionId, JSON.toJSONString(normalizedDims), overall);
         reviewMapper.updateHrStatus(sessionId, HR_ADJUSTED,
                 recommendation == null ? 1 : recommendation,
                 comment == null || comment.isBlank() ? "调整后通过" : comment);
@@ -358,6 +375,61 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
             throw new ServiceException("面试记录不存在");
         }
         return session;
+    }
+
+    /** 只有评估行已落库后才允许确认或调整，避免空报告被终审。 */
+    private void requireGeneratedReport(Long sessionId)
+    {
+        Map<String, Object> detail = reviewMapper.selectReviewDetail(sessionId);
+        if (detail == null || detail.get("overallScore") == null)
+        {
+            throw new ServiceException("面试报告尚未生成，请等待生成完成或重新生成");
+        }
+    }
+
+    private String normalizeState(String state)
+    {
+        if (state == null || state.isBlank())
+        {
+            return null;
+        }
+        return switch (state.trim())
+        {
+            case "pending", "confirmed", "rejected" -> state.trim();
+            default -> null;
+        };
+    }
+
+    /** 兼容模型语义键与旧版 1-5 数字键，统一输出数字键给前端评分卡。 */
+    private Map<String, Object> normalizeDimensionKeys(Map<?, ?> raw)
+    {
+        Map<String, Object> normalized = new LinkedHashMap<>();
+        if (raw == null)
+        {
+            return normalized;
+        }
+        for (Map.Entry<?, ?> entry : raw.entrySet())
+        {
+            normalized.put(normalizeDimensionKey(String.valueOf(entry.getKey())), entry.getValue());
+        }
+        return normalized;
+    }
+
+    private String normalizeDimensionKey(String key)
+    {
+        if (key == null)
+        {
+            return "";
+        }
+        return switch (key.trim())
+        {
+            case "professional" -> "1";
+            case "communication" -> "2";
+            case "problemSolving" -> "3";
+            case "cultureFit" -> "4";
+            case "potential" -> "5";
+            default -> key.trim();
+        };
     }
 
     private Long resolveCompanyId(Long userId)

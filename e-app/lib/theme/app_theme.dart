@@ -53,6 +53,61 @@ void showCompactError(BuildContext context, String message) {
 }
 
 abstract final class AppColors {
+  static const memberBackground = Color(0xFFF7FAFF);
+  static const memberBorder = Color(0xFFEBF0F8);
+  static const memberSearch = Color(0xFFF0F4F9);
+  static const memberPurple = Color(0xFF8770F5);
+  // 部门详情的蓝色页头、环境光及统计卡。
+  static const departmentHeaderStart = Color(0xFF0960D5);
+  static const departmentHeaderEnd = Color(0xFF2C83FA);
+  static const departmentBackground = Color(0xFFEAF3FF);
+  static const departmentSky = Color(0xFFDDEBFF);
+  static const departmentStat = Color(0xFFE8F2FF);
+  static const departmentInk = Color(0xFF102A4D);
+  static const publishBackground = Color(0xFFEAF3FF);
+  static const publishField = Color(0xFFEDF3FC);
+  static const publishBorder = Color(0xFFD6E5FF);
+  static const publishBlueDeep = Color(0xFF174596);
+  static const profileBackground = Color(0xFFF3F7FF);
+  static const profileSky = Color(0xFFE4F0FF);
+  static const profileCardWave = Color(0xFFDFECFF);
+  // 消息中心的环境光、波纹与轻量分割线。
+  static const messagesBackground = Color(0xFFEEF6FF);
+  static const messagesSky = Color(0xFFDCEEFF);
+  static const messagesWave = Color(0xFFCEE4FF);
+  static const messagesDivider = Color(0xFFDCE9FC);
+  static const messagesDot = Color(0xFFD5E5FF);
+  static const messagesSystem = Color(0xFF13A89D);
+  static const messagesSystemSoft = Color(0xFFDCF5F3);
+  // 企业登录页的蓝白环境光与玻璃感表单。
+  static const loginBackground = Color(0xFFEDF5FF);
+  static const loginSky = Color(0xFFD5E7FF);
+  static const loginBorder = Color(0xFFCEDCF1);
+  static const loginBlue = Color(0xFF2878F0);
+  static const loginBlueLight = Color(0xFF5BA5FF);
+  static const loginInk = Color(0xFF0C2855);
+  // 首页独立色板，避免改变其他业务页面的既有语义色。
+  static const homePrimary = Color(0xFF2563EB);
+  static const homeBlue = Color(0xFF76A7FF);
+  static const homeBackground = Color(0xFFF6F8FC);
+  static const homeInk = Color(0xFF14223B);
+  static const homeMuted = Color(0xFF7C899E);
+  static const homeSubtle = Color(0xFFAAB5C5);
+  static const homeSalary = Color(0xFFF08A35);
+  static const homeSuccess = Color(0xFF20A779);
+  static const homeWarning = Color(0xFFF39A42);
+  static const homeBorder = Color(0xFFE8EDF5);
+  static const homeBlueSoft = Color(0xFFEDF3FF);
+  static const homeOrangeSoft = Color(0xFFFFEBD2);
+  static const homeGreenSoft = Color(0xFFDBF5E5);
+  static const homeSky = Color(0xFFE0EBFF);
+  static const homeSearchFill = Color(0xFFF0F3F8);
+  static const homeBlueDeep = Color(0xFF1648AF);
+  static const homePurpleSoft = Color(0xFFF0EAFF);
+  static const homeSalaryOrange = Color(0xFFF08A35);
+  static const jobsBackground = Color(0xFFF3F7FF);
+  static const jobsHot = Color(0xFFF34842);
+  static const jobsHotSoft = Color(0xFFFFEEEE);
   static const ink = Color(0xFF080808);
   static const brand = Color(0xFF1A3C6E);
   static const brandDeep = Color(0xFF102D53);

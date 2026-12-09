@@ -1,8 +1,14 @@
 package com.ruoyi.enterprise.service.impl;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +72,21 @@ public class OfferServiceImpl implements IOfferService
     /** 授权码掩码：前端回显与"保留原值"判断共用 */
     private static final String PASSWORD_MASK = "********";
 
+    /** 与数据库列长度一致，避免超长入参触发 500 */
+    private static final int MAX_SALARY_LENGTH = 50;
+
+    private static final int MAX_JOB_GRADE_LENGTH = 50;
+
+    private static final int MAX_BENEFITS_LENGTH = 500;
+
+    /** 撤回原因列长度（t_off_offer.ofr_withdraw_reason varchar(255)） */
+    private static final int MAX_WITHDRAW_REASON_LENGTH = 255;
+
+    /** 个人 SMTP 仅允许常用端口，防止被用于任意端口探测 */
+    private static final Set<Integer> ALLOWED_SMTP_PORTS = Set.of(25, 465, 587);
+
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
+
     @Autowired
     private OfferMapper offerMapper;
 
@@ -87,6 +108,7 @@ public class OfferServiceImpl implements IOfferService
     @Override
     public Map<String, Object> triggerOffer(Long userId, Long sessionId, Map<String, Object> body)
     {
+        Long companyId = resolveCompanyId(userId);
         Map<String, Object> session = offerMapper.selectSessionBase(sessionId);
         if (session == null)
         {
@@ -94,6 +116,17 @@ public class OfferServiceImpl implements IOfferService
         }
         Long candidateId = Long.valueOf(String.valueOf(session.get("candidateId")));
         Long positionId = Long.valueOf(String.valueOf(session.get("positionId")));
+        // 跨租户防护：场次关联的岗位与候选人必须属于当前登录企业
+        Map<String, Object> position = offerMapper.selectPositionBase(positionId);
+        if (position == null || !companyId.equals(toLong(position.get("companyId"))))
+        {
+            throw new ServiceException("岗位不存在或无权访问");
+        }
+        Map<String, Object> candidate = offerMapper.selectCandidateBase(candidateId);
+        if (candidate == null || !companyId.equals(toLong(candidate.get("companyId"))))
+        {
+            throw new ServiceException("候选人不存在或无权访问");
+        }
         // 幂等：同一场次已存在 Offer 则返回已有记录
         Map<String, Object> existing = offerMapper.selectOfferBySession(candidateId, positionId);
         if (existing != null)
@@ -109,9 +142,12 @@ public class OfferServiceImpl implements IOfferService
                 : String.valueOf(body.get("onboardDate"));
         String deadline = body == null || body.get("deadline") == null ? null
                 : String.valueOf(body.get("deadline"));
+        requireMaxLength(salaryOffer, MAX_SALARY_LENGTH, "薪资报价");
+        requireDate(onboardDate, "预计入职日期");
+        requireDateTime(deadline, "回复截止时间");
         // UC-12 步骤9：终面通过后生成录用意向书草稿，由 HR 补充薪资/入职信息后提交审批并发送
         offerMapper.insertOffer(candidateId, positionId, salaryOffer, onboardDate, deadline);
-        Long offerId = offerMapper.selectLastOffer(candidateId);
+        Long offerId = offerMapper.selectLastOffer(candidateId, positionId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("offerId", offerId);
         result.put("candidateId", candidateId);
@@ -124,6 +160,7 @@ public class OfferServiceImpl implements IOfferService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> startApproval(Long userId, Long offerId)
     {
         Map<String, Object> offer = requireOffer(userId, offerId);
@@ -137,7 +174,10 @@ public class OfferServiceImpl implements IOfferService
             offerMapper.insertApprovalNodeWithApprover(offerId, "企业负责人审批", 1, userId, 0);
         }
         offerMapper.updateOfferApprovalStatus(offerId, APPROVAL_RUNNING);
-        offerMapper.updateOfferStatus(offerId, OFR_APPROVING);
+        if (offerMapper.updateOfferStatus(offerId, OFR_APPROVING, OFR_DRAFT) != 1)
+        {
+            throw new ServiceException("Offer 状态已变化，请刷新后重试");
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("offerId", offerId);
         result.put("status", OFR_APPROVING);
@@ -147,6 +187,7 @@ public class OfferServiceImpl implements IOfferService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> approveOffer(Long userId, Long offerId, String comment)
     {
         Map<String, Object> offer = requireOffer(userId, offerId);
@@ -168,7 +209,10 @@ public class OfferServiceImpl implements IOfferService
         if (finished)
         {
             offerMapper.updateOfferApprovalStatus(offerId, APPROVAL_PASSED);
-            offerMapper.updateOfferStatus(offerId, OFR_DRAFT);
+            if (offerMapper.updateOfferStatus(offerId, OFR_DRAFT, OFR_APPROVING) != 1)
+            {
+                throw new ServiceException("Offer 状态已变化，请刷新后重试");
+            }
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("offerId", offerId);
@@ -180,6 +224,7 @@ public class OfferServiceImpl implements IOfferService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> rejectApproval(Long userId, Long offerId, String comment)
     {
         Map<String, Object> offer = requireOffer(userId, offerId);
@@ -199,7 +244,10 @@ public class OfferServiceImpl implements IOfferService
         offerMapper.updateApprovalNode(toLong(node.get("approvalId")), 2,
                 StringUtils.isEmpty(comment) ? "审批驳回" : comment);
         offerMapper.updateOfferApprovalStatus(offerId, APPROVAL_REJECTED);
-        offerMapper.updateOfferStatus(offerId, OFR_DRAFT);
+        if (offerMapper.updateOfferStatus(offerId, OFR_DRAFT, OFR_APPROVING) != 1)
+        {
+            throw new ServiceException("Offer 状态已变化，请刷新后重试");
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("offerId", offerId);
         result.put("status", OFR_DRAFT);
@@ -220,7 +268,11 @@ public class OfferServiceImpl implements IOfferService
         {
             throw new ServiceException("请填写撤回原因");
         }
-        offerMapper.updateOfferWithdraw(offerId, reason);
+        requireMaxLength(reason, MAX_WITHDRAW_REASON_LENGTH, "撤回原因");
+        if (offerMapper.updateOfferWithdraw(offerId, reason) != 1)
+        {
+            throw new ServiceException("Offer 状态已变化，请刷新后重试");
+        }
         // HR 撤销已发放 Offer → 投递未录用（原因 OFFER_CANCELLED，必须记录 HR 操作人）
         Long appId = applicationStatusMapper.selectAppId(toLong(offer.get("candidateId")),
                 toLong(offer.get("positionId")));
@@ -400,20 +452,32 @@ public class OfferServiceImpl implements IOfferService
             throw new ServiceException("岗位不存在或无权访问");
         }
         Map<String, Object> candidate = offerMapper.selectCandidateBase(candidateId);
-        if (candidate == null)
+        if (candidate == null || !companyId.equals(toLong(candidate.get("companyId"))))
         {
-            throw new ServiceException("候选人不存在");
+            throw new ServiceException("候选人不存在或无权访问");
+        }
+        if (offerMapper.countApplication(candidateId, positionId) == 0)
+        {
+            throw new ServiceException("候选人尚未投递该岗位");
         }
         String salaryOffer = str(body.get("salaryOffer"));
         if (StringUtils.isEmpty(salaryOffer))
         {
             throw new ServiceException("请填写薪资报价");
         }
-        offerMapper.insertOfferDraft(candidateId, positionId, salaryOffer, blankToNull(str(body.get("benefits"))),
-                blankToNull(str(body.get("jobGrade"))), blankToNull(str(body.get("onboardDate"))),
-                blankToNull(str(body.get("deadline"))));
+        String benefits = blankToNull(str(body.get("benefits")));
+        String jobGrade = blankToNull(str(body.get("jobGrade")));
+        String onboardDate = blankToNull(str(body.get("onboardDate")));
+        String deadline = blankToNull(str(body.get("deadline")));
+        requireMaxLength(salaryOffer, MAX_SALARY_LENGTH, "薪资报价");
+        requireMaxLength(jobGrade, MAX_JOB_GRADE_LENGTH, "职级");
+        requireMaxLength(benefits, MAX_BENEFITS_LENGTH, "福利说明");
+        requireDate(onboardDate, "预计入职日期");
+        requireDateTime(deadline, "回复截止时间");
+        offerMapper.insertOfferDraft(candidateId, positionId, salaryOffer, benefits, jobGrade,
+                onboardDate, deadline);
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("offerId", offerMapper.selectLastOffer(candidateId));
+        result.put("offerId", offerMapper.selectLastOffer(candidateId, positionId));
         result.put("candidateName", candidate.get("candidateName"));
         result.put("positionTitle", position.get("positionTitle"));
         result.put("status", OFR_DRAFT);
@@ -496,7 +560,10 @@ public class OfferServiceImpl implements IOfferService
         {
             throw new ServiceException("录用意向书发送失败，请检查邮箱配置后重试；Offer 仍为草稿，未标记已发送");
         }
-        offerMapper.updateOfferSent(offerId);
+        if (offerMapper.updateOfferSent(offerId) != 1)
+        {
+            throw new ServiceException("Offer 状态已变化，请刷新后重试");
+        }
         offerMapper.insertSendNode(offerId, userId);
         // 兜底：候选人仍处于面试中（如手动创建 Offer）时同步进入「待发 Offer」（tal_status 独立维度）
         talStatusService.change(toLong(offer.get("candidateId")), TalStatusService.TAL_PENDING_OFFER,
@@ -544,9 +611,10 @@ public class OfferServiceImpl implements IOfferService
         {
             throw new ServiceException("请填写 SMTP 服务器与认证账号");
         }
-        if (smtpPort == null || smtpPort <= 0 || smtpPort > 65535)
+        requireSafeSmtpHost(smtpHost);
+        if (smtpPort == null || !ALLOWED_SMTP_PORTS.contains(smtpPort))
         {
-            throw new ServiceException("请填写有效的 SMTP 端口（1-65535）");
+            throw new ServiceException("SMTP 端口仅支持 25、465、587");
         }
         Integer ssl = body == null ? null : toInt(body.get("ssl"));
         int sslFlag = ssl != null && ssl == 0 ? 0 : 1;
@@ -577,11 +645,73 @@ public class OfferServiceImpl implements IOfferService
         return offerMapper.selectCandidateOptions(resolveCompanyId(userId));
     }
 
-    /** 解析当前用户绑定企业ID（未绑定回落到默认企业 1，与项目其他企业端模块口径一致） */
+    /** 解析当前用户绑定企业ID（未绑定企业直接拒绝，避免跨租户回落到默认企业） */
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = offerMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
+    }
+
+    /** 文本字段长度校验，与数据库列长度保持一致 */
+    private void requireMaxLength(String value, int maxLength, String label)
+    {
+        if (StringUtils.isNotEmpty(value) && value.length() > maxLength)
+        {
+            throw new ServiceException(label + "不能超过" + maxLength + "个字符");
+        }
+    }
+
+    /** 日期字段校验（yyyy-MM-dd），允许为空 */
+    private void requireDate(String value, String label)
+    {
+        if (StringUtils.isEmpty(value))
+        {
+            return;
+        }
+        try
+        {
+            LocalDate.parse(value, DATE_FORMATTER);
+        }
+        catch (DateTimeParseException e)
+        {
+            throw new ServiceException(label + "格式不正确，应为 yyyy-MM-dd");
+        }
+    }
+
+    /** 日期时间字段校验（yyyy-MM-dd HH:mm[:ss]），允许为空 */
+    private void requireDateTime(String value, String label)
+    {
+        if (StringUtils.isEmpty(value))
+        {
+            return;
+        }
+        try
+        {
+            LocalDateTime.parse(value.trim().replace(' ', 'T'));
+        }
+        catch (DateTimeParseException e)
+        {
+            throw new ServiceException(label + "格式不正确，应为 yyyy-MM-dd HH:mm");
+        }
+    }
+
+    /** 个人 SMTP 主机限制：禁止协议/路径/空白与回环、链路本地地址 */
+    private void requireSafeSmtpHost(String smtpHost)
+    {
+        String host = smtpHost.trim().toLowerCase(Locale.ROOT);
+        if (host.contains("://") || host.contains("/") || host.contains("\\") || host.contains(" "))
+        {
+            throw new ServiceException("SMTP 服务器地址不合法，请填写主机名或 IP");
+        }
+        if ("localhost".equals(host) || "0.0.0.0".equals(host) || "::1".equals(host)
+                || host.startsWith("127.") || host.startsWith("169.254."))
+        {
+            throw new ServiceException("SMTP 服务器地址不允许使用本机或链路本地地址");
+        }
     }
 
     /**

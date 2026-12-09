@@ -33,14 +33,14 @@ void main() {
       expect(movingX, lessThan(draggedX));
       expect(movingX, greaterThan(4));
       await tester.pumpAndSettle();
-      expect(tester.getRect(orb).left, closeTo(4, 0.1));
+      expect(tester.getRect(orb).left, closeTo(14, 0.1));
       final rightGesture = await tester.startGesture(tester.getCenter(orb));
       await rightGesture.moveBy(const Offset(170, 0));
       await tester.pump(const Duration(milliseconds: 16));
       final draggedY = tester.getRect(orb).top;
       await rightGesture.up();
       await tester.pumpAndSettle();
-      expect(tester.getRect(orb).right, closeTo(316, 0.1));
+      expect(tester.getRect(orb).right, closeTo(306, 0.1));
       expect(tester.getRect(orb).top, closeTo(draggedY, 0.1));
     },
   );

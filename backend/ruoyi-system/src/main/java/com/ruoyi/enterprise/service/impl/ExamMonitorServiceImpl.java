@@ -2,6 +2,7 @@ package com.ruoyi.enterprise.service.impl;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.PageUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.enterprise.mapper.ExamMonitorMapper;
 import com.ruoyi.enterprise.service.IExamMonitorService;
@@ -120,7 +122,7 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         result.put("url", livekitUrlFor(clientHost));
         result.put("token", issueExamToken(room, "exam-sub-" + recordId, true));
         result.put("identity", "exam-sub-" + recordId);
-        result.put("candidateName", record.get("candidateName"));
+        result.put("candidateName", maskName(asString(record.get("candidateName"))));
         result.put("paperName", record.get("paperName"));
         return result;
     }
@@ -161,12 +163,75 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
     }
 
     @Override
+    public List<Map<String, Object>> overview(Long userId, String examState, String keyword,
+            Integer pageNum, Integer pageSize)
+    {
+        Long companyId = resolveCompanyId(userId);
+        String state = normalizeExamState(examState);
+        String kw = StringUtils.isEmpty(keyword) ? null : keyword.trim();
+        PageUtils.startPage(pageNum, pageSize);
+        List<Map<String, Object>> list = examMonitorMapper.selectOverview(companyId, state, kw);
+        for (Map<String, Object> row : list)
+        {
+            LocalDateTime startAt = asTime(row.get("startAt"));
+            LocalDateTime deadlineAt = asTime(row.get("deadlineAt"));
+            LocalDateTime heartbeat = asTime(row.get("subHeartbeatAt"));
+            row.put("startAt", formatTime(startAt));
+            row.put("deadlineAt", formatTime(deadlineAt));
+            row.put("subHeartbeatAt", formatTime(heartbeat));
+            row.putIfAbsent("recordId", null);
+            row.putIfAbsent("applicationId", null);
+            row.putIfAbsent("score", null);
+            row.put("subOnline", isSubOnline(asInt(row.get("subStatus")), heartbeat));
+            row.put("overdue", asInt(row.get("overdue")) == 1);
+            // 屏幕共享：仅进行中且共享中为 true；录制状态保留 null（未录制）/0/1/2
+            row.put("screenShareOnline", "ongoing".equals(String.valueOf(row.get("examState")))
+                    && asInt(row.get("screenShareStatus")) == 1);
+            Object recRaw = row.get("recordingStatus");
+            row.put("recordingStatus", recRaw == null ? null : asInt(recRaw));
+        }
+        return list;
+    }
+
+    @Override
+    public Map<String, Object> scheduleStatus(Long userId, Long scheduleId, Long candidateUserId)
+    {
+        if (scheduleId == null)
+        {
+            return null;
+        }
+        Long companyId = resolveCompanyId(userId);
+        Map<String, Object> info = examMonitorMapper.selectScheduleInfo(companyId, scheduleId);
+        if (info == null)
+        {
+            return null;
+        }
+        Map<String, Object> row = new LinkedHashMap<>(info);
+        if (candidateUserId != null)
+        {
+            Map<String, Object> record = examMonitorMapper.selectLatestRecordBySchedule(
+                    companyId, scheduleId, candidateUserId);
+            if (record != null)
+            {
+                row.putAll(record);
+                row.put("subOnline", isSubOnline(asInt(record.get("subStatus")), asTime(record.get("subHeartbeatAt"))));
+            }
+        }
+        return row;
+    }
+
+    @Override
     public Map<String, Object> proctorToken(Long userId, Long recordId)
     {
         Map<String, Object> record = examMonitorMapper.selectRecordForMonitor(recordId);
         if (record == null || !resolveCompanyId(userId).equals(asLong(record.get("companyId"))))
         {
             throw new ServiceException("考试记录不存在或无权访问");
+        }
+        int status = asInt(record.get("status"));
+        if (status != 0 && status != 1)
+        {
+            throw new ServiceException("考试已结束，无法进入监考");
         }
         String room = roomOf(recordId);
         String identity = "exam-proctor-" + userId;
@@ -175,6 +240,8 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         result.put("url", livekitUrl);
         result.put("token", issueExamToken(room, identity, false));
         result.put("identity", identity);
+        result.put("talId", record.get("talId"));
+        result.put("scheduleId", record.get("scheduleId"));
         result.put("candidateName", record.get("candidateName"));
         result.put("positionTitle", record.get("positionTitle"));
         result.put("paperName", record.get("paperName"));
@@ -210,7 +277,8 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
             throw new ServiceException("副机位链接无效");
         }
         String stored = asString(record.get("subToken"));
-        if (StringUtils.isEmpty(stored) || !stored.equals(code))
+        if (StringUtils.isEmpty(stored) || StringUtils.isEmpty(code)
+                || !MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), code.getBytes(StandardCharsets.UTF_8)))
         {
             throw new ServiceException("副机位接入码无效");
         }
@@ -333,16 +401,50 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
         }
     }
 
+    /** 候选人姓名脱敏：保留首字符，其余以 * 替代 */
+    private String maskName(String name)
+    {
+        if (StringUtils.isEmpty(name))
+        {
+            return name;
+        }
+        return name.substring(0, 1) + "**";
+    }
+
+    /** 总览状态筛选：空或 all 不过滤，其余仅接受四类卡片状态 */
+    private String normalizeExamState(String examState)
+    {
+        String state = StringUtils.isEmpty(examState) ? "all" : examState.trim().toLowerCase();
+        if (!"all".equals(state) && !"pending".equals(state) && !"ongoing".equals(state)
+                && !"finished".equals(state) && !"cancelled".equals(state))
+        {
+            throw new ServiceException("考试状态筛选不合法");
+        }
+        return state;
+    }
+
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = dashboardMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
     }
 
     // ==================== 工具 ====================
 
     private LocalDateTime asTime(Object value)
     {
+        if (value instanceof LocalDateTime)
+        {
+            return (LocalDateTime) value;
+        }
+        if (value instanceof java.sql.Timestamp)
+        {
+            return ((java.sql.Timestamp) value).toLocalDateTime();
+        }
         String s = asString(value);
         if (s == null)
         {
@@ -393,5 +495,10 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
     private String asString(Object v)
     {
         return v == null ? null : String.valueOf(v).trim();
+    }
+
+    private String formatTime(LocalDateTime time)
+    {
+        return time == null ? null : TIME_FORMAT.format(time);
     }
 }

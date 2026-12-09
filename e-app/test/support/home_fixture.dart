@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:enterprise_recruiter/core/network/api_exception.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/home_data_source.dart';
 import 'package:enterprise_recruiter/features/enterprise/dashboard/home_models.dart';
+import 'package:enterprise_recruiter/features/enterprise/dashboard/models/home_activity.dart';
 
 class HomeFixture extends HomeDataSource {
   final failures = <String>{};
@@ -10,6 +11,28 @@ class HomeFixture extends HomeDataSource {
   int unread = 4;
   int interviewCalls = 0;
   int calendarCalls = 0;
+  int todayCalls = 0;
+  List<HomeActivityBrief> briefs = [];
+
+  @override
+  Future<HomeTodayOverview> loadToday() async {
+    todayCalls++;
+    check('today');
+    return HomeTodayOverview(
+      date: now,
+      asOf: now,
+      metrics: {
+        HomeActivityKind.application: const HomeTodayMetric(0, 0),
+        HomeActivityKind.interview: HomeTodayMetric(empty ? 0 : 4, 0),
+        HomeActivityKind.position: HomeTodayMetric(empty ? 0 : 2, 0),
+      },
+      briefs: empty ? [] : briefs,
+    );
+  }
+
+  @override
+  Future<HomeActivityPageData> loadActivities({String? cursor}) async =>
+      HomeActivityPageData(briefs.map((brief) => brief.latest).toList());
   final calendarDates = <DateTime>[];
   Completer<HomePageSlice<HomeInterview>>? pendingInterviews;
   @override
@@ -92,6 +115,13 @@ class HomeFixture extends HomeDataSource {
             );
           });
   }
+
+  @override
+  Future<HomePageSlice<HomeInterview>> loadSchedule({
+    int page = 1,
+    DateTime? from,
+    DateTime? to,
+  }) => loadInterviews(page: page, from: from);
 
   @override
   Future<HomePageSlice<HomeInterview>> loadInterviews({

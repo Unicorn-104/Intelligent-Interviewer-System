@@ -67,9 +67,13 @@ public class ResumePdfStorage
     {
         if (S3FileStorage.isReference(reference))
         {
-            validateReference(userId, S3FileStorage.key(reference));
-            if (objectStorage == null) throw new ServiceException("对象存储未配置");
-            return objectStorage.read(reference, properties.getMaxSizeMb() * 1024 * 1024);
+            String key = S3FileStorage.key(reference);
+            validateReference(userId, key);
+            if (objectStorage != null && objectStorage.enabled())
+            {
+                return objectStorage.read(reference, properties.getMaxSizeMb() * 1024 * 1024);
+            }
+            return new FileSystemResource(read(userId, key));
         }
         return new FileSystemResource(read(userId, reference));
     }

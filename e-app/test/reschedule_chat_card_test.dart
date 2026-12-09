@@ -29,6 +29,34 @@ class CardMessageSource extends MessageDataSource {
   @override
   Future<List<ConversationMessage>> loadMessages(int id) async => messages;
   @override
+  Future<ConversationPage> loadMessagePage(
+    int id, {
+    int? beforeId,
+    int? afterId,
+    int size = 30,
+  }) async {
+    if (beforeId != null) {
+      final older = messages.where((row) => row.id < beforeId).toList();
+      return ConversationPage(
+        items: older.length > size ? older.sublist(older.length - size) : older,
+        hasMore: older.length > size,
+      );
+    }
+    if (afterId != null) {
+      return ConversationPage(
+        items: messages.where((row) => row.id > afterId).take(size).toList(),
+        hasMore: false,
+      );
+    }
+    return ConversationPage(
+      items: messages.length > size
+          ? messages.sublist(messages.length - size)
+          : messages,
+      hasMore: messages.length > size,
+    );
+  }
+
+  @override
   Future<void> readSession(int id) async {}
   @override
   Future<List<ChatQuickReply>> loadQuickReplies() async => [];
@@ -56,6 +84,7 @@ Map<String, dynamic> requestData({String status = 'pending'}) => {
   'newEndTime': '2099-01-03 10:45:00',
   'reason': '合成申请原因',
   'status': status,
+  'source': 'candidate',
   'requestedAt': '2026-10-26 09:00:00',
   if (status != 'pending') 'reviewNote': '合成审批说明',
 };

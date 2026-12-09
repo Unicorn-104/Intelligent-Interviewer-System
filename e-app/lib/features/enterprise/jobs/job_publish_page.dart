@@ -15,6 +15,8 @@ import 'widgets/jd_document_import_card.dart';
 import 'widgets/jd_import_review_sheet.dart';
 import 'widgets/job_publish_select_sheets.dart';
 import 'widgets/job_publish_workflow.dart';
+import 'widgets/job_publish_visuals.dart';
+import 'widgets/job_publish_field_row.dart';
 
 typedef JdDocumentParser = Future<JdImportDraft> Function(
   JdPickedDocument document, {
@@ -437,7 +439,9 @@ class _JobPublishPageState extends State<JobPublishPage> {
       _importError = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(duration: const Duration(milliseconds: 1500),
+      SnackBar(
+        duration: const Duration(milliseconds: 1500),
+        margin: const EdgeInsets.all(12),
         content: Text(
           patch.isEmpty ? '内容与当前表单一致，未覆盖任何字段' : '草稿已回填，请核对必填项后预览发布',
         ),
@@ -692,6 +696,11 @@ class _JobPublishPageState extends State<JobPublishPage> {
     final stage = existing == null
         ? JobPublishStageDraft(_nextStageId++)
         : JobPublishStageDraft.copy(existing);
+    if (existing == null && _stages.isEmpty) {
+      stage
+        ..type = 1
+        ..name.text = jobPublishStageDefaultName(1);
+    }
     _allStages.add(stage);
     setState(() => _stageEditorOpen = true);
     try {
@@ -738,22 +747,24 @@ class _JobPublishPageState extends State<JobPublishPage> {
               ? null
               : () => _editStage(),
           child: Container(
-            height: 56,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.interactive.withValues(alpha: .4)),
+              border: Border.all(
+                color: AppColors.interactive.withValues(alpha: .4),
+              ),
             ),
             child: Row(
               children: [
                 Container(
-                  width: 32,
-                  height: 32,
+                  width: 26,
+                  height: 26,
                   decoration: const BoxDecoration(
                     color: AppColors.interactive,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.add, size: 20, color: Colors.white),
+                  child: const Icon(Icons.add, size: 19, color: Colors.white),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -825,57 +836,40 @@ class _JobPublishPageState extends State<JobPublishPage> {
     return null;
   }
 
-  InputDecoration _decoration(
-    String label, {
+  InputDecoration _decoration({
     String? hint,
-    IconData? icon,
     Widget? suffixIcon,
     bool showCounter = false,
-  }) {
-    final required = label.trimRight().endsWith('*');
-    final star = required ? label.lastIndexOf('*') : -1;
-    return InputDecoration(
-    labelText: required ? null : label,
-    label: required
-        ? Text.rich(
-            TextSpan(
-              text: label.substring(0, star),
-              children: [
-                TextSpan(
-                  text: '*',
-                  style: const TextStyle(color: AppColors.error),
-                ),
-              ],
-            ),
-          )
-        : null,
+  }) => InputDecoration(
     hintText: hint,
     hintStyle: const TextStyle(
-      color: AppColors.textMuted,
-      fontSize: 13,
-      height: 1.35,
+      color: AppColors.homeSubtle,
+      fontSize: 12,
+      height: 1.4,
     ),
-    alignLabelWithHint: true,
-    prefixIcon: icon == null ? null : Icon(icon, size: 20),
     suffixIcon: suffixIcon,
+    suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
     counterText: showCounter ? null : '',
-    errorMaxLines: 2,
+    counterStyle: const TextStyle(color: AppColors.textMuted, fontSize: 10),
+    errorMaxLines: 3,
+    errorStyle: const TextStyle(fontSize: 11),
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
     filled: true,
-    fillColor: AppColors.fieldBackground,
+    fillColor: AppColors.publishField,
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       borderSide: BorderSide.none,
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       borderSide: BorderSide.none,
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: const BorderSide(color: AppColors.interactive, width: 1.5),
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AppColors.interactive, width: 1.2),
     ),
-    );
-  }
+  );
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -885,191 +879,120 @@ class _JobPublishPageState extends State<JobPublishPage> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _leave();
     },
-    child: Scaffold(
-      backgroundColor: AppColors.pageBackground,
-      appBar: AppBar(
-        backgroundColor: AppColors.pageBackground,
-        leading: IconButton(
-          onPressed: _needsListCheck
-              ? () => Navigator.pop(context, 0)
-              : _saving
-              ? null
-              : _leave,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: Text(
-          _preview
-              ? (_editing ? '预览修改' : '预览岗位')
-              : (_editing ? '编辑岗位' : '发布岗位'),
-        ),
-        actions: [
-          if (!_loading && _company != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 20),
-              child: Center(
-                child: Text(
-                  _preview ? '2 / 2' : '1 / 2',
-                  style: const TextStyle(color: AppColors.muted),
+    child: JobPublishBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: AppColors.brandDeep,
+          systemOverlayStyle: const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+          ),
+          leading: IconButton(
+            onPressed: _needsListCheck
+                ? () => Navigator.pop(context, 0)
+                : _saving
+                ? null
+                : _leave,
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          title: Text(
+            _preview
+                ? (_editing ? '预览修改' : '预览岗位')
+                : (_editing ? '编辑岗位' : '发布岗位'),
+          ),
+          actions: [
+            if (!_loading && _company != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 20),
+                child: Center(
+                  child: Text(
+                    _preview ? '2 / 2' : '1 / 2',
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
                 ),
               ),
-            ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _company == null
-          ? PageMessage(
-              icon: Icons.business_outlined,
-              title: _editing ? '暂时无法编辑岗位' : '暂时无法发布岗位',
-              message: _error ?? '请确认企业绑定状态',
-              actionLabel: '重试',
-              onAction: _loadOptions,
-            )
-          : Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _hero(),
-                      const SizedBox(height: 20),
-                      if (_preview)
-                        ..._previewContent()
-                      else ...[
-                        JdDocumentImportCard(
-                          phase: _importPhase,
-                          filename: _importFilename,
-                          error: _importError,
-                          sentBytes: _sentBytes,
-                          totalBytes: _totalBytes,
-                          hasDraft: _importDraft != null,
-                          applied: _draftApplied,
-                          enabled:
-                              !_saving && !_reviewOpen && !_stageEditorOpen,
-                          onImport: _startImport,
-                          onRetry: _retryDocument == null
-                              ? null
-                              : () => _startImport(retry: true),
-                          onReview: _reviewDraft,
-                        ),
+          ],
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _company == null
+            ? PageMessage(
+                icon: Icons.business_outlined,
+                title: _editing ? '暂时无法编辑岗位' : '暂时无法发布岗位',
+                message: _error ?? '请确认企业绑定状态',
+                actionLabel: '重试',
+                onAction: _loadOptions,
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _hero(),
                         const SizedBox(height: 12),
-                        if (!_editing) _workflowEditor(),
-                        const SizedBox(height: 20),
-                        _form(),
-                      ],
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              _error!,
-                              style: const TextStyle(color: AppColors.red),
+                        if (_preview)
+                          ..._previewContent()
+                        else ...[
+                          JdDocumentImportCard(
+                            phase: _importPhase,
+                            filename: _importFilename,
+                            error: _importError,
+                            sentBytes: _sentBytes,
+                            totalBytes: _totalBytes,
+                            hasDraft: _importDraft != null,
+                            applied: _draftApplied,
+                            enabled:
+                                !_saving && !_reviewOpen && !_stageEditorOpen,
+                            onImport: _startImport,
+                            onRetry: _retryDocument == null
+                                ? null
+                                : () => _startImport(retry: true),
+                            onReview: _reviewDraft,
+                          ),
+                          const SizedBox(height: 12),
+                          if (!_editing) _workflowEditor(),
+                          const SizedBox(height: 12),
+                          _form(),
+                        ],
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _error!,
+                                style: const TextStyle(color: AppColors.red),
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-      bottomNavigationBar:
-          _loading || _company == null || _reviewOpen || _stageEditorOpen
-          ? null
-          : _footer(),
-    ),
-  );
-
-  Widget _hero() => Container(
-    padding: const EdgeInsets.all(22),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(16),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [AppColors.brandDeep, AppColors.interactive],
-      ),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x222B7FFF),
-          blurRadius: 18,
-          offset: Offset(0, 6),
-        ),
-      ],
-    ),
-    child: Stack(
-      children: [
-        Positioned(
-          right: -18,
-          bottom: -22,
-          child: Icon(
-            Icons.apartment_rounded,
-            size: 130,
-            color: AppColors.canvas.withValues(alpha: 0.1),
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.canvas.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.business_outlined,
-                    color: AppColors.canvas,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    '${_company!['name']}',
-                    style: const TextStyle(
-                      color: AppColors.canvas,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Text(
-              _editing
-                  ? '完善岗位信息'
-                  : (_preview ? '好的岗位，值得被看见' : '让合适的人才找到你'),
-              style: const TextStyle(
-                color: AppColors.canvas,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _editing
-                  ? '修改职位信息，清晰表达团队的期待。'
-                  : (_preview
-                        ? '确认信息后发布，岗位将进入招聘中状态。'
-                        : '完善职位信息，清晰表达团队的期待。'),
-              style: TextStyle(
-                color: AppColors.canvas.withValues(alpha: 0.9),
-                fontSize: 13,
-                height: 1.6,
-              ),
-            ),
-          ],
-        ),
-      ],
+        bottomNavigationBar:
+            _loading || _company == null || _reviewOpen || _stageEditorOpen
+            ? null
+            : _footer(),
+      ),
     ),
+  );
+
+  Widget _hero() => JobPublishHero(
+    company: '${_company!['name']}',
+    title: _editing ? '完善岗位信息' : (_preview ? '好的岗位，值得被看见' : '让合适的人才找到你'),
+    subtitle: _editing
+        ? '修改职位信息，清晰表达团队的期待。'
+        : (_preview ? '确认信息后发布，岗位将进入招聘中状态。' : '完善职位信息，清晰表达团队的期待。'),
   );
 
   Widget _section(
@@ -1077,83 +1000,36 @@ class _JobPublishPageState extends State<JobPublishPage> {
     String title,
     String subtitle,
     List<Widget> children,
-  ) => Container(
-    margin: const EdgeInsets.only(bottom: 14),
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: AppColors.canvas,
-      borderRadius: BorderRadius.circular(16),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x12152B49),
-          blurRadius: 16,
-          offset: Offset(0, 4),
-        ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.interactiveSoft,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                number,
-                style: const TextStyle(
-                  color: AppColors.interactive,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: AppColors.brand,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (subtitle.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 12,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 20),
-        ] else
-          const SizedBox(height: 14),
-        ...children,
-      ],
-    ),
+  ) => JobPublishSection(
+    number: number,
+    title: title,
+    subtitle: subtitle,
+    children: children,
   );
 
-  Widget _pair(Widget left, Widget right) => LayoutBuilder(
-    builder: (context, constraints) => constraints.maxWidth < 360
-        ? Column(children: [left, const SizedBox(height: 16), right])
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: left),
-              const SizedBox(width: 16),
-              Expanded(child: right),
-            ],
-          ),
+  Widget _field(
+    String label,
+    IconData icon,
+    Widget child, {
+    bool multiline = false,
+  }) => JobPublishFieldRow(
+    label: label,
+    icon: icon,
+    multiline: multiline,
+    child: child,
+  );
+
+  static const _inputStyle = TextStyle(
+    color: AppColors.brandDeep,
+    fontSize: 13,
+    height: 1.4,
+  );
+  TextStyle get _selectStyle =>
+      Theme.of(context).textTheme.bodyMedium!.merge(_inputStyle);
+  static const _selectArrow = Icon(
+    Icons.keyboard_arrow_down_rounded,
+    size: 20,
+    color: AppColors.textSecondary,
   );
 
   Widget _form() => Form(
@@ -1164,51 +1040,52 @@ class _JobPublishPageState extends State<JobPublishPage> {
     child: Column(
       children: [
         _section('01', '基本信息', '带 * 的信息为必填，帮助候选人快速了解岗位', [
-          TextFormField(
-            key: const Key('job-title'),
-            controller: _title,
-            maxLength: 100,
-            textInputAction: TextInputAction.next,
-            decoration: _decoration(
-              '岗位名称 *',
-              hint: '请输入岗位名称',
-              icon: Icons.work_outline,
+          _field(
+            '岗位名称 *',
+            Icons.work_outline_rounded,
+            TextFormField(
+              key: const Key('job-title'),
+              controller: _title,
+              maxLength: 100,
+              style: _inputStyle,
+              textInputAction: TextInputAction.next,
+              decoration: _decoration(hint: '请输入岗位名称'),
+              validator: (value) => _required(value, '岗位名称'),
             ),
-            validator: (value) => _required(value, '岗位名称'),
           ),
-          const SizedBox(height: 16),
-          TextFormField(
-            key: const Key('job-department'),
-            controller: _department,
-            readOnly: true,
-            onTap: _pickDepartment,
-            decoration: _decoration(
-              '所属部门 *',
-              hint: '请选择所属部门',
-              icon: Icons.apartment_outlined,
-              suffixIcon: const Icon(
-                Icons.keyboard_arrow_down,
-                color: AppColors.textMuted,
+          const SizedBox(height: 9),
+          _field(
+            '所属部门 *',
+            Icons.apartment_outlined,
+            TextFormField(
+              key: const Key('job-department'),
+              controller: _department,
+              readOnly: true,
+              style: _inputStyle,
+              onTap: _pickDepartment,
+              decoration: _decoration(
+                hint: '请选择所属部门',
+                suffixIcon: _selectArrow,
               ),
+              validator: (value) => _required(value, '所属部门'),
             ),
-            validator: (value) => _required(value, '所属部门'),
           ),
-          const SizedBox(height: 16),
-          TextFormField(
-            key: const Key('job-city'),
-            controller: _city,
-            readOnly: true,
-            onTap: _pickCity,
-            decoration: _decoration(
-              '工作城市 *',
-              hint: '请选择工作城市',
-              icon: Icons.location_on_outlined,
-              suffixIcon: const Icon(
-                Icons.keyboard_arrow_down,
-                color: AppColors.textMuted,
+          const SizedBox(height: 9),
+          _field(
+            '工作城市 *',
+            Icons.location_on_outlined,
+            TextFormField(
+              key: const Key('job-city'),
+              controller: _city,
+              readOnly: true,
+              style: _inputStyle,
+              onTap: _pickCity,
+              decoration: _decoration(
+                hint: '请选择工作城市',
+                suffixIcon: _selectArrow,
               ),
+              validator: (value) => _required(value, '工作城市'),
             ),
-            validator: (value) => _required(value, '工作城市'),
           ),
         ]),
         _section('02', '薪资与任职条件', '月薪单位为人民币元，面议时无需填写薪资范围', [
@@ -1216,8 +1093,15 @@ class _JobPublishPageState extends State<JobPublishPage> {
             color: Colors.transparent,
             child: SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              title: const Text('薪资面议'),
-              subtitle: const Text('开启后，候选人将看到“面议”'),
+              visualDensity: VisualDensity.compact,
+              title: const Text(
+                '薪资面议',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              ),
+              subtitle: const Text(
+                '开启后，候选人将看到“面议”',
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
               value: _negotiable,
               activeThumbColor: AppColors.interactive,
               activeTrackColor: AppColors.interactiveSoft,
@@ -1228,63 +1112,84 @@ class _JobPublishPageState extends State<JobPublishPage> {
             ),
           ),
           if (!_negotiable) ...[
-            const SizedBox(height: 12),
-            _pair(
+            const SizedBox(height: 8),
+            _field(
+              '最低月薪 *',
+              Icons.savings_outlined,
               TextFormField(
                 key: const Key('job-salary-min'),
                 controller: _salaryMin,
+                style: _inputStyle,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                 ],
-                decoration: _decoration('最低月薪 *', hint: '例如：15000'),
+                decoration: _decoration(hint: '例如：15000'),
                 validator: (value) => _salary(value),
               ),
+            ),
+            const SizedBox(height: 9),
+            _field(
+              '最高月薪 *',
+              Icons.savings_outlined,
               TextFormField(
                 key: const Key('job-salary-max'),
                 controller: _salaryMax,
+                style: _inputStyle,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                 ],
-                decoration: _decoration('最高月薪 *', hint: '例如：25000'),
+                decoration: _decoration(hint: '例如：25000'),
                 validator: (value) => _salary(value, upper: true),
               ),
             ),
           ],
-          const SizedBox(height: 20),
-          DropdownButtonFormField<String>(
-            key: ValueKey('job-experience-$_formImportRevision'),
-            initialValue: _experience,
-            isExpanded: true,
-            borderRadius: BorderRadius.circular(10),
-            dropdownColor: AppColors.canvas,
-            decoration: _decoration('经验要求'),
-            items: {..._experiences, _experience}
-                .map((item) => DropdownMenuItem(value: item, child: Text(item)))
-                .toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  _experience = value;
-                  _dirty = true;
-                });
-              }
-            },
+          const SizedBox(height: 9),
+          _field(
+            '经验要求',
+            Icons.school_outlined,
+            DropdownButtonFormField<String>(
+              key: ValueKey('job-experience-$_formImportRevision'),
+              initialValue: _experience,
+              style: _selectStyle,
+              isExpanded: true,
+              icon: _selectArrow,
+              borderRadius: BorderRadius.circular(10),
+              dropdownColor: AppColors.canvas,
+              decoration: _decoration(),
+              items: {..._experiences, _experience}
+                  .map(
+                    (item) => DropdownMenuItem(value: item, child: Text(item)),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() {
+                    _experience = value;
+                    _dirty = true;
+                  });
+                }
+              },
+            ),
           ),
-          const SizedBox(height: 16),
-          _pair(
+          const SizedBox(height: 9),
+          _field(
+            '学历要求',
+            Icons.school_outlined,
             DropdownButtonFormField<int>(
               key: ValueKey('job-education-$_formImportRevision'),
               initialValue: _education,
+              style: _selectStyle,
               isExpanded: true,
+              icon: _selectArrow,
               borderRadius: BorderRadius.circular(10),
               dropdownColor: AppColors.canvas,
-              decoration: _decoration('学历要求'),
+              decoration: _decoration(),
               items: _educationLabels.entries
                   .map(
                     (item) => DropdownMenuItem(
@@ -1302,13 +1207,20 @@ class _JobPublishPageState extends State<JobPublishPage> {
                 }
               },
             ),
+          ),
+          const SizedBox(height: 9),
+          _field(
+            '工作性质',
+            Icons.badge_outlined,
             DropdownButtonFormField<int>(
               key: ValueKey('job-type-$_formImportRevision'),
               initialValue: _jobType,
+              style: _selectStyle,
               isExpanded: true,
+              icon: _selectArrow,
               borderRadius: BorderRadius.circular(10),
               dropdownColor: AppColors.canvas,
-              decoration: _decoration('工作性质'),
+              decoration: _decoration(),
               items: _jobTypeLabels.entries
                   .map(
                     (item) => DropdownMenuItem(
@@ -1329,32 +1241,36 @@ class _JobPublishPageState extends State<JobPublishPage> {
           ),
         ]),
         _section('03', '岗位描述', '每行一条，清晰的职责和要求能帮助双方更好地匹配', [
-          TextFormField(
-            key: const Key('job-responsibilities'),
-            controller: _responsibilities,
-            minLines: 5,
-            maxLines: 10,
-            maxLength: 10000,
-            decoration: _decoration(
-              '工作职责 *',
-              hint: '这个岗位主要负责哪些工作？\n请按实际职责逐行填写',
-              showCounter: true,
+          _field(
+            '工作职责 *',
+            Icons.format_list_bulleted_rounded,
+            TextFormField(
+              key: const Key('job-responsibilities'),
+              controller: _responsibilities,
+              minLines: 4,
+              maxLines: 10,
+              maxLength: 10000,
+              style: _inputStyle,
+              decoration: _decoration(hint: '请按实际职责逐行填写', showCounter: true),
+              validator: (value) => _description(value, '工作职责'),
             ),
-            validator: (value) => _description(value, '工作职责'),
+            multiline: true,
           ),
-          const SizedBox(height: 20),
-          TextFormField(
-            key: const Key('job-requirements'),
-            controller: _requirements,
-            minLines: 5,
-            maxLines: 10,
-            maxLength: 10000,
-            decoration: _decoration(
-              '任职要求 *',
-              hint: '期望候选人具备哪些技能与经历？\n请按实际要求逐行填写',
-              showCounter: true,
+          const SizedBox(height: 10),
+          _field(
+            '任职要求 *',
+            Icons.person_outline_rounded,
+            TextFormField(
+              key: const Key('job-requirements'),
+              controller: _requirements,
+              minLines: 4,
+              maxLines: 10,
+              maxLength: 10000,
+              style: _inputStyle,
+              decoration: _decoration(hint: '请按实际要求逐行填写', showCounter: true),
+              validator: (value) => _description(value, '任职要求'),
             ),
-            validator: (value) => _description(value, '任职要求'),
+            multiline: true,
           ),
         ]),
         _skillSection(),
@@ -1441,59 +1357,52 @@ class _JobPublishPageState extends State<JobPublishPage> {
     ],
   ];
 
-  Widget _skillSection() =>
-      _section('04', '技能标签', '', [
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '最多30项；“未注明”会保留为空，不会自动视为必备',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 11,
-              ),
-            ),
-            SizedBox(height: 2),
-            Text(
-              '可从文档导入技能，也可手动添加。',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 10),
-            ),
-          ],
+  Widget _skillSection() => _section('04', '技能标签', '', [
+    const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '最多30项；“未注明”会保留为空，不会自动视为必备',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
         ),
-        if (_skills.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var index = 0; index < _skills.length; index++)
-                _skillTag(index),
-            ],
-          ),
+        SizedBox(height: 2),
+        Text(
+          '可从文档导入技能，也可手动添加。',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 10),
+        ),
+      ],
+    ),
+    if (_skills.isNotEmpty) ...[
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (var index = 0; index < _skills.length; index++) _skillTag(index),
         ],
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            key: const Key('job-add-skill'),
-            onPressed: _skills.length >= 30 ? null : () => _editSkill(),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.interactive,
-              backgroundColor: AppColors.interactiveSoft,
-              side: const BorderSide(color: AppColors.interactive, width: 1.2),
-              minimumSize: const Size(0, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            icon: const Icon(Icons.add, size: 17),
-            label: const Text(
-              '添加技能',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
+      ),
+    ],
+    const SizedBox(height: 10),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        key: const Key('job-add-skill'),
+        onPressed: _skills.length >= 30 ? null : () => _editSkill(),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.interactive,
+          backgroundColor: AppColors.interactiveSoft,
+          side: const BorderSide(color: AppColors.interactive, width: 1.2),
+          minimumSize: const Size(0, 40),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
-      ]);
+        icon: const Icon(Icons.add, size: 17),
+        label: const Text(
+          '添加技能',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+    ),
+  ]);
 
   /// 技能浅青标签：点击编辑，标签内关闭图标删除。
   Widget _skillTag(int index) {
@@ -1569,14 +1478,11 @@ class _JobPublishPageState extends State<JobPublishPage> {
   );
 
   Widget _footer() => Container(
-    decoration: const BoxDecoration(
-      color: AppColors.canvas,
-      border: Border(top: BorderSide(color: AppColors.hairline)),
-    ),
+    decoration: const BoxDecoration(color: AppColors.publishBackground),
     child: SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Row(
           children: [
             if (_preview && !_needsListCheck && _createdPositionId == null) ...[
@@ -1592,7 +1498,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
                       },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.interactive,
-                  minimumSize: const Size(0, 52),
+                  minimumSize: const Size(0, 48),
                   side: const BorderSide(color: AppColors.hairline),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -1609,7 +1515,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
                   gradient: const LinearGradient(
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
-                    colors: [AppColors.brandDeep, AppColors.interactive],
+                    colors: [AppColors.publishBlueDeep, AppColors.interactive],
                   ),
                   boxShadow: const [
                     BoxShadow(
@@ -1620,53 +1526,55 @@ class _JobPublishPageState extends State<JobPublishPage> {
                   ],
                 ),
                 child: FilledButton.icon(
-                key: const Key('job-publish-action'),
-                onPressed: _needsListCheck
-                    ? () => Navigator.pop(context, 0)
-                    : _saving || _importBusy
-                    ? null
-                    : _preview
-                    ? _publish
-                    : _showPreview,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 52),
-                  backgroundColor: Colors.transparent,
-                  disabledBackgroundColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Icon(
-                        _preview
-                            ? Icons.check_circle_outline
-                            : Icons.arrow_forward_rounded,
-                        size: 20,
-                      ),
-                label: Text(
-                  _needsListCheck
-                      ? '返回岗位列表'
-                      : _saving
-                      ? (_editing
-                            ? '正在保存…'
-                            : (_createdPositionId == null
-                                  ? '正在发布…'
-                                  : '正在保存流程…'))
+                  key: const Key('job-publish-action'),
+                  onPressed: _needsListCheck
+                      ? () => Navigator.pop(context, 0)
+                      : _saving || _importBusy
+                      ? null
                       : _preview
-                      ? (_editing
-                            ? '保存修改'
-                            : (_createdPositionId == null ? '确认发布' : '重试保存流程'))
-                      : (_editing ? '预览修改' : '预览岗位'),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+                      ? _publish
+                      : _showPreview,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    backgroundColor: Colors.transparent,
+                    disabledBackgroundColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          _preview
+                              ? Icons.check_circle_outline
+                              : Icons.arrow_forward_rounded,
+                          size: 20,
+                        ),
+                  label: Text(
+                    _needsListCheck
+                        ? '返回岗位列表'
+                        : _saving
+                        ? (_editing
+                              ? '正在保存…'
+                              : (_createdPositionId == null
+                                    ? '正在发布…'
+                                    : '正在保存流程…'))
+                        : _preview
+                        ? (_editing
+                              ? '保存修改'
+                              : (_createdPositionId == null
+                                    ? '确认发布'
+                                    : '重试保存流程'))
+                        : (_editing ? '预览修改' : '预览岗位'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
             ),
@@ -1781,7 +1689,11 @@ class _JdSkillEditorState extends State<_JdSkillEditor> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  for (final (flag, label) in const [(-1, '未注明'), (1, '必备'), (0, '加分')]) ...[
+                  for (final (flag, label) in const [
+                    (-1, '未注明'),
+                    (1, '必备'),
+                    (0, '加分'),
+                  ]) ...[
                     if (flag != -1) const SizedBox(width: 8),
                     Expanded(
                       child: _requiredSegment(
@@ -1846,9 +1758,7 @@ class _JdSkillEditorState extends State<_JdSkillEditor> {
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(
-          () => _requiredFlag = flag == -1 ? null : flag,
-        ),
+        onTap: () => setState(() => _requiredFlag = flag == -1 ? null : flag),
         child: Container(
           height: 42,
           alignment: Alignment.center,

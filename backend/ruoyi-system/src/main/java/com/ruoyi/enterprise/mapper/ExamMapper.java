@@ -34,8 +34,6 @@ public interface ExamMapper
 
     public int insertQuestion(Map<String, Object> params);
 
-    public int selectLastQuestionId();
-
     public int updateQuestion(Map<String, Object> params);
 
     public int deleteQuestion(@Param("id") Long id, @Param("companyId") Long companyId);
@@ -44,15 +42,16 @@ public interface ExamMapper
     public int updateQuestionAnalysis(@Param("id") Long id, @Param("analysis") String analysis,
             @Param("forceRegenerate") boolean forceRegenerate);
 
-    /** 按条件随机抽题（只含平台题目与本企业题目，排除已选题目ID） */
+    /** 按条件随机抽题；scope=platform/enterprise 限定单一题库，为空时包含两者。 */
     public List<Map<String, Object>> drawQuestions(@Param("type") Integer type,
             @Param("difficulty") Integer difficulty, @Param("skillTag") String skillTag,
             @Param("excludeIds") List<Long> excludeIds, @Param("limit") Integer limit,
-            @Param("companyId") Long companyId);
+            @Param("scope") String scope, @Param("companyId") Long companyId);
 
     /** 满足抽题条件的可用题目数 */
     public int countDrawQuestions(@Param("type") Integer type, @Param("difficulty") Integer difficulty,
-            @Param("skillTag") String skillTag, @Param("companyId") Long companyId);
+            @Param("skillTag") String skillTag, @Param("scope") String scope,
+            @Param("companyId") Long companyId);
 
     /** 投递记录所属企业 */
     public Long selectRecordCompanyId(@Param("recordId") Long recordId);
@@ -67,8 +66,6 @@ public interface ExamMapper
     public List<Map<String, Object>> selectPaperQuestions(@Param("paperId") Long paperId);
 
     public int insertPaper(Map<String, Object> params);
-
-    public int selectLastPaperId();
 
     /** 最近题干（企业可见范围：平台题库 + 本企业题库），用于 AI 命题查重 */
     public List<String> selectRecentQuestionStems(@Param("companyId") Long companyId, @Param("limit") int limit);
@@ -99,8 +96,6 @@ public interface ExamMapper
 
     public int insertSchedule(Map<String, Object> params);
 
-    public int selectLastScheduleId();
-
     public int updateSchedule(Map<String, Object> params);
 
     public int updateScheduleStatus(@Param("scheduleId") Long scheduleId, @Param("status") Integer status);
@@ -110,6 +105,22 @@ public interface ExamMapper
 
     /** 该试卷是否存在进行中的安排（删除试卷前校验） */
     public int countActiveSchedulesByPaper(@Param("paperId") Long paperId);
+    public int countStartedRecords(@Param("scheduleId") Long scheduleId);
+
+    /** 岗位流程中的笔试阶段（按阶段ID校验企业与类型）。 */
+    public Map<String, Object> selectExamStage(@Param("companyId") Long companyId,
+            @Param("positionId") Long positionId, @Param("stageId") Long stageId);
+
+    /** 幂等加入考试场次；已撤销分配会复用原行并递增修订号。 */
+    public int upsertScheduleCandidate(Map<String, Object> params);
+
+    public int countActiveScheduleCandidate(@Param("scheduleId") Long scheduleId,
+            @Param("candidateId") Long candidateId);
+
+    public int revokeScheduleCandidate(@Param("scheduleId") Long scheduleId,
+            @Param("candidateId") Long candidateId);
+
+    public int markScheduleCandidateNotify(Map<String, Object> params);
 
     // ==================== 笔试通知 ====================
 
@@ -117,7 +128,7 @@ public interface ExamMapper
     public int updateScheduleNotifyConfig(@Param("scheduleId") Long scheduleId,
             @Param("configJson") String configJson);
 
-    /** 通知对象：该安排岗位的全部投递候选人（含 sys_user 联系方式） */
+    /** 通知对象：该安排已分配且未撤销的候选人（含 sys_user 联系方式） */
     public List<Map<String, Object>> selectNotifyTargets(@Param("companyId") Long companyId,
             @Param("scheduleId") Long scheduleId);
 

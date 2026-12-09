@@ -168,12 +168,12 @@ Future<void> searchPool(
 }
 
 void main() {
-  testWidgets('搜索栏使用一体化青绿描边和右侧搜索按钮，只有一个搜索图标', (tester) async {
+  testWidgets('搜索栏使用一体化蓝色描边和右侧搜索按钮，只有一个搜索图标', (tester) async {
     await _openPool(tester, _PoolFixture([]));
     final bar = find.byKey(const Key('talent-search-bar'));
     final decoration =
         tester.widget<DecoratedBox>(bar).decoration as BoxDecoration;
-    expect((decoration.border! as Border).top.color, const Color(0xFF00B8B0));
+    expect((decoration.border! as Border).top.color, AppColors.interactive);
     expect(decoration.borderRadius, BorderRadius.circular(8));
     final field = tester.widget<TextField>(
       find.byKey(const Key('talent-search')),
@@ -188,14 +188,14 @@ void main() {
     final button = tester.widget<IconButton>(
       find.byKey(const Key('talent-search-submit')),
     );
-    expect(button.style!.backgroundColor!.resolve({}), const Color(0xFF00B8B0));
+    expect(button.style!.backgroundColor!.resolve({}), AppColors.interactive);
     expect(button.style!.foregroundColor!.resolve({}), AppColors.canvas);
     final shape = button.style!.shape!.resolve({})! as RoundedRectangleBorder;
     expect(
       shape.borderRadius,
       const BorderRadius.horizontal(right: Radius.circular(6.5)),
     );
-    expect(decoration.color, const Color(0xFF00B8B0));
+    expect(decoration.color, AppColors.interactive);
     final inputShape = tester.widget<ClipRRect>(
       find.byKey(const Key('talent-search-input-shape')),
     );
@@ -300,7 +300,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('talent-card-11')),
-        matching: find.text('待面试'),
+        matching: find.text('待发Offer'),
       ),
       findsOneWidget,
     );
@@ -536,7 +536,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('talent-card-11')),
-          matching: find.text('已淘汰'),
+          matching: find.text('待确认Offer'),
         ),
         findsOneWidget,
       );

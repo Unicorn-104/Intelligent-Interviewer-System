@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelligent_interviewer/core/network/api_client.dart';
 import 'package:intelligent_interviewer/features/auth/domain/auth_session.dart';
+import 'package:intelligent_interviewer/features/ai/presentation/ai_chat_screen.dart';
 import 'package:intelligent_interviewer/features/messages/data/message_api.dart';
 import 'package:intelligent_interviewer/features/messages/domain/app_message.dart';
 import 'package:intelligent_interviewer/features/messages/domain/message_page.dart';
@@ -74,7 +75,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('AI Agent'), findsNothing);
-      expect(find.text('全部'), findsNothing);
+      expect(find.text('全部'), findsOneWidget);
       expect(find.text('全部已读'), findsOneWidget);
       await tester.drag(find.byType(ListView).first, const Offset(0, -300));
       await tester.pumpAndSettle();
@@ -96,19 +97,20 @@ void main() {
         find.byKey(const ValueKey('root-navigation')).hitTestable(),
         findsNothing,
       );
-      expect(find.byType(TextField), findsOneWidget);
-      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-      await tester.showKeyboard(find.byType(TextField));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getBottomRight(find.byType(TextField)).dy,
-        lessThanOrEqualTo(520),
+      final assistantInput = find.descendant(
+        of: find.byType(AiChatScreen),
+        matching: find.byType(TextField),
       );
+      expect(assistantInput, findsOneWidget);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.showKeyboard(assistantInput);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomRight(assistantInput).dy, lessThanOrEqualTo(520));
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('关闭 AI 助手'));
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
       expect(
         find.byKey(const ValueKey('root-navigation')).hitTestable(),
         findsOneWidget,

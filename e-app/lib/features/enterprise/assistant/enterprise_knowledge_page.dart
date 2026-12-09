@@ -392,6 +392,7 @@ class _KnowledgeSearchState extends State<_KnowledgeSearch> {
   }
 
   Future<void> _search() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (_query.text.trim().isEmpty) {
       setState(() => _error = '请输入要检索的内容');
       return;
@@ -438,6 +439,8 @@ class _KnowledgeSearchState extends State<_KnowledgeSearch> {
               Expanded(
                 child: TextField(
                   controller: _query,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   maxLength: 300,
                   style: const TextStyle(fontSize: 14),
                   decoration: const InputDecoration(

@@ -56,9 +56,7 @@ class JobBasicInfoTab extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          _section(null, [
-            workflowTimeline,
-          ]),
+          _section(null, [workflowTimeline]),
           _section(null, [
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -168,11 +166,16 @@ class JobBasicInfoTab extends StatelessWidget {
                       '投递人数：${jobValue(data.funnel['total'], fallback: '未提供')}',
                 ),
                 _highlightChip(
+                  key: const Key('job-basic-views'),
+                  icon: Icons.visibility_outlined,
+                  label: '看过：${jobValue(data.job['viewCount'], fallback: '0')}',
+                ),
+                _highlightChip(
                   key: const Key('job-basic-interested'),
                   icon: Icons.bookmark_border,
                   label:
                       '感兴趣：${jobValue(data.job['interestCount'], fallback: '0')}',
-                  ),
+                ),
               ],
             ),
           ]),

@@ -40,7 +40,6 @@ class HomeStats {
   List<(String, int?)> get values => [
     ('在招岗位', activePositions),
     ('待面试', pendingInterviews),
-    ('待终审', pendingReview),
     ('本周完成', weeklyCompleted),
   ];
   bool get isEmpty => values.every((entry) => entry.$2 == null);
@@ -73,6 +72,11 @@ class HomeInterview {
   }
 
   String get candidate => homeText(raw['candidateName'], '候选人信息未提供');
+  String? get candidateAvatar {
+    final value = homeText(raw['candidateAvatar'], homeText(raw['avatar'], ''));
+    return value.isEmpty ? null : value;
+  }
+
   String get position => homeText(raw['positionTitle'], '岗位信息未提供');
   String get id =>
       '${raw['appointmentId'] ?? '${startTime.toIso8601String()}-$candidate-$position'}';
@@ -113,16 +117,22 @@ class HomeInterview {
 
   /// Calendar dates are wall-clock days in the server's UTC+8 timezone.
   static HomeInterview? onDay(Map<String, dynamic> row, DateTime day) {
-    final text = homeText(row['startTime'], '').replaceFirst(' ', 'T');
-    final hasOffset = RegExp(r'(?:[zZ]|[+-]\d{2}:?\d{2})$').hasMatch(text);
-    final date = DateTime.tryParse(hasOffset ? text : '$text+08:00');
-    if (date == null) return null;
-    final local = _utc8WallTime(date);
+    final item = fromMap(row);
+    if (item == null) return null;
+    final local = _utc8WallTime(item.startTime);
     if (local.year != day.year ||
         local.month != day.month ||
         local.day != day.day) {
       return null;
     }
+    return item;
+  }
+
+  static HomeInterview? fromMap(Map<String, dynamic> row) {
+    final text = homeText(row['startTime'], '').replaceFirst(' ', 'T');
+    final hasOffset = RegExp(r'(?:[zZ]|[+-]\d{2}:?\d{2})$').hasMatch(text);
+    final date = DateTime.tryParse(hasOffset ? text : '$text+08:00');
+    if (date == null) return null;
     return HomeInterview(
       raw: Map.unmodifiable(row),
       startTime: date,

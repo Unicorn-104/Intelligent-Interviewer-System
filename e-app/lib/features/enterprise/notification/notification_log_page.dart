@@ -76,6 +76,8 @@ class _NotificationLogPageState extends State<NotificationLogPage> {
                 children: [
                   TextField(
                     controller: _search,
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _load(),
                     decoration: const InputDecoration(

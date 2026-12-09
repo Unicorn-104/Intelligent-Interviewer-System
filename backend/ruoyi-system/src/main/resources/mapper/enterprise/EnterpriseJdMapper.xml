@@ -10,13 +10,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select pos_id as positionId, pos_title as title, pos_department as department,
                pos_company_id as companyId, cast(pos_jd_json as char) as jdJson
         from t_pos
-        where pos_id = #{posId}
+        where pos_id = #{posId} and pos_company_id = #{companyId}
     </select>
 
     <update id="updatePositionJd">
         update t_pos
         set pos_jd_json = #{jdJson}, pos_updated_at = now()
-        where pos_id = #{posId}
+        where pos_id = #{posId} and pos_company_id = #{companyId}
     </update>
 
     <select id="selectPositionSkills" resultType="java.util.LinkedHashMap">

@@ -1,5 +1,6 @@
 package com.ruoyi.system.service;
 
+import java.io.File;
 import java.util.List;
 import java.util.Map;
 
@@ -209,6 +210,16 @@ public interface IConferenceService
     public Map<String, Object> abortSession(Long userId, Long sessionId, String reason);
 
     /**
+     * 系统结束场次（无用户上下文）：预约结束后自动收口纯AI面试，复用正常结束与报告事件
+     */
+    public Map<String, Object> finishBySystem(Long sessionId, String endReason);
+
+    /**
+     * 按预约终止未结束场次（预约取消或失效时调用，避免旧链接继续可用）
+     */
+    public void abortByAppointment(Long appointmentId, String reason);
+
+    /**
      * 面试结果（时长、完成题目数、报告状态）
      */
     public Map<String, Object> getSessionResult(Long userId, Long sessionId);
@@ -246,14 +257,19 @@ public interface IConferenceService
     public Map<String, Object> updateRecordingAccess(Long userId, Long recordingId, Integer validDays, Integer level);
 
     /**
-     * 发送下载验证码
+     * 生成录制下载地址（登录 + 录制权限校验后返回短时签名地址）
      */
-    public Map<String, Object> sendDownloadCode(Long userId, Long recordingId);
+    public Map<String, Object> prepareRecordingDownload(Long userId, Long recordingId);
 
     /**
-     * 校验下载验证码并返回录制地址
+     * 生成录制回放/下载的短时签名地址，无文件返回 null
      */
-    public Map<String, Object> verifyDownloadCode(Long userId, Long recordingId, String code);
+    public String buildRecordingPlaybackUrl(Long recordingId, Long userId);
+
+    /**
+     * 校验签名与权限上下文后定位录制文件，供流式（支持 Range）接口使用
+     */
+    public File resolveRecordingFile(Long recordingId, long exp, Long uid, String sig);
 
     /**
      * 查询录制存储策略

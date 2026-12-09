@@ -49,6 +49,16 @@ public interface InterviewReportMapper
     public List<Map<String, Object>> selectQuestions(@Param("sessionId") Long sessionId);
 
     /**
+     * 场次最新一条录像（用于报告生成前补转写）
+     */
+    public Map<String, Object> selectLatestRecording(@Param("sessionId") Long sessionId);
+
+    /**
+     * 删除本场次由 ASR 写入的逐字稿，避免批量转写与实时字幕重复
+     */
+    public int deleteAsrTranscript(@Param("sessionId") Long sessionId);
+
+    /**
      * 写入 AI 评估结论（HR 审核字段保持默认待审，由 HR 终审时更新）
      */
     public int insertEvaluation(Map<String, Object> params);

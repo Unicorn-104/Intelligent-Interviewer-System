@@ -2,6 +2,7 @@ package com.ruoyi.web.controller.enterprise;
 
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,7 @@ import com.ruoyi.system.service.IEnterpriseSettingsService;
  *
  * @author enterprise
  */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/screening")
 public class ScreeningController extends BaseController
@@ -45,7 +47,8 @@ public class ScreeningController extends BaseController
     {
         Long positionId = asLong(body.get("positionId"));
         Integer topN = asInt(body.get("topN"), 20);
-        return success(screeningService.triggerScreening(getUserId(), positionId, topN));
+        // 同步阻塞实现已废弃：改为后台异步执行，避免请求线程长时间占用
+        return success(screeningService.triggerScreeningAsync(getUserId(), positionId, topN));
     }
 
     /**
@@ -166,7 +169,18 @@ public class ScreeningController extends BaseController
             return ((Number) v).longValue();
         }
         String s = v.toString().trim();
-        return s.isEmpty() ? null : Long.valueOf(s);
+        if (s.isEmpty())
+        {
+            return null;
+        }
+        try
+        {
+            return Long.valueOf(s);
+        }
+        catch (NumberFormatException e)
+        {
+            throw new com.ruoyi.common.exception.ServiceException("参数格式不正确：" + v);
+        }
     }
 
     private Integer asInt(Object v, Integer defaultValue)
@@ -180,6 +194,17 @@ public class ScreeningController extends BaseController
             return ((Number) v).intValue();
         }
         String s = v.toString().trim();
-        return s.isEmpty() ? defaultValue : Integer.valueOf(s);
+        if (s.isEmpty())
+        {
+            return defaultValue;
+        }
+        try
+        {
+            return Integer.valueOf(s);
+        }
+        catch (NumberFormatException e)
+        {
+            throw new com.ruoyi.common.exception.ServiceException("参数格式不正确：" + v);
+        }
     }
 }

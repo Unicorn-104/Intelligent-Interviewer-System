@@ -1,5 +1,5 @@
 <template>
-  <div v-if="active" class="face-guide" :class="`is-${state}`" aria-live="polite">
+  <div v-if="active && mode === 'guide'" class="face-guide" :class="`is-${state}`" aria-live="polite">
     <svg class="guide-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
       <defs>
         <mask :id="maskId">
@@ -29,10 +29,14 @@ const outline =
 const props = defineProps({
   videoEl: { type: Object, default: null },
   active: { type: Boolean, default: false },
+  // guide：绘制人形虚线引导（用于设备检测）；detect：只检测并通过 state-change 通知，不绘制任何覆盖层
+  mode: { type: String, default: 'guide' },
   model: { type: String, default: 'blaze_face_short_range' },
   minRatio: { type: Number, default: 0.22 },
   maxRatio: { type: Number, default: 0.55 }
 })
+
+const emit = defineEmits(['state-change'])
 
 const TIPS = {
   ok: '位置合适',
@@ -85,7 +89,10 @@ async function tick() {
     }
     stable = next === lastRaw ? stable + 1 : 0
     lastRaw = next
-    if (stable >= 1) state.value = next
+    if (stable >= 1 && state.value !== next) {
+      state.value = next
+      emit('state-change', next)
+    }
   } catch {
     // 检测异常不打断答题，保持上一次提示
   } finally {

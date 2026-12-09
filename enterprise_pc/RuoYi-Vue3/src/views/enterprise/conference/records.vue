@@ -9,7 +9,7 @@ import BaseModal from '@/views/enterprise/components/BaseModal.vue'
 import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
 import {
   listRecordings, getStorageUsage, getStoragePolicy, saveStoragePolicy,
-  sendDownloadCode, verifyDownloadCode, getPlayback, updateRecordingAccess, getSessionResult
+  downloadRecording, getPlayback, updateRecordingAccess, getSessionResult
 } from '@/api/system/conference'
 import { getInterviewReview, retryInterviewReport } from '@/api/interview'
 
@@ -177,13 +177,8 @@ function fmtUsed() {
   return bytes > 0 ? fmtSize(0, bytes) : fmtStorage(storage.value.used)
 }
 
-const verifyVisible = ref(false)
 const policyVisible = ref(false)
 const authVisible = ref(false)
-const pendingDownload = ref(null)
-const smsCode = ref('')
-// 后端未接入短信通道时会返回 devCode，暂在弹窗内提示以便本地联调（接入短信后删除）
-const devCode = ref('')
 
 const policy = ref({ keepDays: 0, maxStorage: 0 })
 // 访问级别取值与后端 ses_rec_access_level 一致：1-仅HR/面试官，2-含管理员，3-候选人可见
@@ -361,33 +356,19 @@ async function openDetail(item) {
   }
 }
 
-function openDownload(item) {
+// 下载地址由后端在登录 + 录制权限校验后签发，短时有效，无需再输入验证码
+async function openDownload(item) {
   if (item.status === '录制中') return notify('该录制尚未完成，暂不可下载')
   if (item.status === '已过期') return notify('该录制已超过保留期限，已归档删除')
-  pendingDownload.value = item
-  smsCode.value = ''
-  devCode.value = ''
-  verifyVisible.value = true
-  if (item.rid) {
-    sendDownloadCode(item.rid)
-      .then((res) => { devCode.value = res.data?.devCode || '' })
-      .catch(() => {})
-  }
-}
-
-async function confirmDownload() {
-  if (smsCode.value.trim().length !== 6) return notify('请输入 6 位短信验证码')
-  if (pendingDownload.value?.rid == null) return notify('该记录没有对应的录制记录，无法下载')
+  if (item.rid == null) return notify('该记录没有对应的录制记录，无法下载')
   try {
-    const res = await verifyDownloadCode(pendingDownload.value.rid, smsCode.value.trim())
+    const res = await downloadRecording(item.rid)
     const url = resolveRecUrl(res.data?.url)
     if (!url) return notify('后端未返回录制地址，无法下载')
-    const ext = (url.split('?')[0].split('.').pop() || 'mp4').toLowerCase()
-    downloadFile(url, `${pendingDownload.value.id}.${ext}`)
-    verifyVisible.value = false
-    notify(`验证通过，开始下载 ${pendingDownload.value.id}`)
+    downloadFile(url, res.data?.fileName || `${item.id}.mp4`)
+    notify(`开始下载 ${item.id}`)
   } catch (e) {
-    notify('验证失败，请检查短信验证码')
+    notify('下载失败，请稍后重试或确认是否有权限')
   }
 }
 
@@ -568,30 +549,10 @@ const statusClass = (status) => ({
         </div>
         <div class="storage-tips">
           <span><Clock3 :size="13" />当前保留策略：{{ policy.keepDays }} 天</span>
-          <span><ShieldCheck :size="13" />下载需短信二次验证</span>
+          <span><ShieldCheck :size="13" />下载需登录并校验录制权限</span>
         </div>
       </section>
     </main>
-
-    <BaseModal v-if="verifyVisible" title="下载二次验证" width="440px" @close="verifyVisible = false">
-      <div class="download-target">
-        <Video :size="16" />
-        <div>
-          <strong>{{ pendingDownload?.id }}</strong>
-          <small class="muted">{{ pendingDownload?.candidate }} · {{ pendingDownload?.position }}</small>
-        </div>
-      </div>
-      <p class="tip-text"><AlertTriangle :size="14" />下载行为将被记录至审计日志，请确认已完成候选人授权。</p>
-      <div class="field">
-        <label>短信验证码</label>
-        <input v-model="smsCode" class="input" maxlength="6" placeholder="请输入发送至手机号的 6 位验证码" />
-        <small v-if="devCode" class="muted">本地联调：后端未接入短信通道，本次验证码为 {{ devCode }}</small>
-      </div>
-      <template #footer>
-        <button class="btn" @click="verifyVisible = false">取消</button>
-        <button class="btn primary" @click="confirmDownload">确认下载</button>
-      </template>
-    </BaseModal>
 
     <BaseModal v-if="policyVisible" title="存储策略" width="480px" @close="policyVisible = false">
       <div class="field">
@@ -753,10 +714,6 @@ const statusClass = (status) => ({
 .storage-tips { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; }
 .storage-tips span { display: inline-flex; align-items: center; gap: 6px; }
 
-.download-target { display: flex; align-items: center; gap: 11px; padding: 12px 14px; border-radius: 10px; background: #f5f8fd; margin-bottom: 14px; }
-.download-target svg { color: var(--primary); }
-.download-target strong { display: block; font-size: 13px; }
-.download-target small { font-size: 12px; }
 .tip-text { display: flex; align-items: flex-start; gap: 7px; margin: 14px 0 12px; padding: 10px 12px; border-radius: 9px; background: #fff8e8; color: #96650a; font-size: 12px; line-height: 1.6; }
 .field + .field { margin-top: 16px; }
 

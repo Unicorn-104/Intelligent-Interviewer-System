@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../api/interview_room_api.dart';
+import '../../../config/app_config.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/resource_url.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/skeleton_list.dart';
 import 'recording_playback_page.dart';
 
@@ -16,7 +20,7 @@ import 'recording_playback_page.dart';
 /// - GET /system/conference/recordings/{id}       录制详情（面试官/时间轴打点/录制地址）
 ///
 /// 说明：App 内暂未接入视频播放器，回放能力通过「录制详情」底部弹层展示
-/// 录制地址与时间轴打点；下载走真实下载码流程。
+/// 录制地址与时间轴打点；下载由后端在登录 + 权限校验后签发短时签名地址。
 class RecordingPage extends StatefulWidget {
   const RecordingPage({super.key});
 
@@ -83,39 +87,24 @@ class _RecordingPageState extends State<RecordingPage> {
     );
   }
 
-  /// 申请下载码并下载（真实接口，与 Web 端一致走二次验证）。
+  /// 获取下载地址并复制（后端登录 + 录制权限校验后返回短时签名地址）。
   Future<void> _download(Map<String, dynamic> item) async {
     final recordingId = _asInt(item['recordingId']);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await requestRecordingDownloadCode(recordingId);
-      if (!mounted) return;
-      final codeCtrl = TextEditingController();
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('输入下载码'),
-          content: TextField(
-            controller: codeCtrl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(hintText: '请输入收到的下载码'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('确认下载'),
-            ),
-          ],
-        ),
+      final data = await requestRecordingDownload(recordingId);
+      final url = resolveResourceUrl(
+        data['url'] as String?,
+        apiBaseUrl: AppConfig.apiBaseUrl,
       );
-      if (confirmed != true || !mounted) return;
-      await downloadRecording(recordingId, {'code': codeCtrl.text.trim()});
+      if (url == null || url.isEmpty) {
+        messenger.showSnackBar(const SnackBar(content: Text('后端未返回下载地址')));
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: url));
+      if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('下载链接已发送，请查收')),
+        const SnackBar(content: Text('下载链接已复制，请在浏览器打开')),
       );
     } on ApiException catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
@@ -145,7 +134,7 @@ class _RecordingPageState extends State<RecordingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('录播回放')),
+      appBar: const ModulePageAppBar(title: '录播回放'),
       body: _loading
           ? const SkeletonList(rows: 4)
           : _error != null

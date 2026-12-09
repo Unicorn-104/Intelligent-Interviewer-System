@@ -59,12 +59,12 @@ public class BizCandidateController extends BaseController
         w.println("姓名,手机号,邮箱,状态,岗位,匹配分");
         for (Map<String, Object> r : list) {
             w.println(String.join(",",
-                String.valueOf(r.getOrDefault("candidateName","")),
-                String.valueOf(r.getOrDefault("phonenumber","")),
-                String.valueOf(r.getOrDefault("email","")),
-                String.valueOf(r.getOrDefault("processStageName","")),
-                String.valueOf(r.getOrDefault("latestPosition","")),
-                String.valueOf(r.getOrDefault("latestScore",""))
+                csvSafe(r.get("candidateName")),
+                csvSafe(r.get("phonenumber")),
+                csvSafe(r.get("email")),
+                csvSafe(r.get("processStageName")),
+                csvSafe(r.get("latestPosition")),
+                csvSafe(r.get("latestScore"))
             ));
         }
         w.flush();
@@ -136,6 +136,21 @@ public class BizCandidateController extends BaseController
                 .collect(Collectors.toList());
         String tags = body.get("tags") == null ? null : String.valueOf(body.get("tags"));
         return toAjax(candidateService.batchUpdateTags(ids, tags));
+    }
+
+    /** CSV 字段转义：防公式注入，并按标准处理逗号/引号/换行 */
+    private static String csvSafe(Object value)
+    {
+        String text = value == null ? "" : String.valueOf(value);
+        if (!text.isEmpty() && "=+-@\t\r".indexOf(text.charAt(0)) >= 0)
+        {
+            text = "'" + text;
+        }
+        if (text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r"))
+        {
+            text = "\"" + text.replace("\"", "\"\"") + "\"";
+        }
+        return text;
     }
 
     private Integer toInt(Object v)

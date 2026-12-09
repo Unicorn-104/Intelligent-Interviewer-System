@@ -14,8 +14,8 @@ public interface IExamService
     public List<Map<String, Object>> listQuestions(Integer type, Integer difficulty,
             String skillTag, String keyword, String scope, Long userId, Integer pageNum, Integer pageSize);
 
-    /** 题目详情 */
-    public Map<String, Object> getQuestion(Long questionId);
+    /** 题目详情（平台题可见；企业题仅所属企业可见） */
+    public Map<String, Object> getQuestion(Long questionId, Long userId);
 
     /** 新增题目（归属当前企业），返回 questionId */
     public Long saveQuestion(Map<String, Object> body, Long userId);
@@ -91,6 +91,9 @@ public interface IExamService
 
     /** 取消考试安排 */
     public void cancelSchedule(Long userId, Long scheduleId);
+
+    /** 加入候选人到考试场次，返回新增/复用/拒绝统计。 */
+    public Map<String, Object> assignCandidates(Long userId, Long scheduleId, Map<String, Object> body);
 
     /** 保存笔试通知配置（渠道/标题/正文模板/考试入口地址） */
     public void saveNotifyConfig(Long userId, Long scheduleId, Map<String, Object> body);

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search, Pencil, Trash2, X, Eye, WandSparkles, Save, Timer, FileText, GraduationCap, CalendarClock, Bell, Mail, Send, ShieldCheck, FileCheck2, RotateCw } from '@/views/enterprise/components/icons'
 import ToastMessage from '@/views/enterprise/components/ToastMessage.vue'
@@ -7,11 +7,13 @@ import {
   listQuestions, createQuestion, updateQuestion, deleteQuestion, aiExamAnalysis, fillQuestionAnalysis,
   getExamAnalysisSettings,
   listPapers, getPaper, createPaper, updatePaper, updatePaperStatus, deletePaper, drawPreview, aiPlanPaper, aiPreviewPaper, aiSavePaper,
-  listSchedules, createSchedule, updateSchedule, cancelSchedule,
+  listSchedules, createSchedule, updateSchedule, cancelSchedule, assignExamCandidates,
   saveNotifyConfig, listNotifyTargets, sendExamNotify,
-  listExamResults, getExamResult, gradeSubjective
+  listExamResults, getExamResult, gradeSubjective, getExamAiReport, generateExamAiReport
 } from '@/api/exam'
-import { listJobs } from '@/api/system/job'
+import { listApplications } from '@/api/talent'
+import { appStatusInfo } from '@/views/enterprise/components/appStatus'
+import { listJobs, getWorkflow } from '@/api/system/job'
 import { listInterviewers } from '@/api/system/conference'
 import { candidateAppUrl } from '@/utils/appLink'
 
@@ -412,7 +414,7 @@ async function loadSchedules() {
 }
 
 const schedModal = reactive({
-  open: false, id: null, saving: false, papers: [],
+  open: false, id: null, saving: false, papers: [], examStages: [],
   form: blankSchedule()
 })
 const interviewers = ref([])
@@ -424,19 +426,25 @@ async function loadInterviewers() {
 }
 function blankSchedule() {
   return {
-    paperId: '', startAt: '', endAt: '', maxAttempts: 1, passThreshold: 60,
+    paperId: '', stageId: null, startAt: '', endAt: '', maxAttempts: 1, passThreshold: 60,
     forceDualCamera: 0, dualAngle: '侧后方 45°，须拍到桌面与双手', dualNote: '',
     autoSubmit: true, allowEarly: true, autosaveInterval: 30,
     autoInterviewerId: '', autoInviteDays: 3, autoInviteDuration: 45
   }
 }
 async function openCreateSched() {
-  Object.assign(schedModal, { open: true, id: null, form: blankSchedule() })
+  Object.assign(schedModal, { open: true, id: null, examStages: [], form: blankSchedule() })
   if (!interviewers.value.length) loadInterviewers()
   const res = await listPapers(sFilter.positionId || undefined).catch(() => null)
   schedModal.papers = (res?.data || []).filter(p => p.status === 1)
+  if (sFilter.positionId) {
+    const wf = await getWorkflow(sFilter.positionId).catch(() => null)
+    schedModal.examStages = (wf?.data?.stages || []).filter(s => Number(s.type) === 1)
+    if (schedModal.examStages.length === 1) schedModal.form.stageId = schedModal.examStages[0].stageId
+  }
 }
 async function openEditSched(row) {
+  schedModal.examStages = []
   const res = await listPapers(row.positionId).catch(() => null)
   schedModal.papers = (res?.data || []).filter(p => p.status === 1)
   schedModal.open = true; schedModal.id = row.scheduleId
@@ -445,8 +453,8 @@ async function openEditSched(row) {
   const flow = row.autoFlow || {}
   if (!interviewers.value.length) loadInterviewers()
   schedModal.form = {
-    paperId: row.paperId, startAt: (row.startAt || '').replace(' ', 'T'), endAt: (row.endAt || '').replace(' ', 'T'),
-    maxAttempts: row.maxAttempts, passThreshold: Number(row.passThreshold),
+    paperId: row.paperId, stageId: row.stageId ?? null, startAt: (row.startAt || '').replace(' ', 'T'), endAt: (row.endAt || '').replace(' ', 'T'),
+    maxAttempts: 1, passThreshold: Number(row.passThreshold),
     forceDualCamera: Number(row.forceDualCamera) || 0,
     dualAngle: dual.angle || '', dualNote: dual.note || '',
     autoSubmit: sub.autoSubmit !== false, allowEarly: sub.allowEarly !== false,
@@ -454,6 +462,9 @@ async function openEditSched(row) {
     autoInterviewerId: flow.interviewerId ? String(flow.interviewerId) : '',
     autoInviteDays: flow.startAfterDays ?? 3, autoInviteDuration: flow.durationMin ?? 45
   }
+  const wf = await getWorkflow(row.positionId).catch(() => null)
+  schedModal.examStages = (wf?.data?.stages || []).filter(s => Number(s.type) === 1)
+  if (!schedModal.form.stageId && schedModal.examStages.length === 1) schedModal.form.stageId = schedModal.examStages[0].stageId
 }
 const chosenPaper = computed(() => schedModal.papers.find(p => p.paperId === Number(schedModal.form.paperId)) || null)
 async function saveSchedule() {
@@ -462,6 +473,7 @@ async function saveSchedule() {
     const f = schedModal.form
     const body = {
       positionId: chosenPaper.value ? chosenPaper.value.positionId : undefined,
+      stageId: f.stageId ? Number(f.stageId) : null,
       paperId: Number(f.paperId), startAt: f.startAt, endAt: f.endAt,
       maxAttempts: Number(f.maxAttempts), passThreshold: Number(f.passThreshold),
       forceDualCamera: Number(f.forceDualCamera),
@@ -483,6 +495,40 @@ async function saveSchedule() {
 async function cancelSched(row) {
   if (!confirm(`确定取消该考试安排？取消后候选人将无法作答。`)) return
   try { await cancelSchedule(row.scheduleId); notify('考试安排已取消'); loadSchedules() } catch (e) { /* 拦截器已提示 */ }
+}
+
+/* ==================== 加入笔试候选人 ==================== */
+// 笔试通知对象来自 t_exam_schedule_candidate（已加入场次的人），
+// 未加入场次的通知只会发送 0 条，因此必须先在这里把候选人加入场次。
+const assignModal = reactive({
+  open: false, row: null, loading: false, saving: false,
+  candidates: [], selected: [], result: null
+})
+async function openAssign(row) {
+  Object.assign(assignModal, { open: true, row, loading: true, saving: false, candidates: [], selected: [], result: null })
+  try {
+    const [apps, assigned] = await Promise.all([
+      listApplications({ pageNum: 1, pageSize: 200, positionId: row.positionId }).catch(() => null),
+      listNotifyTargets(row.scheduleId).catch(() => null)
+    ])
+    const assignedIds = new Set((assigned?.data || []).map(t => Number(t.talId)))
+    assignModal.candidates = (apps?.rows || []).map(a => ({ ...a, assigned: assignedIds.has(Number(a.talentId)) }))
+    assignModal.selected = assignModal.candidates.filter(a => a.assigned).map(a => a.talentId)
+  } finally { assignModal.loading = false }
+}
+async function doAssign() {
+  if (!assignModal.selected.length) return notify('请选择要加入笔试的候选人')
+  assignModal.saving = true
+  try {
+    const res = await assignExamCandidates(assignModal.row.scheduleId, {
+      candidateIds: [...assignModal.selected], source: 'manual'
+    })
+    assignModal.result = res?.data || null
+    // 已加入状态回写，避免重复勾选产生困惑
+    const joined = new Set(assignModal.selected.map(Number))
+    assignModal.candidates.forEach(c => { if (joined.has(Number(c.talentId))) c.assigned = true })
+    notify(`已加入 ${assignModal.result?.assigned ?? 0} 位候选人`)
+  } catch (e) { /* 拦截器已提示 */ } finally { assignModal.saving = false }
 }
 
 /* ==================== 笔试通知 ==================== */
@@ -538,6 +584,7 @@ async function doSendNotify() {
 
 /* ==================== 成绩报告 ==================== */
 const PASS_META = { 0: ['未通过', 'red'], 1: ['通过', 'green'], 2: ['待主观题评分', 'orange'] }
+const VIOLATION_LABEL = { far: '距离过远', near: '距离过近', none: '未检测到人脸' }
 const rFilter = reactive({ positionId: initPositionId, passStatus: '' })
 const rList = ref([])
 const rTotal = ref(0)
@@ -554,13 +601,52 @@ async function loadResults() {
 }
 
 const reportModal = reactive({ open: false, loading: false, saving: false, data: null, scores: {}, comment: '' })
+const aiPanel = reactive({ status: 0, report: null, error: '', loading: false })
+let aiTimer = null
+function stopAiPolling() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null }
+}
+function applyAi(data) {
+  aiPanel.status = Number(data?.aiStatus || 0)
+  aiPanel.report = data?.aiReport || null
+  aiPanel.error = data?.aiError || ''
+}
+function scheduleAiPoll() {
+  stopAiPolling()
+  aiTimer = setTimeout(() => refreshAiReport(), 2500)
+}
+async function refreshAiReport() {
+  if (!reportModal.data?.recordId) return
+  const res = await getExamAiReport(reportModal.data.recordId).catch(() => null)
+  if (!res) { stopAiPolling(); return }
+  applyAi(res.data)
+  if (aiPanel.status === 1) scheduleAiPoll()
+}
+async function generateAiReport() {
+  if (!reportModal.data?.recordId || aiPanel.loading) return
+  aiPanel.loading = true
+  aiPanel.error = ''
+  try {
+    const res = await generateExamAiReport(reportModal.data.recordId)
+    applyAi(res?.data)
+    if (aiPanel.status === 1) scheduleAiPoll()
+  } catch (e) { /* 拦截器已提示 */ } finally { aiPanel.loading = false }
+}
+function closeReport() {
+  stopAiPolling()
+  reportModal.open = false
+}
 async function openReport(row) {
+  stopAiPolling()
   reportModal.open = true; reportModal.loading = true; reportModal.data = null; reportModal.scores = {}
+  aiPanel.status = 0; aiPanel.report = null; aiPanel.error = ''
   try {
     const res = await getExamResult(row.recordId)
     const d = res?.data || null
     reportModal.data = d
     reportModal.comment = d?.comment || ''
+    applyAi(d)
+    if (aiPanel.status === 1) scheduleAiPoll()
     for (const a of (d?.answers || [])) {
       if (Number(a.type) > 3) reportModal.scores[a.questionId] = a.score == null ? '' : Number(a.score)
     }
@@ -579,8 +665,10 @@ async function saveSubjective() {
     loadResults()
   } catch (e) { /* 拦截器已提示 */ } finally { reportModal.saving = false }
 }
-function answerText(a) {
-  return a.answer == null || String(a.answer).trim() === '' ? '（未作答）' : String(a.answer)
+function aiLines(value) {
+  return String(value || '').split('\n').map(s => s.trim()).filter(Boolean)
+}
+function answerText(a) {  return a.answer == null || String(a.answer).trim() === '' ? '（未作答）' : String(a.answer)
 }
 function optKey(i) { return String.fromCharCode(65 + i) }
 // 把 "AC"/"A,C" 这类选择型作答归一化为选项字母数组；判断题的"对/错"不参与选项高亮
@@ -608,6 +696,7 @@ onMounted(async () => {
   loadPapers()
   loadSchedules()
 })
+onUnmounted(stopAiPolling)
 </script>
 
 <template>
@@ -749,6 +838,7 @@ onMounted(async () => {
             <td><span class="pill" :class="row.forceDualCamera ? 'purple' : 'gray'">{{ row.forceDualCamera ? '强制' : '不启用' }}</span></td>
             <td><span class="pill" :class="STATUS_META[row.status][1]"><i class="dot"/>{{ STATUS_META[row.status][0] }}</span></td>
             <td class="ops">
+              <button class="icon-btn" title="加入候选人" :disabled="row.status >= 2" @click="openAssign(row)"><Send :size="14"/></button>
               <button class="icon-btn" title="笔试通知" :disabled="row.status >= 2" @click="openNotify(row)"><Bell :size="14"/></button>
               <button class="icon-btn" title="编辑" :disabled="row.status >= 2" @click="openEditSched(row)"><Pencil :size="14"/></button>
               <button class="icon-btn danger" title="取消" :disabled="row.status >= 2" @click="cancelSched(row)"><X :size="14"/></button>
@@ -783,7 +873,7 @@ onMounted(async () => {
       </div>
       <div class="tbl-area">
       <table class="tbl">
-        <thead><tr><th>候选人</th><th>岗位</th><th class="wide">试卷</th><th>交卷时间</th><th>客观分</th><th>主观分</th><th>总分</th><th>阈值</th><th>结果</th><th>操作</th></tr></thead>
+        <thead><tr><th>候选人</th><th>岗位</th><th class="wide">试卷</th><th>交卷时间</th><th>客观分</th><th>主观分</th><th>总分</th><th>阈值</th><th>结果</th><th>违规</th><th>操作</th></tr></thead>
         <tbody>
           <tr v-for="row in rList" :key="row.recordId">
             <td>{{ row.candidateName || '—' }}</td>
@@ -795,11 +885,12 @@ onMounted(async () => {
             <td><b>{{ row.totalScore == null ? '—' : row.totalScore }}</b><span class="muted tiny"> / {{ row.paperTotalScore }}</span></td>
             <td>{{ row.passThreshold }}</td>
             <td><span v-if="PASS_META[row.passStatus]" class="pill" :class="PASS_META[row.passStatus][1]">{{ PASS_META[row.passStatus][0] }}</span><span v-else class="muted">未判分</span></td>
+            <td><span v-if="Number(row.violationCount) > 0" class="viol-count">{{ row.violationCount }} 次</span><span v-else class="muted">0</span></td>
             <td class="ops">
               <button class="btn sm" @click="openReport(row)"><Eye :size="14"/>查看答题</button>
             </td>
           </tr>
-          <tr v-if="!rList.length"><td colspan="10"><div class="empty">暂无已交卷的笔试记录</div></td></tr>
+          <tr v-if="!rList.length"><td colspan="11"><div class="empty">暂无已交卷的笔试记录</div></td></tr>
         </tbody>
       </table>
       </div>
@@ -1116,10 +1207,17 @@ onMounted(async () => {
               </select>
               <small v-if="!schedModal.papers.length" class="muted tiny">当前岗位暂无启用试卷，请先在「试卷」页创建</small>
               <small v-else-if="schedModal.id && schedModal.form.paperId && !schedModal.papers.some(p => Number(p.paperId) === Number(schedModal.form.paperId))" class="muted tiny">当前试卷已禁用，请重新选择启用中的试卷</small>
+              <small v-if="!schedModal.id && !schedModal.examStages.length" class="muted tiny">该岗位无可用笔试阶段</small>
+            </div>
+            <div v-if="schedModal.examStages.length > 1" class="field full"><label>笔试阶段</label>
+              <select class="select" v-model="schedModal.form.stageId">
+                <option :value="null" disabled>请选择笔试阶段</option>
+                <option v-for="st in schedModal.examStages" :key="st.stageId" :value="st.stageId">{{ st.name }}</option>
+              </select>
             </div>
             <div class="field"><label>开考时间</label><input class="input" type="datetime-local" v-model="schedModal.form.startAt"/></div>
             <div class="field"><label>截止时间</label><input class="input" type="datetime-local" v-model="schedModal.form.endAt"/></div>
-            <div class="field"><label>最大考试次数</label><input class="input" type="number" min="1" v-model.number="schedModal.form.maxAttempts"/></div>
+            <div class="field"><label>最大考试次数</label><input class="input" type="number" min="1" max="1" disabled v-model.number="schedModal.form.maxAttempts"/><div style="color:#909399;font-size:12px;line-height:1.4">当前版本单场考试仅支持 1 次作答</div></div>
             <div class="field"><label>通过阈值（分）<span v-if="chosenPaper" class="muted tiny">总分 {{ chosenPaper.totalScore }}</span></label><input class="input" type="number" min="1" v-model.number="schedModal.form.passThreshold"/></div>
             <div class="field full"><label>交卷规则</label>
               <div class="check-row">
@@ -1155,6 +1253,48 @@ onMounted(async () => {
           </div>
         </div>
         <footer><button class="btn" @click="schedModal.open = false">取消</button><button class="btn primary" :disabled="schedModal.saving" @click="saveSchedule"><Save :size="15"/>保存安排</button></footer>
+      </div>
+    </div>
+
+    <!-- ============ 加入候选人弹层 ============ -->
+    <div v-if="assignModal.open" class="mask" @click.self="assignModal.open = false">
+      <div class="modal wide">
+        <header><h3>加入候选人 · 安排 #{{ assignModal.row?.scheduleId }}（{{ assignModal.row?.positionTitle }}）</h3><button class="icon-btn" @click="assignModal.open = false"><X :size="15"/></button></header>
+        <div class="body">
+          <div class="sub-block">
+            <div class="sub-head"><b>该岗位投递候选人（{{ assignModal.candidates.length }} 人，勾选后加入本场次才能收到笔试通知）</b></div>
+            <div v-if="assignModal.loading" class="empty">候选人加载中…</div>
+            <table v-else-if="assignModal.candidates.length" class="tbl inner">
+              <thead><tr><th style="width:36px"></th><th>候选人</th><th>手机号</th><th>投递状态</th><th>本场次</th></tr></thead>
+              <tbody>
+                <tr v-for="c in assignModal.candidates" :key="c.talentId">
+                  <td><input type="checkbox" :value="c.talentId" v-model="assignModal.selected"/></td>
+                  <td>{{ c.name || '未知候选人' }}</td>
+                  <td><span v-if="c.phone">{{ c.phone }}</span><span v-else class="muted">—</span></td>
+                  <td><span class="pill" :class="appStatusInfo(c.appStatus)[1]">{{ appStatusInfo(c.appStatus)[0] }}</span></td>
+                  <td><span v-if="c.assigned" class="pill green">已加入</span><span v-else class="muted">—</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-else class="empty">该岗位暂无投递候选人</div>
+          </div>
+          <div v-if="assignModal.result" class="sub-block">
+            <div class="sub-head"><b>加入结果（成功 {{ assignModal.result.assigned }} 人）</b></div>
+            <div v-if="!assignModal.result.rejected?.length" class="muted tiny">所选候选人已全部加入本场次</div>
+            <table v-else class="tbl inner">
+              <thead><tr><th>候选人ID</th><th>未加入原因</th></tr></thead>
+              <tbody>
+                <tr v-for="r in assignModal.result.rejected" :key="r.candidateId">
+                  <td>{{ r.candidateId }}</td><td>{{ r.reason }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <footer>
+          <button class="btn" @click="assignModal.open = false">关闭</button>
+          <button class="btn primary" :disabled="assignModal.saving || !assignModal.selected.length" @click="doAssign"><Send :size="15"/>加入场次</button>
+        </footer>
       </div>
     </div>
 
@@ -1217,9 +1357,9 @@ onMounted(async () => {
     </div>
 
     <!-- ============ 成绩报告详情弹层 ============ -->
-    <div v-if="reportModal.open" class="mask" @click.self="reportModal.open = false">
+    <div v-if="reportModal.open" class="mask" @click.self="closeReport">
       <div class="modal wide">
-        <header><h3>笔试报告 · {{ reportModal.data ? (reportModal.data.candidateName || ('记录 #' + reportModal.data.recordId)) : '' }}</h3><button class="icon-btn" @click="reportModal.open = false"><X :size="15"/></button></header>
+        <header><h3>笔试报告 · {{ reportModal.data ? (reportModal.data.candidateName || ('记录 #' + reportModal.data.recordId)) : '' }}</h3><button class="icon-btn" @click="closeReport"><X :size="15"/></button></header>
         <div class="body">
           <div v-if="reportModal.loading" class="empty">报告加载中…</div>
           <template v-else-if="reportModal.data">
@@ -1234,6 +1374,61 @@ onMounted(async () => {
               <div class="rm-item"><span class="muted tiny">结果</span>
                 <span v-if="PASS_META[reportModal.data.passStatus]" class="pill" :class="PASS_META[reportModal.data.passStatus][1]">{{ PASS_META[reportModal.data.passStatus][0] }}</span>
                 <span v-else class="muted">未判分</span>
+              </div>
+            </div>
+            <div class="sub-block ai-report-box">
+              <div class="sub-head">
+                <b>AI 笔试评分报告</b>
+                <span v-if="aiPanel.status === 1" class="muted tiny">生成中，完成后自动刷新…</span>
+                <button v-else-if="aiPanel.status !== 2 && Number(reportModal.data.passStatus) !== 2"
+                        class="btn sm" :disabled="aiPanel.loading" @click="generateAiReport">
+                  <WandSparkles :size="14"/>{{ aiPanel.status === 3 ? '重新生成' : '生成 AI 报告' }}
+                </button>
+                <span v-else-if="Number(reportModal.data.passStatus) === 2" class="muted tiny">完成主观题评分后可生成</span>
+              </div>
+              <div v-if="aiPanel.status === 2 && aiPanel.report" class="ai-report-body">
+                <p class="ai-summary">{{ aiPanel.report.summary }}</p>
+                <div class="ai-cols">
+                  <div class="ai-col">
+                    <span class="ai-col-title green">优势</span>
+                    <ul><li v-for="(item, idx) in aiLines(aiPanel.report.strengths)" :key="'s' + idx">{{ item }}</li></ul>
+                  </div>
+                  <div class="ai-col">
+                    <span class="ai-col-title red">薄弱点</span>
+                    <ul><li v-for="(item, idx) in aiLines(aiPanel.report.weaknesses)" :key="'w' + idx">{{ item }}</li></ul>
+                  </div>
+                  <div class="ai-col">
+                    <span class="ai-col-title blue">改进建议</span>
+                    <ul><li v-for="(item, idx) in aiLines(aiPanel.report.suggestions)" :key="'g' + idx">{{ item }}</li></ul>
+                  </div>
+                </div>
+                <div v-if="aiPanel.report.recommendation" class="ai-recommend">
+                  <b>后续建议</b><span>{{ aiPanel.report.recommendation }}</span>
+                </div>
+                <div v-if="(aiPanel.report.questionComments || []).length" class="ai-qcomments">
+                  <div class="sub-head"><b>逐题点评</b><span class="muted tiny">仅点评错题、未作答与代表性题目</span></div>
+                  <div v-for="item in aiPanel.report.questionComments" :key="item.questionId" class="ai-qcomment">
+                    <span class="qa-no">第 {{ item.questionNo }} 题</span>
+                    <span v-if="item.skillTag" class="pill sm">{{ item.skillTag }}</span>
+                    <span>{{ item.comment }}</span>
+                  </div>
+                </div>
+              </div>
+              <div v-else-if="aiPanel.status === 1" class="empty">AI 正在阅读作答与判分结果，请稍候…</div>
+              <div v-else class="empty">
+                {{ aiPanel.error || '尚未生成 AI 报告；分数固定使用系统判分，AI 只生成分析与建议。' }}
+              </div>
+            </div>
+            <div v-if="(reportModal.data.violations || []).length" class="sub-block">
+              <div class="sub-head"><b>违规记录（{{ reportModal.data.violations.length }} 次）</b><span class="muted tiny">主机位姿态异常超过 10 秒未恢复</span></div>
+              <div class="qa-list">
+                <div v-for="v in reportModal.data.violations" :key="v.id" class="qa-item">
+                  <div class="qa-head">
+                    <span class="qa-no">{{ v.createdAt }}</span>
+                    <span class="pill sm red">{{ VIOLATION_LABEL[v.type] || v.type }}</span>
+                    <span class="muted tiny">持续 {{ v.seconds }} 秒</span>
+                  </div>
+                </div>
               </div>
             </div>
             <div class="sub-block">
@@ -1289,7 +1484,7 @@ onMounted(async () => {
           <div v-else class="empty">未获取到报告数据</div>
         </div>
         <footer>
-          <button class="btn" @click="reportModal.open = false">关闭</button>
+          <button class="btn" @click="closeReport">关闭</button>
           <button v-if="reportModal.data && Number(reportModal.data.passStatus) === 2" class="btn primary" :disabled="reportModal.saving" @click="saveSubjective"><Save :size="15"/>保存并终判</button>
         </footer>
       </div>
@@ -1365,9 +1560,23 @@ onMounted(async () => {
 .inline-interval{gap:7px}
 .dual-grid{margin-top:10px}
 .ch-on{color:var(--primary);font-weight:600}
-.report-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:11px 14px;background:#f7faff;border:1px solid var(--line);border-radius:11px;padding:13px 15px}
-.rm-item{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
+.report-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:11px 14px;background:#f7faff;border:1px solid var(--line);border-radius:11px;padding:13px 15px}.rm-item{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}.viol-count{color:#E5484D;font-weight:700}
 .rm-item b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-report-box{background:#f7faff;border:1px solid #dbe8ff;border-radius:12px;padding:14px 15px}
+.ai-report-body{font-size:12.5px;color:#33445c;line-height:1.7}
+.ai-summary{margin:0 0 12px;white-space:pre-wrap}
+.ai-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ai-col{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.ai-col-title{font-weight:700;font-size:12px}
+.ai-col-title.green{color:#1f9d63}.ai-col-title.red{color:#d94a4a}.ai-col-title.blue{color:#376fd0}
+.ai-col ul{margin:6px 0 0;padding-left:17px}
+.ai-col li{margin:3px 0}
+.ai-recommend{display:flex;gap:8px;margin-top:12px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.ai-recommend b{flex:none;color:#376fd0}
+.ai-qcomments{margin-top:12px}
+.ai-qcomment{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px dashed var(--line);line-height:1.65}
+.ai-qcomment .qa-no{flex:none}
+.ai-qcomment>span:last-child{flex:1;min-width:0}
 .qa-list{display:flex;flex-direction:column;gap:10px;max-height:44vh;overflow:auto}
 .qa-item{border:1px solid var(--line);border-radius:11px;padding:12px 14px}
 .qa-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}

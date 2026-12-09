@@ -267,6 +267,23 @@ void main() {
     expect(find.byKey(const Key('chat-attachment-panel')), findsOneWidget);
     expect(find.byKey(const Key('chat-pick-image')), findsOneWidget);
     expect(find.byKey(const Key('chat-pick-file')), findsOneWidget);
+    expect(find.byKey(const Key('chat-attachment-call')), findsOneWidget);
+    expect(find.text('发送内容'), findsNothing);
+    expect(find.textContaining('单个附件不超过10MB'), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const Key('chat-composer-panel'))).height,
+      lessThan(140),
+    );
+    final attachmentKeys = [
+      const Key('chat-pick-image'),
+      const Key('chat-pick-file'),
+      const Key('chat-attachment-call'),
+      const Key('chat-send-job'),
+    ];
+    final tops = attachmentKeys
+        .map((key) => tester.getTopLeft(find.byKey(key)).dy)
+        .toSet();
+    expect(tops, hasLength(1));
     expect(find.text('语音'), findsNothing);
     await toggle(tester, 'chat-quick-toggle');
     expect(find.byKey(const Key('chat-attachment-panel')), findsNothing);
@@ -278,6 +295,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chat-composer-panel')), findsNothing);
     expect(find.byType(ChatPage), findsOneWidget);
+  });
+
+  testWidgets('附件面板视频通话入口弹出语音视频菜单，取消不发起', (tester) async {
+    await mountMessages(tester, ComposerSource(), chat: true);
+    await toggle(tester, 'chat-more-toggle');
+    await toggle(tester, 'chat-attachment-call');
+    expect(find.byKey(const Key('chat-call-video')), findsOneWidget);
+    expect(find.byKey(const Key('chat-call-voice')), findsOneWidget);
+    expect(find.byKey(const Key('chat-call-cancel')), findsOneWidget);
+    expect(find.text('视频通话'), findsOneWidget);
+    expect(find.text('语音通话'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chat-call-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat-call-video')), findsNothing);
+    expect(find.byKey(const Key('chat-attachment-panel')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('取消附件选择或确认不上传不发消息，确认发送文件后展示文件卡片', (tester) async {

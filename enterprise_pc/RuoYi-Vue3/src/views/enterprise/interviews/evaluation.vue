@@ -32,7 +32,7 @@ const REPORT_ERRORS = {
 }
 
 // 维度字典与阶段建议字典（与后端 t_int_evaluation 字段注释一致）
-const DIMENSION_NAMES = { 1: '技术能力', 2: '逻辑思维', 3: '沟通表达', 4: '性格匹配', 5: '稳定性' }
+const DIMENSION_NAMES = { 1: '专业能力', 2: '沟通表达', 3: '问题解决', 4: '文化契合', 5: '发展潜力' }
 const RECOMMENDATIONS = [
   { value: 1, label: '强烈推荐' },
   { value: 2, label: '推荐' },

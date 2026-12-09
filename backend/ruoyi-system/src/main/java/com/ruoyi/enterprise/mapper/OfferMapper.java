@@ -27,8 +27,8 @@ public interface OfferMapper
             @Param("salaryOffer") String salaryOffer, @Param("onboardDate") String onboardDate,
             @Param("deadline") String deadline);
 
-    /** 查询刚创建的 Offer ID */
-    public Long selectLastOffer(@Param("candidateId") Long candidateId);
+    /** 查询刚创建的 Offer ID（按候选人与岗位限定，避免回读到其他岗位） */
+    public Long selectLastOffer(@Param("candidateId") Long candidateId, @Param("positionId") Long positionId);
 
     /** 创建审批节点 */
     public int insertApprovalNode(@Param("offerId") Long offerId, @Param("nodeName") String nodeName,
@@ -52,6 +52,9 @@ public interface OfferMapper
 
     /** 候选人基础信息（创建 Offer 校验用） */
     public Map<String, Object> selectCandidateBase(@Param("candidateId") Long candidateId);
+
+    /** 候选人是否投递过指定岗位（创建 Offer 校验用） */
+    public int countApplication(@Param("candidateId") Long candidateId, @Param("positionId") Long positionId);
 
     /** 候选人邮箱（发送录用意向书用） */
     public String selectCandidateEmail(@Param("candidateId") Long candidateId);
@@ -100,8 +103,9 @@ public interface OfferMapper
     public int updateApprovalNode(@Param("approvalId") Long approvalId, @Param("status") Integer status,
             @Param("comment") String comment);
 
-    /** 更新 Offer 状态 */
-    public int updateOfferStatus(@Param("offerId") Long offerId, @Param("status") Integer status);
+    /** 更新 Offer 状态（仅当当前状态为期望状态时生效） */
+    public int updateOfferStatus(@Param("offerId") Long offerId, @Param("status") Integer status,
+            @Param("expectedStatus") Integer expectedStatus);
 
     /** 已发送 Offer 落结果（接受/拒绝/过期），仅当仍为已发送状态时生效 */
     public int updateOfferResult(@Param("offerId") Long offerId, @Param("status") Integer status);

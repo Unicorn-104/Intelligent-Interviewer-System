@@ -4,6 +4,7 @@ import '../../../api/schedule_api.dart' as schedule_api;
 import '../../../core/network/api_exception.dart';
 import '../talent/data/talent_detail_data_source.dart';
 import 'home_models.dart';
+import 'models/home_activity.dart';
 
 typedef HomeJobLoader = Future<List<Map<String, dynamic>>> Function({
   String? keyword,
@@ -27,6 +28,8 @@ class HomeDataSource {
     Future<Map<String, dynamic>> Function()? userLoader,
     Future<Map<String, dynamic>> Function()? companyLoader,
     Future<int> Function()? unreadLoader,
+    Future<Map<String, dynamic>> Function()? todayLoader,
+    Future<Map<String, dynamic>> Function({String? cursor})? activitiesLoader,
     HomeJobLoader? jobsLoader,
     HomeInterviewLoader? interviewsLoader,
     DateTime Function()? clock,
@@ -34,6 +37,8 @@ class HomeDataSource {
        _user = userLoader ?? home_api.getCurrentUserInfo,
        _company = companyLoader ?? jobs_api.getJobPublishingOptions,
        _unread = unreadLoader ?? home_api.getNoticeUnreadCount,
+       _today = todayLoader ?? home_api.getHomeToday,
+       _activities = activitiesLoader ?? home_api.getRecruitmentActivities,
        _jobs = jobsLoader ?? jobs_api.listJobs,
        _interviews = interviewsLoader ?? schedule_api.listInterviews,
        _clock = clock ?? DateTime.now;
@@ -46,6 +51,8 @@ class HomeDataSource {
   final Future<Map<String, dynamic>> Function() _user;
   final Future<Map<String, dynamic>> Function() _company;
   final Future<int> Function() _unread;
+  final Future<Map<String, dynamic>> Function() _today;
+  final Future<Map<String, dynamic>> Function({String? cursor}) _activities;
   final HomeJobLoader _jobs;
   final HomeInterviewLoader _interviews;
   final DateTime Function() _clock;
@@ -65,6 +72,12 @@ class HomeDataSource {
   DateTime get now => _clock();
 
   Future<int> loadUnread() => _unread();
+
+  Future<HomeTodayOverview> loadToday() async =>
+      HomeTodayOverview.fromJson(await _today());
+
+  Future<HomeActivityPageData> loadActivities({String? cursor}) async =>
+      HomeActivityPageData.fromJson(await _activities(cursor: cursor));
 
   Future<HomeStats> loadStats() async {
     final response = await _overview();
@@ -119,6 +132,47 @@ class HomeDataSource {
     }
     return items.values.toList()
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
+  }
+
+  /// Full schedule, including historical, cancelled and completed appointments.
+  /// Bounds are calendar days in the server's UTC+8 timezone.
+  Future<HomePageSlice<HomeInterview>> loadSchedule({
+    int page = 1,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    String date(DateTime day) =>
+        '${day.year}-${day.month.toString().padLeft(2, '0')}-'
+        '${day.day.toString().padLeft(2, '0')}';
+    final rows = await _interviews(
+      from: from == null ? null : '${date(from)} 00:00:00',
+      to: to == null ? null : '${date(to)} 23:59:59',
+      pageNum: page,
+      pageSize: pageSize,
+    );
+    if (rows.length > pageSize) {
+      throw const ApiException('面试日程分页异常，请重试');
+    }
+    final items = <String, HomeInterview>{};
+    for (final row in rows) {
+      final item = HomeInterview.fromMap(row);
+      if (item == null) continue;
+      final day = item.startTime.toUtc().add(const Duration(hours: 8));
+      final wallDay = DateTime.utc(day.year, day.month, day.day);
+      if (from != null &&
+          wallDay.isBefore(DateTime.utc(from.year, from.month, from.day))) {
+        continue;
+      }
+      if (to != null &&
+          wallDay.isAfter(DateTime.utc(to.year, to.month, to.day))) {
+        continue;
+      }
+      items[item.id] = item;
+    }
+    return HomePageSlice(
+      items.values.toList()..sort((a, b) => a.startTime.compareTo(b.startTime)),
+      nextPage: rows.length < pageSize ? null : page + 1,
+    );
   }
 
   Future<HomePageSlice<HomeInterview>> loadInterviews({

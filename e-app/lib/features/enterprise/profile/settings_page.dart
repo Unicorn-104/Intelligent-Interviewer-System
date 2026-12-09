@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../../../core/network/api_client.dart';
-import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
 import 'company_info_page.dart';
+import 'widgets/profile_feature_grid.dart';
 
 /// 保留旧页面入口，企业管理概览同时复用于“我的”主页。
 class EnterpriseSettingsPage extends StatelessWidget {
@@ -20,150 +18,54 @@ class EnterpriseSettingsPage extends StatelessWidget {
   );
 }
 
-/// 只读复用既有企业设置接口，详细管理能力仍在 Web 端。
-class EnterpriseManagementPanel extends StatefulWidget {
+/// 企业管理入口只负责导航，不在每次“我的”页重建时请求统计数据。
+class EnterpriseManagementPanel extends StatelessWidget {
   const EnterpriseManagementPanel({super.key, this.onOpenSection});
 
   final ValueChanged<String>? onOpenSection;
 
-  @override
-  State<EnterpriseManagementPanel> createState() =>
-      _EnterpriseManagementPanelState();
-}
-
-class _EnterpriseManagementPanelState extends State<EnterpriseManagementPanel> {
-  static const _sections = {
-    '部门管理': '/system/enterprise/settings/depts',
-    '成员管理': '/system/enterprise/settings/members',
-    '通知模板': '/system/enterprise/settings/templates',
-    '集成配置': '/system/enterprise/settings/integrations',
-  };
-  static const _storage = FlutterSecureStorage();
-  final _client = ApiClient();
-  bool _loading = true;
-  String? _error;
-  Map<String, int?>? _counts;
+  static const _sections = ['部门管理', '招聘团队', '通知模板', '集成配置'];
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _client.close();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final token = await _storage.read(key: 'enterprise_access_token');
-      if (token == null || token.isEmpty) {
-        throw const ApiException('登录已失效，请重新登录');
-      }
-      final result = <String, int?>{};
-      for (final entry in _sections.entries) {
-        if (!mounted) return;
-        try {
-          final response = await _client.get(entry.value, token: token);
-          final rows = response['data'] ?? response['rows'];
-          if (rows is! List) throw const ApiException('企业设置响应格式不正确');
-          result[entry.key] = rows.length;
-        } on ApiException catch (error) {
-          if (error.isUnauthorized) rethrow;
-          result[entry.key] = null;
-        }
-      }
-      if (mounted) setState(() => _counts = result);
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = '企业设置加载失败，请重试');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => ProfileSectionCard(
     key: const Key('profile-enterprise-management'),
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: AppColors.canvas,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          '企业管理',
-          style: TextStyle(
-            color: AppColors.ink,
-            fontWeight: FontWeight.w600,
-            fontSize: 17,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          '企业协作，让招聘更有序',
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 16),
-        _companyInfoEntry(),
-        const SizedBox(height: 12),
-        if (_loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          )
-        else ...[
-          Row(
-            key: const Key('profile-management-row'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final name in _sections.keys)
-                Expanded(child: _managementEntry(name)),
-            ],
-          ),
+    title: '企业管理',
+    children: [
+      _companyInfoEntry(context),
+      const SizedBox(height: 16),
+      ProfileFeatureGrid(
+        key: const Key('profile-management-row'),
+        entries: [
+          for (final (index, name) in _sections.indexed)
+            ProfileFeatureEntry(
+              key: ValueKey('profile-management-$name'),
+              label: name,
+              feature: ProfileFeature.values[index + 1],
+              onTap: () => _openSection(context, name),
+            ),
         ],
-      ],
-    ),
+      ),
+    ],
   );
 
-  Future<void> _openCompanyInfo() async {
+  Future<void> _openCompanyInfo(BuildContext context) async {
     await Navigator.of(context)
         .push<void>(MaterialPageRoute(builder: (_) => const CompanyInfoPage()));
   }
 
-  Widget _companyInfoEntry() => Material(
-    color: AppColors.primarySoft,
-    borderRadius: BorderRadius.circular(8),
+  Widget _companyInfoEntry(BuildContext context) => Material(
+    color: AppColors.profileSky,
+    borderRadius: BorderRadius.circular(16),
     child: InkWell(
       key: const Key('profile-company-info'),
-      borderRadius: BorderRadius.circular(8),
-      onTap: _openCompanyInfo,
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => _openCompanyInfo(context),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                color: AppColors.canvas,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.business_outlined,
-                color: AppColors.interactive,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 12),
+            const ProfileFeatureIcon(feature: ProfileFeature.company, size: 58),
+            const SizedBox(width: 10),
             const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,78 +73,44 @@ class _EnterpriseManagementPanelState extends State<EnterpriseManagementPanel> {
                   Text(
                     '企业信息',
                     style: TextStyle(
-                      color: AppColors.body,
-                      fontSize: 14,
+                      color: AppColors.brandDeep,
+                      fontSize: 17,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  SizedBox(height: 4),
                   Text(
                     '查看与编辑求职者可见的企业资料',
-                    style: TextStyle(fontSize: 11, color: AppColors.muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.5,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, color: AppColors.muted, size: 20),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.brand,
+              size: 23,
+            ),
           ],
         ),
       ),
     ),
   );
 
-  Widget _managementEntry(String name) => InkWell(
-    key: ValueKey('profile-management-$name'),
-    borderRadius: BorderRadius.circular(8),
-    onTap: widget.onOpenSection == null
-        ? () => ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              duration: const Duration(milliseconds: 1500),
-              content: Text('$name功能开发中，请在 Web 端操作'),
-            ),
-          )
-        : () => widget.onOpenSection!(name),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.primarySoft,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              switch (name) {
-                '部门管理' => Icons.apartment_outlined,
-                '成员管理' => Icons.people_outline,
-                '通知模板' => Icons.notifications_outlined,
-                _ => Icons.tune_rounded,
-              },
-              color: AppColors.interactive,
-              size: 26,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            name,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: AppColors.body),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _error != null || _counts?[name] == null
-                ? 'Web 端查看'
-                : '${_counts![name]} 条记录',
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: AppColors.muted),
-          ),
-        ],
-      ),
-    ),
-  );
+  void _openSection(BuildContext context, String name) {
+    if (onOpenSection != null) {
+      onOpenSection!(name);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1500),
+          content: Text('$name功能开发中，请在 Web 端操作'),
+        ),
+      );
+    }
+  }
 }

@@ -21,6 +21,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                date_format(s.esd_start_at, '%Y-%m-%d %H:%i') as startAt,
                date_format(s.esd_end_at, '%Y-%m-%d %H:%i') as endAt,
                s.esd_status as status, s.esd_max_attempts as maxAttempts,
+               s.esd_stage_id as stageId, s.esd_template_version as templateVersion,
                r.erc_id as recordId, r.erc_status as recordStatus,
                date_format(r.erc_start_at, '%Y-%m-%d %H:%i') as recordStartAt,
                date_format(r.erc_submit_at, '%Y-%m-%d %H:%i') as recordSubmitAt,
@@ -29,8 +30,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         join t_exam_paper p on p.epa_id = s.esd_paper_id
         join t_pos pos on pos.pos_id = s.esd_position_id
         join t_tal t on t.tal_user_id = #{userId}
-        join t_app_record a on a.app_position_id = s.esd_position_id
-            and a.app_candidate_id = t.tal_id
+        join t_exam_schedule_candidate ec on ec.esc_schedule_id = s.esd_id
+            and ec.esc_candidate_id = t.tal_id and ec.esc_revoked_at is null
+        join t_app_record a on a.app_id = ec.esc_application_id
         left join t_exam_record r on r.erc_schedule_id = s.esd_id
             and r.erc_candidate_id = t.tal_id
         order by s.esd_start_at desc, s.esd_id desc
@@ -44,6 +46,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                date_format(s.esd_start_at, '%Y-%m-%d %H:%i:%s') as startAt,
                date_format(s.esd_end_at, '%Y-%m-%d %H:%i:%s') as endAt,
                s.esd_status as status, s.esd_max_attempts as maxAttempts,
+               s.esd_stage_id as stageId, s.esd_template_version as templateVersion,
                s.esd_pass_threshold as passThreshold,
                s.esd_force_dual_camera as forceDualCamera,
                s.esd_submit_rule_json as submitRule,
@@ -53,20 +56,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         join t_exam_paper p on p.epa_id = s.esd_paper_id
         join t_pos pos on pos.pos_id = s.esd_position_id
         join t_tal t on t.tal_user_id = #{userId}
-        join t_app_record a on a.app_position_id = s.esd_position_id
-            and a.app_candidate_id = t.tal_id
+        join t_exam_schedule_candidate ec on ec.esc_schedule_id = s.esd_id
+            and ec.esc_candidate_id = t.tal_id and ec.esc_revoked_at is null
+        join t_app_record a on a.app_id = ec.esc_application_id
         left join t_exam_record r on r.erc_schedule_id = s.esd_id
             and r.erc_candidate_id = t.tal_id
         where s.esd_id = #{scheduleId}
     </select>
 
-    <insert id="insertRecord">
+    <insert id="insertRecord" useGeneratedKeys="true" keyProperty="id">
         insert into t_exam_record (erc_schedule_id, erc_candidate_id, erc_start_at,
             erc_status, erc_main_device_info)
         values (#{scheduleId}, #{talId}, now(), 1, #{deviceInfo})
     </insert>
 
-    <insert id="insertPrepRecord">
+    <insert id="insertPrepRecord" useGeneratedKeys="true" keyProperty="id">
         insert into t_exam_record (erc_schedule_id, erc_candidate_id, erc_status)
         values (#{scheduleId}, #{talId}, 0)
     </insert>
@@ -76,10 +80,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         set erc_status = 1, erc_start_at = now(), erc_updated_at = now()
         where erc_id = #{recordId} and erc_status = 0
     </update>
-
-    <select id="selectLastRecordId" resultType="int">
-        select coalesce(max(erc_id), 0) from t_exam_record
-    </select>
 
     <select id="selectRecordForCandidate" resultType="java.util.LinkedHashMap">
         select r.erc_id as recordId, r.erc_schedule_id as scheduleId,
@@ -154,6 +154,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from t_exam_record r
         join t_exam_schedule s on s.esd_id = r.erc_schedule_id
         where r.erc_status = 0 and s.esd_end_at is not null and s.esd_end_at &lt; now()
+    </select>
+
+    <!-- 违规上报：安排与候选人从考试记录读取，避免客户端伪造 -->
+    <insert id="insertViolation">
+        insert into t_exam_violation (evl_record_id, evl_schedule_id, evl_candidate_id, evl_type, evl_duration_seconds)
+        select r.erc_id, r.erc_schedule_id, r.erc_candidate_id, #{type}, #{seconds}
+        from t_exam_record r
+        where r.erc_id = #{recordId}
+    </insert>
+
+    <select id="countViolations" resultType="int">
+        select count(*) from t_exam_violation where evl_record_id = #{recordId}
     </select>
 
 </mapper>

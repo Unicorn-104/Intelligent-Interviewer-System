@@ -4,9 +4,11 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.enterprise.ai.knowledge.EnterpriseKnowledgeService;
 import com.ruoyi.system.mapper.DashboardMapper;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /** CRUD for text knowledge owned by the authenticated enterprise. */
+@PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
 @RestController
 @RequestMapping("/enterprise/assistant/knowledge")
 public class EnterpriseKnowledgeController extends BaseController
@@ -25,6 +27,8 @@ public class EnterpriseKnowledgeController extends BaseController
     { knowledge.delete(company(),id); return success(); }
     @PostMapping("/search") public AjaxResult search(@RequestBody SearchRequest body)
     { if(body==null) throw new com.ruoyi.common.exception.ServiceException("检索参数无效",400); return success(knowledge.search(company(),body.query(),System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8))); }
+    @PostMapping("/reindex") public AjaxResult reindex()
+    { return success(knowledge.reindex(company())); }
     private long company()
     { Long id=companies.selectCompanyIdByUser(getUserId()); if(id==null||id<=0) throw new com.ruoyi.common.exception.ServiceException("请先完成企业绑定",403); return id; }
 }

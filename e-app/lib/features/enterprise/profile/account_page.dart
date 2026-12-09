@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../theme/app_theme.dart';
 import '../../../widgets/skeleton_list.dart';
@@ -17,7 +18,9 @@ import 'enterprise_management_page.dart';
 import 'integration_settings_page.dart';
 import '../exam/exam_management_page.dart';
 import '../exam/exam_proctor_page.dart';
-import 'widgets/profile_avatar_view.dart';
+import 'widgets/profile_feature_grid.dart';
+import 'widgets/profile_home_visuals.dart';
+import 'widgets/profile_identity_card.dart';
 
 class AccountPage extends StatefulWidget {
   const AccountPage({
@@ -91,7 +94,7 @@ class AccountPageState extends State<AccountPage> {
     );
   }
 
-  /// 每次进入“我的”重新读取服务端资料，保持企业壳原有刷新入口。
+  /// 首次进入、下拉刷新或资料变更后读取服务端资料。
   Future<void> reload() async {
     if (_actionOpen) return;
     _loadReschedulePending();
@@ -166,7 +169,7 @@ class AccountPageState extends State<AccountPage> {
       '部门管理' => const EnterpriseManagementPage(
         section: EnterpriseManagementSection.departments,
       ),
-      '成员管理' => const EnterpriseManagementPage(
+      '招聘团队' => const EnterpriseManagementPage(
         section: EnterpriseManagementSection.members,
       ),
       '通知模板' => const EnterpriseManagementPage(
@@ -183,26 +186,29 @@ class AccountPageState extends State<AccountPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text(
-        '我的',
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-      ),
-      backgroundColor: AppColors.primarySoft,
-      actions: [
-        IconButton(
-          key: const Key('profile-settings'),
-          tooltip: '设置',
-          onPressed: _actionOpen || _loading || _profile == null
-              ? null
-              : _settings,
-          icon: const Icon(Icons.settings_outlined, color: AppColors.brand),
-        ),
-        const SizedBox(width: 8),
-      ],
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
     ),
-    body: _body(context),
+    child: Scaffold(
+      backgroundColor: AppColors.profileBackground,
+      body: ProfileHomeBackdrop(
+        child: SafeArea(
+          child: Column(
+            children: [
+              ProfileHomeHeader(
+                onSettings: _actionOpen || _loading || _profile == null
+                    ? null
+                    : _settings,
+              ),
+              Expanded(child: _body(context)),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 
   Widget _body(BuildContext context) {
@@ -249,11 +255,11 @@ class AccountPageState extends State<AccountPage> {
         controller: _scrollController,
         key: const Key('profile-scroll'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
         children: [
           _hero(profile),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: const EdgeInsets.only(top: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -288,248 +294,36 @@ class AccountPageState extends State<AccountPage> {
     _loadReschedulePending();
   }
 
-  Widget _recruitingTools() => Container(
+  Widget _recruitingTools() => ProfileSectionCard(
     key: const Key('profile-recruiting-tools'),
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: AppColors.canvas,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          '招聘工具',
-          style: TextStyle(
-            color: AppColors.ink,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 16),
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-          childAspectRatio: .75,
-          children: [
-            for (final (label, icon, page, demo)
-                in const <(String, IconData, Widget, bool)>[
-                  ('人才库', Icons.people_outline, TalentPage(discovery: true), false),
-                  ('录播', Icons.video_library_outlined, RecordingPage(), false),
-                  ('改期审批', Icons.edit_calendar_outlined, RescheduleReviewPage(), false),
-                  ('笔试管理', Icons.assignment_outlined, ExamManagementPage(), false),
-                  ('监控监考', Icons.shield_outlined, ExamProctorPage(), false),
-                ])
-              InkWell(
-                  key: ValueKey('profile-tool-$label'),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: _actionOpen ? null : () => _openTool(page),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 4,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.topCenter,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.primarySoft,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Icon(icon, color: AppColors.interactive, size: 26),
-                                if (page is RescheduleReviewPage && _reschedulePending > 0)
-                                  Positioned(
-                                    right: -16,
-                                    top: -16,
-                                    child: Container(
-                                      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                                      alignment: Alignment.center,
-                                      decoration: const BoxDecoration(color: AppColors.red, shape: BoxShape.circle),
-                                      child: Text(
-                                        _reschedulePending > 99 ? '99+' : '$_reschedulePending',
-                                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.body,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          // 固定高度占位：有无「演示数据」标签都保留同等空间，
-                          // 避免个别格子内容超出 GridView 单元格高度导致 BOTTOM OVERFLOWED。
-                          SizedBox(
-                            height: 14,
-                            child: demo
-                                ? const Text(
-                                    '演示数据',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: AppColors.orange,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-          ],
-        ),
-      ],
-    ),
+    title: '招聘工具',
+    children: [
+      ProfileFeatureGrid(
+        entries: [
+          for (final (label, feature, page)
+              in const <(String, ProfileFeature, Widget)>[
+                ('人才库', ProfileFeature.talent, TalentPage(discovery: true)),
+                ('录播', ProfileFeature.recordings, RecordingPage()),
+                ('改期审批', ProfileFeature.reschedule, RescheduleReviewPage()),
+                ('笔试管理', ProfileFeature.exams, ExamManagementPage()),
+                ('监控监考', ProfileFeature.proctoring, ExamProctorPage()),
+              ])
+            ProfileFeatureEntry(
+              key: ValueKey('profile-tool-$label'),
+              label: label,
+              feature: feature,
+              badge: page is RescheduleReviewPage ? _reschedulePending : 0,
+              onTap: _actionOpen ? null : () => _openTool(page),
+            ),
+        ],
+      ),
+    ],
   );
 
-  Widget _hero(EnterpriseProfile profile) => DecoratedBox(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [AppColors.primarySoft, AppColors.background],
-      ),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Material(
-        key: const Key('profile-card-frame'),
-        color: AppColors.canvas,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: AppColors.interactive.withValues(alpha: .22)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const Key('profile-business-card'),
-          onTap: _actionOpen ? null : _edit,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    ProfileAvatarView(
-                      size: 76,
-                      name: profile.name,
-                      url: widget.source.avatarUrl(profile.avatar),
-                      revision: _avatarRevision,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            profile.name,
-                            key: const Key('profile-display-name'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.ink,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          const Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  '个人资料',
-                                  style: TextStyle(
-                                    color: AppColors.bodySoft,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(width: 6),
-                              Icon(
-                                Icons.edit_outlined,
-                                size: 15,
-                                color: AppColors.bodySoft,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      key: const Key('profile-edit'),
-                      tooltip: '编辑资料',
-                      onPressed: _actionOpen ? null : _edit,
-                      icon: const Icon(
-                        Icons.chevron_right,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  '${profile.position} · ${profile.department}',
-                  style: const TextStyle(
-                    color: AppColors.bodySoft,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    profile.role,
-                    style: const TextStyle(
-                      color: AppColors.interactive,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-                if (profileText(profile.user['remark'], '').isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    profileText(profile.user['remark']),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.bodySoft,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
+  Widget _hero(EnterpriseProfile profile) => ProfileIdentityCard(
+    name: profile.name,
+    avatar: widget.source.avatarUrl(profile.avatar),
+    revision: _avatarRevision,
+    onEdit: _actionOpen ? null : _edit,
   );
 }

@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class AppJobControllerTest
@@ -90,6 +91,18 @@ class AppJobControllerTest
         mvc.perform(get("/app/jobs/public/7")).andExpect(status().isOk());
         verify(publicService).selectJobFilterOptions();
         verify(publicService).selectJob(7L, null);
+    }
+
+    @Test
+    void authenticatedViewRecordsCurrentUserOnce() throws Exception
+    {
+        var login = new LoginUser(17L, 1L, new SysUser(), Set.of());
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(login, null, Set.of()));
+
+        mvc.perform(post("/app/jobs/7/view")).andExpect(status().isOk());
+
+        verify(service).recordView(17L, 7L);
     }
 
     @Test

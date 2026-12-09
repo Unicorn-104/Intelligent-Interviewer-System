@@ -28,7 +28,9 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
   ApiClient? _client;
   late final MessageApi _api;
   List<AppMessage> _items = [];
+  final _scrollController = ScrollController();
   bool _loading = false, _hasMore = false;
+  bool _retryMore = false;
   String? _error;
   final Set<int> _pendingReads = {};
   bool get _company => widget.message.category == AppMessageCategory.company;
@@ -42,6 +44,7 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _client?.close();
     super.dispose();
   }
@@ -51,6 +54,7 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _retryMore = more;
     });
     try {
       final page = await _api.fetchEvents(
@@ -69,6 +73,13 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
         ];
         _hasMore = page.hasMore;
       });
+      if (!more) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scrollController.hasClients) {
+            _scrollController.jumpTo(0);
+          }
+        });
+      }
       // 完整加载后才确认已读，失败时保留记录并允许重试。
       _pendingReads.addAll(
         page.items
@@ -120,7 +131,7 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
               children: [
                 Text(_error!, style: Theme.of(context).textTheme.bodySmall),
                 TextButton(
-                  onPressed: _loading ? null : () => _load(),
+                  onPressed: _loading ? null : () => _load(more: _retryMore),
                   child: const Text('重新加载'),
                 ),
               ],
@@ -133,23 +144,47 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
               ? Center(child: Text(_company ? '暂无企业动态，发布新岗位后会显示在这里' : '暂无通知记录'))
               : RefreshIndicator(
                   onRefresh: _load,
-                  child: ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                    itemCount: _items.length + (_hasMore ? 1 : 0),
-                    itemBuilder: (context, index) => _hasMore && index == 0
-                        ? TextButton(
-                            onPressed: _loading
-                                ? null
-                                : () => _load(more: true),
-                            child: Text(_loading ? '正在加载…' : '加载更早记录'),
-                          )
-                        : _eventCard(
-                            _items[_items.length -
-                                1 -
-                                index +
-                                (_hasMore ? 1 : 0)],
-                          ),
+                  notificationPredicate: (notification) =>
+                      notification.depth == 0 &&
+                      notification.metrics.extentBefore == 0,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      final dragging = notification is ScrollUpdateNotification
+                          ? notification.dragDetails != null
+                          : notification is OverscrollNotification &&
+                                notification.dragDetails != null;
+                      if (notification.depth == 0 &&
+                          dragging &&
+                          notification.metrics.pixels > 0 &&
+                          notification.metrics.extentAfter < 80 &&
+                          _hasMore &&
+                          !_loading &&
+                          _error == null) {
+                        _load(more: true);
+                      }
+                      return false;
+                    },
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ListView.builder(
+                        key: const ValueKey('message-event-history'),
+                        controller: _scrollController,
+                        reverse: true,
+                        shrinkWrap: true,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                        itemCount: _items.length + (_hasMore ? 1 : 0),
+                        itemBuilder: (context, index) => index == _items.length
+                            ? TextButton(
+                                key: const ValueKey('message-load-earlier'),
+                                onPressed: _loading
+                                    ? null
+                                    : () => _load(more: true),
+                                child: Text(_loading ? '正在加载…' : '加载更早记录'),
+                              )
+                            : _eventCard(_items[index]),
+                      ),
+                    ),
                   ),
                 ),
         ),

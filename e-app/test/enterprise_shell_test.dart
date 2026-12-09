@@ -89,7 +89,7 @@ void main() {
     }
   });
 
-  testWidgets('四 Tab 保留导航栈，系统返回只退出当前详情，重复点击回到首屏', (tester) async {
+  testWidgets('四 Tab 独立导航，详情全屏，系统返回恢复底栏，重复点击回到首屏', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -108,18 +108,10 @@ void main() {
       await tester.tap(find.text('打开详情 $index'));
       await pumpFrames(tester);
       expect(find.text('详情 $index'), findsOneWidget);
-      final other = (index + 1) % 4;
-      await tester.tap(find.byType(NavigationDestination).at(other));
-      await pumpFrames(tester);
-      expect(find.text('详情 $index'), findsNothing);
-      await tester.tap(find.byType(NavigationDestination).at(index));
-      await pumpFrames(tester);
-      expect(find.text('详情 $index'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
       await tester.binding.handlePopRoute();
       await pumpFrames(tester);
       expect(find.text('打开详情 $index'), findsOneWidget);
-      await tester.tap(find.text('打开详情 $index'));
-      await pumpFrames(tester);
       await tester.tap(find.byType(NavigationDestination).at(index));
       await pumpFrames(tester);
       expect(find.text('打开详情 $index'), findsOneWidget);

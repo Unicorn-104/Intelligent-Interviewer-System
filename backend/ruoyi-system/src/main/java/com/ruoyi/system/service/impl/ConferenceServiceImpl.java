@@ -1,8 +1,13 @@
 package com.ruoyi.system.service.impl;
 
+import java.io.File;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -12,14 +17,22 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.alibaba.fastjson2.JSON;
+import com.ruoyi.common.config.RuoYiConfig;
 import com.ruoyi.common.constant.Constants;
 import com.ruoyi.common.core.redis.RedisCache;
 import com.ruoyi.common.exception.ServiceException;
@@ -32,6 +45,7 @@ import com.ruoyi.enterprise.service.ProcessStageInstanceService;
 import com.ruoyi.enterprise.service.TalStatusService;
 import com.ruoyi.system.asr.AsrConfigResolver;
 import com.ruoyi.system.event.InterviewFinishedEvent;
+import com.ruoyi.system.event.InterviewSessionCreatedEvent;
 import com.ruoyi.system.mapper.ConferenceMapper;
 import com.ruoyi.system.mapper.InterviewReportMapper;
 import com.ruoyi.system.service.IConferenceService;
@@ -70,12 +84,16 @@ public class ConferenceServiceImpl implements IConferenceService
     /** 默认面试模式：AI + 单面试官 */
     private static final int DEFAULT_INTERVIEW_MODE = MODE_AI_ONE;
 
-    /** 下载验证码缓存前缀 */
-    private static final String DOWNLOAD_CODE_KEY = "conference:download:code:";
-    /** 下载验证码有效期（秒） */
-    private static final int DOWNLOAD_CODE_TTL = 300;
+    /** 录制回放 / 下载签名地址有效期（秒） */
+    private static final int RECORDING_URL_TTL_SECONDS = 600;
+    /** 录制签名域分隔串，避免与其它业务复用同一 token 密钥时签名可互相替换 */
+    private static final String RECORDING_SIGN_DOMAIN = "recording-playback";
+    /** 录制文件相对 profile 根目录的前缀 */
+    private static final String RECORDING_RELATIVE_ROOT = "upload/recording/";
     /** 面试问题参考提示：无提纲时按岗位技能生成的提示条数上限 */
     private static final int MAX_QUESTION_HINTS = 6;
+    /** 单场面试面试官人数上限，避免一次请求写入过多面试官关联 */
+    private static final int MAX_INTERVIEWERS = 20;
     /** 非主面试官允许兜底开启面试的宽限期（毫秒）：预约开始时间后 5 分钟 */
     private static final long START_GRACE_MS = 5 * 60 * 1000L;
 
@@ -87,6 +105,10 @@ public class ConferenceServiceImpl implements IConferenceService
 
     /** Egress 录制文件在容器内的输出根目录（对应宿主 D:/ruoyi/uploadPath/upload/recording） */
     private static final String EGRESS_OUTPUT_ROOT = "/out";
+
+    /** 录制回放签名密钥，复用登录令牌密钥，配合固定域分隔串防止跨业务复用 */
+    @Value("${token.secret}")
+    private String tokenSecret;
 
     @Autowired
     private ConferenceMapper conferenceMapper;
@@ -110,6 +132,14 @@ public class ConferenceServiceImpl implements IConferenceService
     /** 面试邀约 / 冲突通知通过站内消息投递给主面试官与面试官 */
     @Autowired
     private com.ruoyi.system.service.IImService imService;
+
+    /** 候选人允许提前进入面试的分钟数（默认 10 分钟） */
+    @Value("${ruoyi.interview.early-join-minutes:10}")
+    private int earlyJoinMinutes;
+
+    /** 面试时间基准时区：入口窗口与自动化任务统一使用该时区 */
+    @Value("${ruoyi.interview.zone:Asia/Shanghai}")
+    private String interviewZoneId;
 
     /** 面试预约口径的投递状态推进（旧「已约面」直接更新已废弃，保留字段仅为兼容） */
     @Autowired
@@ -145,6 +175,10 @@ public class ConferenceServiceImpl implements IConferenceService
         ctx.put("role", userId.equals(toLong(ctx.get("candidateUserId"))) ? "CANDIDATE" : "HR");
         conferenceMapper.ensureMeetingState(toLong(ctx.get("sessionId")));
         decorateInterviewers(ctx, toLong(ctx.get("sessionId")));
+        String windowReason = joinWindowReason(ctx);
+        ctx.put("joinWindowStart", windowStartText(ctx));
+        ctx.put("joinWindowEnd", ctx.get("appointmentEndAt"));
+        ctx.put("canRejoin", toInt(ctx.get("status")) <= 1 && windowReason == null);
         return ctx;
     }
 
@@ -187,20 +221,26 @@ public class ConferenceServiceImpl implements IConferenceService
             return result;
         }
         int status = toInt(ctx.get("status"));
-        boolean valid = status <= 1;
         int mode = toInt(ctx.get("mode"));
+        String windowReason = joinWindowReason(ctx);
+        boolean valid = status <= 1 && windowReason == null;
         result.put("valid", valid);
         result.put("status", status);
-        result.put("reason", valid ? null : "finished");
+        result.put("reason", valid ? null : (status >= 2 ? "finished" : windowReason));
         result.put("mode", mode);
         result.put("modeName", modeName(mode));
         result.put("companyName", ctx.get("companyName"));
         result.put("positionTitle", ctx.get("positionTitle"));
-        result.put("candidateName", ctx.get("candidateName"));
-        result.put("interviewerName", ctx.get("interviewerName"));
+        // 匿名链接不返回候选人姓名，面试官姓名脱敏，避免向未登录访问者泄露 PII
+        result.put("interviewerName", maskName(str(ctx.get("interviewerName"))));
         result.put("appointmentStartAt", ctx.get("appointmentStartAt"));
         result.put("appointmentEndAt", ctx.get("appointmentEndAt"));
-        result.put("expiresTip", valid ? "面试结束前均可通过本链接进入" : "本场面试已结束");
+        result.put("joinWindowStart", windowStartText(ctx));
+        result.put("joinWindowEnd", ctx.get("appointmentEndAt"));
+        result.put("canJoin", valid);
+        result.put("joinReason", windowReason);
+        result.put("joinReasonText", joinReasonText(windowReason, status));
+        result.put("expiresTip", valid ? "面试结束前均可通过本链接进入" : joinReasonText(windowReason, status));
         return result;
     }
 
@@ -215,6 +255,27 @@ public class ConferenceServiceImpl implements IConferenceService
         if (toInt(ctx.get("status")) >= 2)
         {
             throw new ServiceException("本场面试已结束");
+        }
+        // 时间窗与预约状态只约束候选人；HR 仍可通过链接提前进入准备，避免影响人工面试。
+        if (userId.equals(toLong(ctx.get("candidateUserId"))))
+        {
+            String windowReason = joinWindowReason(ctx);
+            if ("too_early".equals(windowReason))
+            {
+                throw new ServiceException("面试尚未开始，可在开始前 " + earlyJoinMinutes + " 分钟进入");
+            }
+            if ("expired".equals(windowReason))
+            {
+                throw new ServiceException("面试已结束，无法进入");
+            }
+            if ("cancelled".equals(windowReason))
+            {
+                throw new ServiceException("该面试安排已取消，无法进入");
+            }
+            if ("completed".equals(windowReason))
+            {
+                throw new ServiceException("该面试安排已完成，无法进入");
+            }
         }
         return requireAccess(userId, toLong(ctx.get("sessionId")));
     }
@@ -346,12 +407,13 @@ public class ConferenceServiceImpl implements IConferenceService
         }
 
         // 从已有预约开始时，预约上已保存的多人名单是权威来源；调用方额外传入的 ID 做并集。
-        if (appointmentId != null)
+        // 纯AI 模式没有人工面试官，忽略预约名单，避免自动邀约时被「纯AI无需面试官」校验拦截。
+        if (appointmentId != null && interviewMode != MODE_AI_ONLY)
         {
             LinkedHashSet<Long> merged = new LinkedHashSet<>(
                     conferenceMapper.selectAppointmentInterviewerIds(appointmentId));
             merged.addAll(selected);
-            selected = new ArrayList<>(merged);
+            selected = normalizeInterviewers(new ArrayList<>(merged));
         }
         // 阶段预约已指派多位面试官时自动采用「AI + 多面试官」模式，避免旧客户端仍传 mode=2 被误拦。
         if (selected.size() > 1 && interviewMode == MODE_AI_ONE)
@@ -384,6 +446,11 @@ public class ConferenceServiceImpl implements IConferenceService
         if (newSession)
         {
             conferenceMapper.insertSession(session);
+            if (appointmentId != null)
+            {
+                // 手工从预约发起面试：视为已邀约，避免定时任务重复建场并重复发送
+                conferenceMapper.markAutomationStatus(appointmentId, 1, null, 0);
+            }
         }
 
         // 能否发起面试只看「所选岗位」的投递状态（上方 countSchedulableApplication），
@@ -461,6 +528,11 @@ public class ConferenceServiceImpl implements IConferenceService
         if (newSession && !selected.isEmpty())
         {
             notifyInterviewEntryCards(userId, sessionId, selected, ctx, roomToken);
+        }
+        // 纯AI 面试没有人工面试官，建场后异步生成面试题目
+        if (interviewMode == MODE_AI_ONLY && eventPublisher != null)
+        {
+            eventPublisher.publishEvent(new InterviewSessionCreatedEvent(sessionId));
         }
         return result;
     }
@@ -563,7 +635,7 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     /**
-     * 面试官ID去重并剔除空值
+     * 面试官ID去重、剔除空值并校验人数上限
      */
     private List<Long> normalizeInterviewers(List<Long> interviewerIds)
     {
@@ -577,6 +649,10 @@ public class ConferenceServiceImpl implements IConferenceService
                     set.add(id);
                 }
             }
+        }
+        if (set.size() > MAX_INTERVIEWERS)
+        {
+            throw new ServiceException("单场面试最多选择" + MAX_INTERVIEWERS + "位面试官");
         }
         return new ArrayList<>(set);
     }
@@ -1047,6 +1123,7 @@ public class ConferenceServiceImpl implements IConferenceService
     public Map<String, Object> startSession(Long userId, Long sessionId)
     {
         Map<String, Object> ctx = requireParticipant(userId, sessionId, false);
+        assertCandidateWindow(ctx);
         if (toInt(ctx.get("consent")) != 1)
         {
             throw new ServiceException("候选人尚未同意面试录制告知");
@@ -1068,15 +1145,22 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             throw new ServiceException("面试状态已变化，请刷新后重试");
         }
+        // 纯AI 面试开考时兜底补题：建场时的异步出题失败或场次由其他入口创建时仍能拿到题目
+        if (toInt(latest.get("mode")) == MODE_AI_ONLY && eventPublisher != null)
+        {
+            eventPublisher.publishEvent(new InterviewSessionCreatedEvent(sessionId));
+        }
         return getSessionContext(userId, sessionId);
     }
 
     @Override
     public Map<String, Object> getProgress(Long userId, Long sessionId)
     {
-        requireAccess(userId, sessionId);
+        Map<String, Object> ctx = requireAccess(userId, sessionId);
+        assertCandidateStarted(ctx);
         Map<String, Object> state = meetingState(sessionId);
-        int total = toInt(state.get("totalQuestionNo"));
+        // 题目总数实时统计：异步自动出题晚于会议状态创建时也能正确显示
+        int total = conferenceMapper.countOutlineQuestions(sessionId);
         int answered = toInt(state.get("answeredCount"));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("sessionId", sessionId);
@@ -1102,7 +1186,8 @@ public class ConferenceServiceImpl implements IConferenceService
     @Transactional
     public Map<String, Object> submitAnswer(Long userId, Long sessionId, Map<String, Object> body)
     {
-        requireParticipant(userId, sessionId, true);
+        Map<String, Object> ctx = requireParticipant(userId, sessionId, true);
+        assertCandidateStarted(ctx);
         String content = str(body.get("content"));
         if (StringUtils.isEmpty(content))
         {
@@ -1150,7 +1235,12 @@ public class ConferenceServiceImpl implements IConferenceService
     @Override
     public List<Map<String, Object>> getCaptions(Long userId, Long sessionId, Long afterSequence, Integer limit)
     {
-        requireAccess(userId, sessionId);
+        Map<String, Object> ctx = requireAccess(userId, sessionId);
+        // 实时字幕仅参与者可见；场次结束后允许同企业观察者补读
+        if ("OBSERVER".equals(ctx.get("role")) && toInt(ctx.get("status")) < 2)
+        {
+            throw new ServiceException("无权查看实时字幕");
+        }
         Map<String, Object> params = new HashMap<>();
         params.put("sessionId", sessionId);
         params.put("afterSequence", afterSequence == null ? 0L : afterSequence);
@@ -1487,6 +1577,66 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> finishBySystem(Long sessionId, String endReason)
+    {
+        // 无用户上下文：定时任务在预约结束后收口纯AI场次，与 finishSession 共用行锁与报告事件
+        conferenceMapper.lockSessionForUpdate(sessionId);
+        Map<String, Object> latest = conferenceMapper.selectSessionContext(sessionId);
+        if (latest == null || latest.isEmpty())
+        {
+            throw new ServiceException("面试场次不存在");
+        }
+        int status = toInt(latest.get("status"));
+        if (status == 0 || status == 1)
+        {
+            settleActiveRecording(latest, sessionId, false);
+            Map<String, Object> params = new HashMap<>();
+            params.put("sessionId", sessionId);
+            params.put("status", 2);
+            if (conferenceMapper.finishSession(params) != 1)
+            {
+                throw new ServiceException("面试状态已变化，请刷新后重试");
+            }
+            eventPublisher.publishEvent(new InterviewFinishedEvent(sessionId));
+        }
+        Map<String, Object> result = buildSessionResult(sessionId);
+        result.put("endReason", StringUtils.isEmpty(endReason) ? "auto_finish" : endReason);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void abortByAppointment(Long appointmentId, String reason)
+    {
+        Long sessionId = conferenceMapper.selectActiveSessionIdByAppointment(appointmentId);
+        if (sessionId == null)
+        {
+            return;
+        }
+        conferenceMapper.lockSessionForUpdate(sessionId);
+        Map<String, Object> ctx = conferenceMapper.selectSessionContext(sessionId);
+        int status = toInt(ctx.get("status"));
+        if (status != 0 && status != 1)
+        {
+            return;
+        }
+        settleActiveRecording(ctx, sessionId, true);
+        if (conferenceMapper.abortSession(sessionId) != 1)
+        {
+            return;
+        }
+        Map<String, Object> params = new HashMap<>();
+        params.put("sessionId", sessionId);
+        params.put("order", conferenceMapper.selectNextDialogueOrder(sessionId));
+        params.put("role", ROLE_AI);
+        params.put("type", 3);
+        params.put("intent", "appointment_invalid");
+        params.put("content", "【系统】面试安排已取消或失效，场次已终止。");
+        conferenceMapper.insertDialogue(params);
+    }
+
+    @Override
     public Map<String, Object> getSessionResult(Long userId, Long sessionId)
     {
         requireAccess(userId, sessionId);
@@ -1527,7 +1677,22 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             return new ArrayList<>();
         }
-        return conferenceMapper.selectPreviousSessionReviews(sessionId, candidateId, positionId);
+        List<Map<String, Object>> reviews = conferenceMapper.selectPreviousSessionReviews(sessionId, candidateId, positionId);
+        // 往轮评估摘要属于企业内部资料，候选人仅返回时间与分数，避免泄露 AI 结论与建议
+        if (!"CANDIDATE".equals(ctx.get("role")))
+        {
+            return reviews;
+        }
+        List<Map<String, Object>> masked = new ArrayList<>();
+        for (Map<String, Object> item : reviews)
+        {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("sessionId", item.get("sessionId"));
+            row.put("startAt", item.get("startAt"));
+            row.put("overallScore", item.get("overallScore"));
+            masked.add(row);
+        }
+        return masked;
     }
 
     /** 候选人视图只暴露五维分数，剔除模型引用原文证据 */
@@ -1567,7 +1732,13 @@ public class ConferenceServiceImpl implements IConferenceService
         params.put("candidate", str(query.get("candidate")));
         params.put("from", str(query.get("from")));
         params.put("to", str(query.get("to")));
-        return conferenceMapper.selectRecordingList(params);
+        List<Map<String, Object>> rows = conferenceMapper.selectRecordingList(params);
+        // 录制文件禁止匿名直连，列表统一下发短时签名地址；无文件时置空，避免暴露磁盘路径
+        for (Map<String, Object> row : rows)
+        {
+            row.put("recUrl", buildRecordingPlaybackUrl(toLong(row.get("recordingId")), userId));
+        }
+        return rows;
     }
 
     @Override
@@ -1602,6 +1773,8 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             throw new ServiceException("录制记录不存在");
         }
+        // 回放地址改为短时签名地址，字段名保持 recUrl 不变，前端无需调整
+        detail.put("recUrl", buildRecordingPlaybackUrl(recordingId, userId));
         Long sessionId = toLong(detail.get("sessionId"));
         // 时间轴以本条录制的起点为基准，避免一场面试多次录制时时间点相互错位
         Map<String, Object> timelineParams = new HashMap<>();
@@ -1644,7 +1817,16 @@ public class ConferenceServiceImpl implements IConferenceService
     @Override
     public Map<String, Object> updateRecordingAccess(Long userId, Long recordingId, Integer validDays, Integer level)
     {
-        requireRecordingAccess(userId, recordingId);
+        Map<String, Object> ctx = requireRecordingAccess(userId, recordingId);
+        Long sessionId = toLong(ctx.get("sessionId"));
+        // 访问级别只允许本场面试官 / 企业管理员调整，避免任意同企业账号批量放开候选人可见
+        boolean operator = userId.equals(toLong(ctx.get("interviewerId")))
+                || isAssignedInterviewer(userId, sessionId)
+                || conferenceMapper.countCompanyAdmin(userId, toLong(ctx.get("companyId"))) > 0;
+        if (!operator)
+        {
+            throw new ServiceException("无权修改录制访问级别");
+        }
         if (validDays == null || validDays <= 0)
         {
             throw new ServiceException("访问有效期必须大于 0 天");
@@ -1666,41 +1848,102 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     @Override
-    public Map<String, Object> sendDownloadCode(Long userId, Long recordingId)
+    public Map<String, Object> prepareRecordingDownload(Long userId, Long recordingId)
     {
         Map<String, Object> ctx = requireRecordingAccess(userId, recordingId);
         if (StringUtils.isEmpty(str(ctx.get("recUrl"))))
         {
             throw new ServiceException("该录制暂无文件，无法下载");
         }
-        String code = String.valueOf((int) ((Math.random() * 9 + 1) * 100000));
-        redisCache.setCacheObject(downloadCodeKey(userId, recordingId), code, DOWNLOAD_CODE_TTL, TimeUnit.SECONDS);
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("expiresInSeconds", DOWNLOAD_CODE_TTL);
-        // TODO 接入短信通道后移除 devCode（当前无短信服务，仅便于本地联调）
-        result.put("devCode", code);
+        result.put("url", buildRecordingPlaybackUrl(recordingId, userId));
+        result.put("fileName", str(ctx.get("code")) + ".mp4");
+        result.put("expiresInSeconds", RECORDING_URL_TTL_SECONDS);
         return result;
     }
 
     @Override
-    public Map<String, Object> verifyDownloadCode(Long userId, Long recordingId, String code)
+    public String buildRecordingPlaybackUrl(Long recordingId, Long userId)
     {
-        Map<String, Object> ctx = requireRecordingAccess(userId, recordingId);
-        String cacheKey = downloadCodeKey(userId, recordingId);
-        Object cached = redisCache.getCacheObject(cacheKey);
-        if (cached == null)
+        if (recordingId == null || userId == null)
         {
-            throw new ServiceException("验证码已过期，请重新获取");
+            return null;
         }
-        if (StringUtils.isEmpty(code) || !code.equals(cached.toString()))
+        Map<String, Object> ctx = conferenceMapper.selectRecordingAccessContext(recordingId);
+        if (ctx == null || ctx.isEmpty() || StringUtils.isEmpty(str(ctx.get("recUrl"))))
         {
-            throw new ServiceException("验证码不正确");
+            return null;
         }
-        redisCache.deleteObject(cacheKey);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("url", ctx.get("recUrl"));
-        result.put("expiresInSeconds", DOWNLOAD_CODE_TTL);
-        return result;
+        long exp = System.currentTimeMillis() / 1000 + RECORDING_URL_TTL_SECONDS;
+        String sig = signRecording(recordingId, userId, exp);
+        return "/system/conference/recordings/" + recordingId + "/stream?exp=" + exp
+                + "&uid=" + userId + "&sig=" + sig;
+    }
+
+    @Override
+    public File resolveRecordingFile(Long recordingId, long exp, Long uid, String sig)
+    {
+        if (recordingId == null || uid == null || StringUtils.isEmpty(sig))
+        {
+            throw new ServiceException("下载地址无效");
+        }
+        if (exp < System.currentTimeMillis() / 1000)
+        {
+            throw new ServiceException("下载地址已过期，请重新获取");
+        }
+        byte[] expected = signRecording(recordingId, uid, exp).getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expected, sig.getBytes(StandardCharsets.UTF_8)))
+        {
+            throw new ServiceException("下载地址无效");
+        }
+        Map<String, Object> ctx = conferenceMapper.selectRecordingAccessContext(recordingId);
+        if (ctx == null || ctx.isEmpty())
+        {
+            throw new ServiceException("录制记录不存在");
+        }
+        if (toInt(ctx.get("status")) != 1)
+        {
+            throw new ServiceException("录制文件尚未就绪");
+        }
+        assertRecordingNotExpired(ctx);
+        String url = str(ctx.get("recUrl"));
+        String prefix = Constants.RESOURCE_PREFIX + "/" + RECORDING_RELATIVE_ROOT;
+        if (StringUtils.isEmpty(url) || !url.startsWith(prefix))
+        {
+            throw new ServiceException("该录制暂无文件，无法播放");
+        }
+        File file = new File(RuoYiConfig.getProfile(),
+                url.substring((Constants.RESOURCE_PREFIX + "/").length()));
+        try
+        {
+            File root = new File(RuoYiConfig.getProfile(), RECORDING_RELATIVE_ROOT);
+            // 规范化后必须仍位于录制根目录内，防止 rcd_url 被篡改为目录穿越路径
+            if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator) || !file.isFile())
+            {
+                throw new ServiceException("录制文件不存在或不可访问");
+            }
+            return file;
+        }
+        catch (java.io.IOException ex)
+        {
+            throw new ServiceException("录制文件读取失败");
+        }
+    }
+
+    private String signRecording(Long recordingId, Long userId, long exp)
+    {
+        try
+        {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(tokenSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String payload = RECORDING_SIGN_DOMAIN + "|" + recordingId + "|" + userId + "|" + exp;
+            return Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        }
+        catch (Exception ex)
+        {
+            throw new ServiceException("生成回放地址失败");
+        }
     }
 
     @Override
@@ -1713,6 +1956,11 @@ public class ConferenceServiceImpl implements IConferenceService
     public Map<String, Object> saveStoragePolicy(Long userId, Integer keepDays, Integer maxStorageGb)
     {
         Long companyId = resolveCompanyId(userId);
+        // 存储策略影响企业级保留与配额，仅企业管理员可修改
+        if (conferenceMapper.countCompanyAdmin(userId, companyId) <= 0)
+        {
+            throw new ServiceException("仅企业管理员可修改存储策略");
+        }
         if (keepDays == null || keepDays <= 0)
         {
             throw new ServiceException("保留天数必须大于 0");
@@ -1880,7 +2128,10 @@ public class ConferenceServiceImpl implements IConferenceService
                     ? Integer.valueOf((int) (durationNanos / 1_000_000_000L)) : null);
             params.put("recUrl", resolveEgressUrl(str(file.get("filename"))));
         }
-        params.put("keepDays", DEFAULT_KEEP_DAYS);
+        // 保留天数跟随企业存储策略，缺少企业信息时回落到全局默认
+        Long companyId = conferenceMapper.selectCompanyIdByEgressId(egressId);
+        params.put("keepDays", companyId == null ? DEFAULT_KEEP_DAYS
+                : toInt(storagePolicy(companyId).get("keepDays")));
         conferenceMapper.finishRecordingByEgressId(params);
     }
 
@@ -2038,7 +2289,9 @@ public class ConferenceServiceImpl implements IConferenceService
             return "HR";
         }
         Long sessionCompanyId = toLong(ctx.get("companyId"));
-        if (sessionCompanyId != null && sessionCompanyId.equals(resolveCompanyId(userId)))
+        // 未绑定企业的账号直接视为无权限，不能因默认企业回落而旁听其它企业面试
+        Long userCompanyId = conferenceMapper.selectCompanyIdByUser(userId);
+        if (sessionCompanyId != null && sessionCompanyId.equals(userCompanyId))
         {
             return "OBSERVER";
         }
@@ -2123,14 +2376,16 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             throw new ServiceException("录制记录不存在");
         }
-        Long userCompanyId = resolveCompanyId(userId);
+        Long userCompanyId = conferenceMapper.selectCompanyIdByUser(userId);
         boolean allowed = userId.equals(toLong(ctx.get("interviewerId")))
-                || userCompanyId.equals(toLong(ctx.get("companyId")))
+                || (userCompanyId != null && userCompanyId.equals(toLong(ctx.get("companyId"))))
                 || (userId.equals(toLong(ctx.get("candidateUserId"))) && toInt(ctx.get("accessLevel")) == 3);
         if (!allowed)
         {
             throw new ServiceException("无权访问该录制文件");
         }
+        // 先判权限再判有效期，避免向无权账号泄露录制是否存在
+        assertRecordingNotExpired(ctx);
         return ctx;
     }
 
@@ -2160,8 +2415,10 @@ public class ConferenceServiceImpl implements IConferenceService
         {
             result = new LinkedHashMap<>();
         }
-        int total = toInt(result.get("totalQuestionNo"));
+        // 与面试进度一致，题目总数按提纲实时统计
+        int total = conferenceMapper.countOutlineQuestions(sessionId);
         int answered = toInt(result.get("answeredCount"));
+        result.put("totalQuestionNo", total);
         result.put("completionRate", total > 0 ? Math.round(answered * 1000.0 / total) / 10.0 : 0);
         // 状态机：0未触发 1生成中 2成功 3失败；历史数据无状态字段时回落到「评估行是否存在」
         int reportStatusValue = toInt(result.get("reportStatusValue"));
@@ -2222,12 +2479,36 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     /**
-     * 当前用户归属企业；未绑定企业时与其它企业端模块保持一致，回落到默认企业
+     * 当前用户归属企业；未绑定企业时拒绝访问，禁止回落到默认企业造成跨租户越权
      */
     private Long resolveCompanyId(Long userId)
     {
         Long companyId = conferenceMapper.selectCompanyIdByUser(userId);
-        return companyId == null ? 1L : companyId;
+        if (companyId == null)
+        {
+            throw new ServiceException("当前账号未绑定企业");
+        }
+        return companyId;
+    }
+
+    /** 录制超过保留期限后所有入口统一拒绝 */
+    private void assertRecordingNotExpired(Map<String, Object> ctx)
+    {
+        Object expiresAt = ctx == null ? null : ctx.get("expiresAt");
+        if (expiresAt instanceof Date date && date.before(new Date()))
+        {
+            throw new ServiceException("录制已超过保留期限");
+        }
+    }
+
+    /** 姓名脱敏：保留首字符，其余以 * 代替 */
+    private String maskName(String name)
+    {
+        if (StringUtils.isEmpty(name))
+        {
+            return name;
+        }
+        return name.charAt(0) + "**";
     }
 
     private LocalDate parseScheduleDate(String value, LocalDate fallback)
@@ -2264,11 +2545,6 @@ public class ConferenceServiceImpl implements IConferenceService
             policy.put("maxStorageGb", toInt(policy.get("maxStorageGb")));
         }
         return policy;
-    }
-
-    private String downloadCodeKey(Long userId, Long recordingId)
-    {
-        return DOWNLOAD_CODE_KEY + recordingId + ":" + userId;
     }
 
     /**
@@ -2426,6 +2702,160 @@ public class ConferenceServiceImpl implements IConferenceService
             return 0;
         }
         return value instanceof Number ? ((Number) value).intValue() : Integer.parseInt(value.toString());
+    }
+
+    /**
+     * 候选人按链接进入的时间窗判定；返回 null 表示窗口内可进入。
+     * 旧数据缺少预约起止时间时不做时间限制，保持原有「结束前均可进入」的行为。
+     */
+    private String joinWindowReason(Map<String, Object> ctx)
+    {
+        int appointmentStatus = toInt(ctx.get("appointmentStatus"));
+        if (appointmentStatus == 2)
+        {
+            return "cancelled";
+        }
+        if (appointmentStatus == 3)
+        {
+            return "completed";
+        }
+        Long startMillis = appointmentMillis(ctx, "appointmentStartText", "appointmentStart");
+        Long endMillis = appointmentMillis(ctx, "appointmentEndText", "appointmentEnd");
+        if (startMillis == null || endMillis == null)
+        {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        if (now < startMillis - earlyJoinMinutes * 60_000L)
+        {
+            return "too_early";
+        }
+        if (now >= endMillis)
+        {
+            return "expired";
+        }
+        return null;
+    }
+
+    /**
+     * 候选人尚未开始的场次必须在入口时间窗内：防止绕过邀约链接、直接用场次 ID 调用场次接口提前进入。
+     * 已开始的场次放行，保证退出重入与超时重连不受影响。
+     */
+    void assertCandidateWindow(Map<String, Object> ctx)
+    {
+        if (!"CANDIDATE".equals(ctx.get("role")) || toInt(ctx.get("status")) >= 1)
+        {
+            return;
+        }
+        String reason = joinWindowReason(ctx);
+        if (reason != null)
+        {
+            throw new ServiceException(joinReasonText(reason, toInt(ctx.get("status"))));
+        }
+    }
+
+    /** 候选人未开始时不允许读取题目或提交作答，避免提前拿题、刷题推进 */
+    void assertCandidateStarted(Map<String, Object> ctx)
+    {
+        if ("CANDIDATE".equals(ctx.get("role")) && toInt(ctx.get("status")) < 1)
+        {
+            throw new ServiceException("面试尚未开始");
+        }
+    }
+
+    /**
+     * 预约时间毫秒。优先解析数据库返回的墙上时间文本并按配置时区换算，
+     * 避免 JVM 默认时区与数据库时区不一致导致窗口整体偏移；旧查询缺失时回落到 JDBC 时间。
+     */
+    private Long appointmentMillis(Map<String, Object> ctx, String textKey, String timestampKey)
+    {
+        String text = str(ctx.get(textKey));
+        if (StringUtils.isNotEmpty(text))
+        {
+            try
+            {
+                return LocalDateTime.parse(text, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                        .atZone(interviewZone()).toInstant().toEpochMilli();
+            }
+            catch (DateTimeException ignored)
+            {
+                // 文本格式异常时回落到 JDBC 时间
+            }
+        }
+        Timestamp time = toTimestamp(ctx.get(timestampKey));
+        return time == null ? null : time.getTime();
+    }
+
+    /** 窗口开始时间文案（预约开始时间 - 允许提前分钟数） */
+    private String windowStartText(Map<String, Object> ctx)
+    {
+        Long startMillis = appointmentMillis(ctx, "appointmentStartText", "appointmentStart");
+        if (startMillis == null)
+        {
+            return null;
+        }
+        return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(interviewZone())
+                .format(Instant.ofEpochMilli(startMillis - earlyJoinMinutes * 60_000L));
+    }
+
+    /** 面试时间基准时区：入口窗口与自动化任务统一使用 */
+    private ZoneId interviewZone()
+    {
+        return ZoneId.of(StringUtils.isEmpty(interviewZoneId) ? "Asia/Shanghai" : interviewZoneId);
+    }
+
+    /** 进入失败原因文案 */
+    private String joinReasonText(String reason, int sessionStatus)
+    {
+        if (sessionStatus >= 2)
+        {
+            return "本场面试已结束";
+        }
+        if ("cancelled".equals(reason))
+        {
+            return "该面试安排已取消";
+        }
+        if ("completed".equals(reason))
+        {
+            return "该面试安排已完成";
+        }
+        if ("too_early".equals(reason))
+        {
+            return "面试尚未开始，可在开始前 " + earlyJoinMinutes + " 分钟进入";
+        }
+        if ("expired".equals(reason))
+        {
+            return "面试已结束，无法进入";
+        }
+        return "面试结束前均可通过本链接进入";
+    }
+
+    private static Timestamp toTimestamp(Object value)
+    {
+        if (value instanceof Timestamp)
+        {
+            return (Timestamp) value;
+        }
+        if (value instanceof Date)
+        {
+            return new Timestamp(((Date) value).getTime());
+        }
+        if (value instanceof java.time.LocalDateTime)
+        {
+            return Timestamp.valueOf((java.time.LocalDateTime) value);
+        }
+        if (value == null || String.valueOf(value).isEmpty())
+        {
+            return null;
+        }
+        try
+        {
+            return Timestamp.valueOf(String.valueOf(value));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return null;
+        }
     }
 
     /**

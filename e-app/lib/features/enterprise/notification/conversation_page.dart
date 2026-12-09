@@ -9,6 +9,9 @@ import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/skeleton_list.dart';
 import '../conference/conference_room_page.dart';
+import '../conference/interview_modes.dart';
+import '../call/call_page.dart';
+import '../call/data/call_data_source.dart';
 import '../jobs/job_detail_page.dart';
 import '../talent/talent_detail_page.dart';
 import '../talent/talent_discovery_profile.dart';
@@ -16,6 +19,7 @@ import '../talent/data/talent_discovery_data_source.dart';
 import '../talent/models/talent_detail_view_data.dart';
 import 'data/message_data_source.dart';
 import 'models/chat_context.dart';
+import 'models/exam_invitation.dart';
 import 'models/message_view_data.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_job_card.dart';
@@ -33,6 +37,7 @@ class ChatPage extends StatefulWidget {
     this.source = const MessageDataSource(),
     this.pollInterval = const Duration(seconds: 8),
     this.rescheduleSource,
+    this.callSource = const CallDataSource(),
     this.joinInterviewInvite = room.joinRoomToken,
     this.conferenceRoomBuilder = _buildConferenceRoom,
   });
@@ -40,6 +45,7 @@ class ChatPage extends StatefulWidget {
   final MessageDataSource source;
   final Duration pollInterval;
   final RescheduleReviewDataSource? rescheduleSource;
+  final CallDataSource callSource;
 
   /// 按邀请链接中的 token 换回精确场次（可注入以隔离网络，测试用）。
   final Future<Map<String, dynamic>> Function(String token) joinInterviewInvite;
@@ -63,6 +69,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   int? _id;
   int? get _peerId => messageId(widget.session['peerId']);
   bool get _fromDiscovery => widget.session['fromTalentDiscovery'] == true;
+
+  /// 成员管理发起的同企业成员聊天：无候选人岗位上下文，也不进入求职者资料。
+  bool get _fromMemberManagement =>
+      widget.session['fromMemberManagement'] == true;
+  bool get _directPeerChat => _fromDiscovery || _fromMemberManagement;
   ChatContext? _chatContext;
   ChatJob? _selectedJob;
   bool _contextLoading = true, _openingCandidate = false;
@@ -71,7 +82,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   String? _recruiterAvatarUrl;
   String get _peerName => messageText(
     widget.session['peerName'],
-    messageText(widget.session['name'], '求职者'),
+    messageText(widget.session['name'], _fromMemberManagement ? '企业成员' : '求职者'),
   );
   bool _loading = true,
       _fetching = false,
@@ -79,6 +90,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _uncertain = false,
       _active = true,
       _ready = false;
+  bool _hasMore = false, _loadingOlder = false;
+  bool _startingCall = false;
+  static const _pageSize = 30;
+  static const _loadOlderThreshold = 80.0;
   String? _error, _quickError;
   bool _quickLoading = false,
       _composerExpanded = false,
@@ -95,7 +110,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _scroll.addListener(_acknowledgeVisible);
+    _scroll.addListener(_onScroll);
     _id = messageId(widget.session['sessionId']);
     _load();
     _loadQuick();
@@ -143,7 +158,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Future<void> _loadContext() async {
-    if (_fromDiscovery) {
+    if (_directPeerChat) {
       setState(() {
         _contextLoading = false;
         _contextError = null;
@@ -231,6 +246,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Future<void> _showCandidate() async {
+    if (_fromMemberManagement) return;
     if (_fromDiscovery && _peerId != null) {
       await Navigator.push<void>(
         context,
@@ -310,25 +326,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _peerAvatar(String key, {double size = 36}) => Semantics(
-    button: true,
-    label: '查看$_peerName的求职者资料',
-    child: Tooltip(
-      message: '查看求职者资料',
-      child: InkWell(
-        key: ValueKey(key),
-        onTap: _openCandidate,
-        borderRadius: BorderRadius.circular(24),
-        child: MessageAvatar(
-          size: size,
-          name: _peerName,
-          url: widget.source.avatarUrl(
-            messageText(widget.session['peerAvatar'], ''),
+  Widget _peerAvatar(String key, {double size = 36}) {
+    final canOpenProfile = !_fromMemberManagement;
+    return Semantics(
+      button: canOpenProfile,
+      label: canOpenProfile ? '查看$_peerName的求职者资料' : _peerName,
+      child: Tooltip(
+        message: canOpenProfile ? '查看求职者资料' : '企业成员',
+        child: InkWell(
+          key: ValueKey(key),
+          onTap: canOpenProfile ? _openCandidate : null,
+          borderRadius: BorderRadius.circular(24),
+          child: MessageAvatar(
+            size: size,
+            name: _peerName,
+            url: widget.source.avatarUrl(
+              messageText(widget.session['peerAvatar'], ''),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> _loadQuick() async {
     if (_id == null && _peerId == null) return;
@@ -353,8 +372,23 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _scroll.jumpTo(_scroll.position.maxScrollExtent);
     }
   });
+
+  void _onScroll() {
+    _acknowledgeVisible();
+    if (!_hasMore ||
+        _loadingOlder ||
+        _fetching ||
+        !_ready ||
+        _messages.isEmpty ||
+        !_scroll.hasClients ||
+        _scroll.position.pixels > _loadOlderThreshold) {
+      return;
+    }
+    unawaited(_loadOlder());
+  }
+
   Future<void> _load({bool silent = false}) async {
-    if (_fetching || (_sending && silent)) return;
+    if (_fetching || _loadingOlder || (_sending && silent)) return;
     if (_id == null && _peerId == null) {
       setState(() {
         _loading = false;
@@ -365,6 +399,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final follow =
         !_scroll.hasClients ||
         _scroll.position.maxScrollExtent - _scroll.offset < 100;
+    final incremental = silent && _ready && _messages.isNotEmpty && _id != null;
     setState(() => _fetching = true);
     try {
       if (_id == null) {
@@ -376,21 +411,33 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         // 没有历史会话也可编辑首条消息，不创建虚假会话或占位聊天记录。
         setState(() {
           _messages = [];
+          _hasMore = false;
           _ready = true;
           _error = _uncertain ? '未查到会话，请确认上一条消息是否送达后再继续编辑' : null;
         });
         return;
       }
-      final rows = await widget.source.loadMessages(_id!);
-      if (!mounted) return;
-      await widget.source.readSession(_id!);
-      if (!mounted) return;
-      setState(() {
-        _messages = rows;
-        _error = _uncertain ? '请核对聊天记录后再继续编辑，避免重复发送' : null;
-        _ready = true;
-      });
-      if (follow) _bottom();
+      if (incremental) {
+        final page = await widget.source.loadMessagePage(_id!, size: _pageSize);
+        if (!mounted) return;
+        await widget.source.readSession(_id!);
+        if (!mounted) return;
+        final merged = _mergeLatest(page.items);
+        setState(() => _messages = merged);
+        if (follow) _bottom();
+      } else {
+        final page = await widget.source.loadMessagePage(_id!, size: _pageSize);
+        if (!mounted) return;
+        await widget.source.readSession(_id!);
+        if (!mounted) return;
+        setState(() {
+          _messages = page.items;
+          _hasMore = page.hasMore;
+          _error = _uncertain ? '请核对聊天记录后再继续编辑，避免重复发送' : null;
+          _ready = true;
+        });
+        if (follow) _bottom();
+      }
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _acknowledgeVisible(),
       );
@@ -400,6 +447,70 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _fetching = false;
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  List<ConversationMessage> _mergeLatest(List<ConversationMessage> latest) {
+    final byId = {for (final row in _messages) row.id: row};
+    for (final row in latest) {
+      byId[row.id] = row;
+    }
+    return byId.values.toList();
+  }
+
+  Future<void> _loadOlder() async {
+    if (_loadingOlder ||
+        _fetching ||
+        !_hasMore ||
+        !_ready ||
+        _messages.isEmpty ||
+        _id == null) {
+      return;
+    }
+    final beforeId = _messages.first.id;
+    final oldMax = _scroll.hasClients ? _scroll.position.maxScrollExtent : 0.0;
+    final oldOffset = _scroll.hasClients ? _scroll.offset : 0.0;
+    setState(() => _loadingOlder = true);
+    try {
+      final page = await widget.source.loadMessagePage(
+        _id!,
+        beforeId: beforeId,
+        size: _pageSize,
+      );
+      if (!mounted) return;
+      final known = _messages.map((row) => row.id).toSet();
+      final older = page.items
+          .where((row) => row.id < beforeId && known.add(row.id))
+          .toList();
+      setState(() {
+        _messages = [...older, ..._messages];
+        _hasMore = page.hasMore;
+      });
+      _restoreScrollPosition(oldMax, oldOffset);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(milliseconds: 1800),
+              content: const Text('更早消息加载失败，请继续上滑重试'),
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
+  void _restoreScrollPosition(double oldMax, double oldOffset) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final nextMax = _scroll.position.maxScrollExtent;
+      final nextOffset = (oldOffset + nextMax - oldMax)
+          .clamp(0.0, nextMax)
+          .toDouble();
+      _scroll.jumpTo(nextOffset);
+    });
   }
 
   Future<void> _send() async => _sendText(_input.text.trim(), clearDraft: true);
@@ -604,8 +715,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     backgroundColor: const Color(0xFFEDEDED),
     appBar: AppBar(
       toolbarHeight: MediaQuery.textScalerOf(context)
-          .scale(40)
-          .clamp(56.0, 112.0)
+          .scale(24)
+          .clamp(56.0, 88.0)
           .toDouble(),
       title: Row(
         children: [
@@ -616,32 +727,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _peerName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 17),
-                ),
-                const Text(
-                  '求职者 · 点击头像查看资料',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-                ),
-              ],
+            child: Text(
+              _peerName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17),
             ),
           ),
         ],
       ),
       actions: [
         IconButton(
-          key: const Key('chat-refresh'),
-          tooltip: '刷新聊天记录',
-          onPressed: _fetching || _sending ? null : () => _load(),
-          icon: const Icon(Icons.refresh),
+          key: const Key('chat-call'),
+          tooltip: '发起通话',
+          onPressed: _peerId == null || _startingCall ? null : _openCallMenu,
+          icon: const Icon(Icons.videocam_outlined),
         ),
       ],
     ),
@@ -654,7 +754,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               MediaQuery.viewInsetsOf(context).bottom > 0;
           return Column(
             children: [
-              if (!_fromDiscovery)
+              if (!_directPeerChat)
                 ChatJobCard(
                   compact: compact || _composerExpanded,
                   loading: _contextLoading,
@@ -728,34 +828,46 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               Expanded(
                 child: _loading
                     ? const SkeletonList(rows: 4)
-                    : RefreshIndicator(
-                        onRefresh: () => _load(),
-                        child: ListView(
-                          controller: _scroll,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(16),
-                          children: [
-                            if (_messages.isEmpty && _ready)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 40,
+                    : Stack(
+                        children: [
+                          ListView(
+                            controller: _scroll,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              if (_messages.isEmpty && _ready)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 40,
+                                  ),
+                                  child: Text(
+                                    _directPeerChat && _id == null
+                                        ? '发送第一条消息，开始与$_peerName沟通'
+                                        : '暂无聊天记录',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
                                 ),
-                                child: Text(
-                                  _fromDiscovery && _id == null
-                                      ? '发送第一条消息，开始与$_peerName沟通'
-                                      : '暂无聊天记录',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: AppColors.textMuted),
+                              if (_messages.isEmpty && !_ready)
+                                TextButton(
+                                  onPressed: () => _load(),
+                                  child: const Text('重试加载聊天记录'),
                                 ),
+                              ..._messageTimeline(),
+                            ],
+                          ),
+                          if (_loadingOlder)
+                            const Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: IgnorePointer(
+                                child: LinearProgressIndicator(minHeight: 2),
                               ),
-                            if (_messages.isEmpty && !_ready)
-                              TextButton(
-                                onPressed: () => _load(),
-                                child: const Text('重试加载聊天记录'),
-                              ),
-                            ..._messageTimeline(),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
               ),
               ChatComposer(
@@ -774,6 +886,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 onSaveQuick: _saveQuickReply,
                 onAttachment: _sendAttachment,
                 onSendJob: _sendJob,
+                onCall: _peerId == null ? null : () => _openCallMenu(),
                 onPanelChanged: (expanded) {
                   if (_composerExpanded != expanded) {
                     setState(() => _composerExpanded = expanded);
@@ -786,6 +899,142 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       ),
     ),
   );
+  Future<void> _openCallMenu() async {
+    final video = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: const Color(0xfff7f7f7),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              key: const Key('chat-call-video'),
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('视频通话'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            const Divider(height: 1, indent: 56, color: AppColors.hairline),
+            ListTile(
+              key: const Key('chat-call-voice'),
+              leading: const Icon(Icons.call_outlined),
+              title: const Text('语音通话'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            const Divider(height: 8, color: Color(0xffe4e4e4)),
+            ListTile(
+              key: const Key('chat-call-cancel'),
+              title: const Text(
+                '取消',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16),
+              ),
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (video != null && mounted) await _startCall(video);
+  }
+
+  Future<void> _startCall(bool video) async {
+    final peerId = _peerId;
+    if (peerId == null || _startingCall) return;
+    setState(() => _startingCall = true);
+    try {
+      final call = await widget.callSource.startCall(
+        peerId: peerId,
+        video: video,
+      );
+      if (!mounted) return;
+      if (call.busy || call.status == 'busy') {
+        _showChatNotice(
+          call.message?.isNotEmpty == true ? call.message! : '该用户正在忙线',
+        );
+        await _load(silent: true);
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              CallPage(call: call, outgoing: true, source: widget.callSource),
+        ),
+      );
+      if (mounted) await _load(silent: true);
+    } catch (error) {
+      if (mounted) _showChatNotice('发起通话失败：$error');
+    } finally {
+      if (mounted) setState(() => _startingCall = false);
+    }
+  }
+
+  void _showChatNotice(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  Widget _callRecordCard(CallRecord record, {required bool mine}) {
+    final failed = !['ended'].contains(record.status);
+    return Container(
+      key: ValueKey('chat-call-record-${record.callId}'),
+      width: 232,
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+      decoration: BoxDecoration(
+        color: mine ? const Color(0xfff4fbf1) : Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: failed ? const Color(0xfff2f2f2) : const Color(0xffe8f5ee),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              record.video ? Icons.videocam_rounded : Icons.call_rounded,
+              size: 19,
+              color: failed ? AppColors.textMuted : const Color(0xff2b9d63),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  record.title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  record.detail,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _messageContent(ConversationMessage item) {
     const color = _bubbleText;
     if (item.type == 2) {
@@ -839,6 +1088,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final card = item.jobCard;
     if (card != null) {
       return SharedJobCardView(card: card);
+    }
+    final callRecord = item.callRecord;
+    if (callRecord != null) {
+      return _callRecordCard(callRecord, mine: item.mine);
+    }
+    final exam = item.examInvitation;
+    if (exam != null) {
+      return _examInvitationCard(item.id, exam, mine: item.mine);
     }
     final reschedule = item.reschedule;
     if (reschedule != null) {
@@ -922,6 +1179,114 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     return Text(
       item.display,
       style: const TextStyle(color: color, fontSize: 16, height: 1.55),
+    );
+  }
+
+  Widget _examInvitationCard(
+    int messageId,
+    ExamInvitation exam, {
+    required bool mine,
+  }) {
+    return Container(
+      key: ValueKey('chat-exam-card-$messageId'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.assignment_outlined,
+                  color: AppColors.interactive,
+                  size: 23,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  '笔试邀请',
+                  style: TextStyle(
+                    color: AppColors.brand,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            exam.paperName,
+            style: const TextStyle(
+              color: AppColors.brand,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            exam.detail,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.bodySoft,
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              '考试场次 #${exam.scheduleId}',
+              style: const TextStyle(
+                color: AppColors.interactive,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 12, bottom: 10),
+            child: Divider(height: 1),
+          ),
+          Row(
+            children: [
+              Icon(
+                mine ? Icons.check_circle_outline : Icons.login_outlined,
+                color: mine ? AppColors.green : AppColors.interactive,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  mine ? '已发送 · 求职者可点击进入考试' : '查看安排 · 进入考试',
+                  style: TextStyle(
+                    color: mine ? AppColors.bodySoft : AppColors.interactive,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1034,10 +1399,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final tagText = tag?.group(0);
     final tagDetail = tagText == null
         ? ''
-        : tagText
-              .substring(1, tagText.length - 1)
-              .replaceFirst('面试邀请·', '')
-              .trim();
+        : cleanInterviewTitle(
+            tagText
+                .substring(1, tagText.length - 1)
+                .replaceFirst('面试邀请·', '')
+                .trim(),
+          );
     final normalized = body
         .replaceFirst(RegExp(r'视频面试[，,。]?请点击链接进入[:：]?\s*$'), '')
         .trim();
@@ -1228,6 +1595,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   item.mine && _interviewInviteLink(item.content) != null;
               final richContent =
                   item.jobCard != null ||
+                  item.examInvitation != null ||
+                  item.callRecord != null ||
                   item.reschedule != null ||
                   (item.type == 2 &&
                       widget.source.attachmentUrl(item.attachment) != null);
