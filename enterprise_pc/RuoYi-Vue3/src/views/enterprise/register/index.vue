@@ -119,9 +119,6 @@
           <el-form-item label="确认密码" prop="confirmPassword">
             <el-input v-model="form.confirmPassword" type="password" show-password placeholder="再次输入密码" />
           </el-form-item>
-        </div>
-
-        <div v-show="currentStep === 'confirm'" class="step-panel">
           <el-form-item v-if="captchaEnabled" label="验证码" prop="code">
             <div class="captcha-row">
               <el-input v-model="form.code" placeholder="请输入验证码" @keyup.enter="handleNext" />
@@ -347,20 +344,19 @@ const captchaEnabled = ref(true)
 const codeUrl = ref('')
 
 const activeStep = ref(0)
-const stepKeys = ['company', 'detail', 'contact', 'account', 'confirm']
+const stepKeys = ['company', 'detail', 'contact', 'account']
 const currentStep = computed(() => stepKeys[activeStep.value])
 const isLastStep = computed(() => activeStep.value === stepKeys.length - 1)
 const stepTitles = computed(() =>
   isJoinExisting.value
-    ? ['选择企业', '加入角色', '联系人', '登录账号', '验证并提交']
-    : ['企业归属', '企业资料', '联系人', '登录账号', '验证并提交']
+    ? ['选择企业', '加入角色', '联系人', '登录并提交']
+    : ['企业归属', '企业资料', '联系人', '登录并提交']
 )
 const stepFields = computed(() => [
   ['companyId'],
   isJoinExisting.value ? ['roleId'] : ['companyName', 'creditCode', 'industry', 'city', 'companySize', 'licenseUrl'],
   ['contactName', 'phone', 'email'],
-  ['username', 'password', 'confirmPassword'],
-  captchaEnabled.value ? ['code', 'agreed'] : ['agreed']
+  [...(captchaEnabled.value ? ['code'] : []), 'username', 'password', 'confirmPassword', 'agreed']
 ])
 
 async function handleNext() {
@@ -466,7 +462,7 @@ searchCompanies('')
   margin: 4px 0 24px;
 }
 .step-panel {
-  min-height: 232px;
+  min-height: 260px;
 }
 .wizard-actions {
   display: flex;
