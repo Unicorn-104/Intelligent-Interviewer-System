@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:enterprise_recruiter/features/enterprise/exam/exam_report_page.dart';
+import 'package:enterprise_recruiter/features/enterprise/review/evaluation_report_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/data/talent_detail_data_source.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/models/talent_detail_view_data.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/models/talent_workflow_progress.dart';
@@ -15,10 +17,12 @@ class ProgressSource extends TalentDetailDataSource {
   Completer<Map<String, dynamic>>? gate;
   List<Map<String, dynamic>> appointments = [];
   Map<int, Map<String, dynamic>> sessions = {};
+  Map<String, dynamic>? workflow;
   @override
   Future<Map<String, dynamic>> loadWorkflow(int positionId) async {
     reads++;
     if (fails) throw StateError('synthetic');
+    if (workflow != null) return workflow!;
     return await gate?.future ??
         {
           'stages': List.generate(
@@ -61,6 +65,7 @@ Future<void> mount(
   double width = 430,
   double scale = 1,
   int revision = 0,
+  int? examRecordId,
   TalentJobContext? context = job,
 }) async {
   tester.view.physicalSize = Size(width, 700);
@@ -80,8 +85,10 @@ Future<void> mount(
           padding: const EdgeInsets.all(20),
           child: TalentWorkflowProgress(
             candidateId: 11,
+            candidateName: '强子',
             job: context,
             source: source,
+            examRecordId: examRecordId,
             revision: revision,
           ),
         ),
@@ -340,6 +347,67 @@ void main() {
     late.complete({'stages': []});
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  test('阶段类型优先取接口字段，缺失时按名称识别笔试与面试', () {
+    final stages = talentWorkflowStages(
+      workflow: {
+        'stages': [
+          {'stageId': 1, 'name': '在线笔试', 'sortOrder': 1, 'type': 1},
+          {'stageId': 2, 'name': 'HR 综合面试', 'sortOrder': 2, 'type': 3},
+          {'stageId': 3, 'name': '补充笔试', 'sortOrder': 3},
+          {'stageId': 4, 'name': '资料审核', 'sortOrder': 4},
+        ],
+      },
+      appointments: const [],
+      candidateId: 11,
+      positionId: 7,
+      sessions: const {},
+    );
+    expect(stages.map((s) => s.type), [1, 3, 1, null]);
+  });
+
+  testWidgets('点击笔试节点直接打开笔试评分报告', (tester) async {
+    final source = ProgressSource()
+      ..workflow = {
+        'stages': [
+          {'stageId': 1, 'name': '在线笔试', 'sortOrder': 1, 'type': 1},
+        ],
+      };
+    await mount(tester, source, examRecordId: 88);
+    await tester.tap(find.byKey(const ValueKey('talent-flow-stage-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(ExamReportPage), findsOneWidget);
+    expect(find.text('暂无笔试评分报告'), findsNothing);
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+  });
+
+  testWidgets('点击综合面试节点直接打开AI评估报告', (tester) async {
+    final source = ProgressSource()
+      ..workflow = {
+        'stages': [
+          {'stageId': 2, 'name': 'HR 综合面试', 'sortOrder': 2, 'type': 3},
+        ],
+      }
+      ..appointments = [appointment(2, session: 202)]
+      ..sessions = {
+        202: {
+          'sessionId': 202,
+          'appointmentId': 102,
+          'candidateId': 11,
+          'positionId': 7,
+          'status': 2,
+          'startAt': '2026-10-18 09:00:00',
+        },
+      };
+    await mount(tester, source);
+    await tester.tap(find.byKey(const ValueKey('talent-flow-stage-2')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(EvaluationReportPage), findsOneWidget);
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
   });
 
   for (final scale in [1.0, 2.0]) {

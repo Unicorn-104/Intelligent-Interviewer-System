@@ -32,6 +32,7 @@ class TalentCandidateActions extends StatefulWidget {
     this.beforeInvite,
     this.examStage = false,
     this.onSendExam,
+    this.examRecordId,
     this.workflowRevision = 0,
     this.keyPrefix = 'talent',
     this.appStatusCode,
@@ -49,6 +50,9 @@ class TalentCandidateActions extends StatefulWidget {
   final Future<bool> Function()? beforeInvite;
   final bool examStage;
   final VoidCallback? onSendExam;
+
+  /// 当前岗位最近一次已交卷笔试记录，用于流程节点直接打开评分报告。
+  final int? examRecordId;
   final String keyPrefix;
   final int workflowRevision;
 
@@ -301,6 +305,8 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
     children: [
       TalentWorkflowProgress(
         candidateId: widget.candidateId,
+        candidateName: widget.name,
+        examRecordId: widget.examRecordId,
         source: widget.source,
         job: widget.job,
         revision: widget.workflowRevision + _workflowRevision,

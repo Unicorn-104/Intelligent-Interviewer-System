@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../theme/app_theme.dart';
+import '../../exam/exam_report_page.dart';
+import '../../review/evaluation_report_page.dart';
 import '../data/talent_detail_data_source.dart';
 import '../data/talent_stage_report_loader.dart';
 import 'talent_stage_report_sheet.dart';
@@ -16,11 +18,17 @@ class TalentWorkflowProgress extends StatefulWidget {
     required this.candidateId,
     required this.source,
     this.job,
+    this.candidateName = '候选人',
+    this.examRecordId,
     this.revision = 0,
   });
   final int? candidateId;
   final TalentDetailDataSource source;
   final TalentJobContext? job;
+  final String candidateName;
+
+  /// 当前岗位最近一次已交卷笔试记录，用于直接打开评分报告。
+  final int? examRecordId;
   final int revision;
 
   @override
@@ -403,6 +411,25 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
       _openingStageId = stage.id;
     });
     try {
+      // 笔试节点直接进入系统判分报告，面试节点直接进入 AI 评估报告；
+      // 不再绕到首页「更多功能 → 终审」的演示入口。
+      if (stage.type == 1) {
+        final recordId = widget.examRecordId;
+        if (recordId == null) {
+          _showHint('暂无笔试评分报告');
+          return;
+        }
+        setState(() => _openingStageId = null);
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => ExamReportPage(
+              recordId: recordId,
+              candidateName: widget.candidateName,
+            ),
+          ),
+        );
+        return;
+      }
       final sessions = await loadTalentStageSessions(
         source: widget.source,
         candidateId: candidateId,
@@ -411,6 +438,22 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
       );
       if (!mounted || generation != _request) return;
       setState(() => _openingStageId = null);
+      if (stage.type != null && stage.type! >= 2) {
+        final latest = sessions.first;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => EvaluationReportPage(
+              review: {
+                'sessionId': latest.id,
+                'candidateName': widget.candidateName,
+                'positionTitle': job.title,
+                'round': stage.order,
+              },
+            ),
+          ),
+        );
+        return;
+      }
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
