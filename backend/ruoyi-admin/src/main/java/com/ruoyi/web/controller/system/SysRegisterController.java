@@ -1,6 +1,8 @@
 package com.ruoyi.web.controller.system;
 
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +31,8 @@ import com.ruoyi.system.service.storage.PublicUploadStorage;
 @RestController
 public class SysRegisterController extends BaseController
 {
+    private static final Logger log = LoggerFactory.getLogger(SysRegisterController.class);
+
     @Autowired
     private SysRegisterService registerService;
 
@@ -75,6 +79,7 @@ public class SysRegisterController extends BaseController
         }
         catch (Exception e)
         {
+            log.error("企业营业执照上传失败", e);
             return error(e instanceof ServiceException ? e.getMessage() : "营业执照上传失败，请稍后重试");
         }
     }
