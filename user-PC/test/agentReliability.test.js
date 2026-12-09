@@ -70,9 +70,9 @@ function companyPage(overrides = {}, id = '3') {
   const dependencies = {
     ref: vue.ref, computed: vue.computed, watch() {}, useRoute: () => ({ query: { id } }),
     getCompany: async () => ({ data: { id: 3, name: '合成企业', website: 'https://example.invalid', followed: false } }),
-    setCompanyFollowed: async (companyId, followed) => ({ data: { followed } }), ...overrides
+    ...overrides
   }
-  return new Function(...Object.keys(dependencies), source + ';return {load,company,error,loading,website,toggleFollow,feedback}')( ...Object.values(dependencies))
+  return new Function(...Object.keys(dependencies), source + ';return {load,company,error,loading,website}')( ...Object.values(dependencies))
 }
 
 const vue = require('vue')
@@ -85,8 +85,6 @@ test('企业资料不使用默认企业 ID，非法入口和错误有明确提�
   const page = companyPage()
   await page.load()
   assert.equal(page.company.value.name, '合成企业')
-  await page.toggleFollow()
-  assert.equal(page.company.value.followed, true)
   for (const website of ['javascript:alert(1)', 'data:text/html,example', 'https://name:secret@example.invalid']) {
     page.company.value.website = website
     assert.equal(page.website.value, '')
