@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.constant.Constants;
 import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.core.domain.AjaxResult;
@@ -48,6 +49,25 @@ public class SysLoginController
 
     @Autowired
     private ISysConfigService configService;
+
+    /**
+     * 求职者 PC 登录：两种登录方式均先校验图形验证码。
+     * 原登录入口保留给现有 App 和管理端，避免改变其接口契约。
+     */
+    @Anonymous
+    @PostMapping("/candidate/auth/login")
+    public AjaxResult candidateLogin(@RequestBody LoginBody loginBody)
+    {
+        String type = loginBody.getLoginType();
+        if (!"sms".equalsIgnoreCase(type) && !"account_password".equalsIgnoreCase(type))
+        {
+            return AjaxResult.error("请选择有效的登录方式");
+        }
+        String identifier = "sms".equalsIgnoreCase(type) ? loginBody.getPhone()
+                : (loginBody.getAccount() == null ? loginBody.getUsername() : loginBody.getAccount());
+        loginService.validateCaptcha(identifier, loginBody.getCode(), loginBody.getUuid());
+        return login(loginBody);
+    }
 
     /**
      * 登录方法

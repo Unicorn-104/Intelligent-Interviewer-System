@@ -30,9 +30,9 @@ const useUserStore = defineStore(
         const code = userInfo.code
         const uuid = userInfo.uuid
         const loginRequest = userInfo.loginType === 'sms'
-          ? loginBySms(phone, userInfo.smsCode)
+          ? loginBySms(phone, userInfo.smsCode, code, uuid)
           : userInfo.loginType === 'account_password'
-              ? loginByAccountPassword(account, password)
+              ? loginByAccountPassword(account, password, code, uuid)
             : login(userInfo.username.trim(), password, code, uuid)
         return new Promise((resolve, reject) => {
           loginRequest.then(res => {

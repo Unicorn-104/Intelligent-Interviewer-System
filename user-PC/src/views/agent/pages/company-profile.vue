@@ -8,12 +8,10 @@
       <template v-else-if="company">
         <section class="company-profile-panel company-profile-hero">
           <div><p class="company-profile-eyebrow">企业主页 <span v-if="company.verified">· 已认证</span></p><h1>{{ company.name }}</h1><p>{{ [company.industry, company.city, company.size].filter(Boolean).join(' · ') || '企业暂未完善基本信息' }}</p></div>
-          <button type="button" :disabled="following" @click="toggleFollow">{{ following ? '正在更新…' : company.followed ? '已关注 · 取消关注' : '关注企业' }}</button>
         </section>
         <section class="company-profile-panel"><h2>企业介绍</h2><p class="company-profile-intro">{{ company.intro || '企业暂未填写介绍' }}</p><dl><div><dt>办公地址</dt><dd>{{ company.address || '暂未提供' }}</dd></div><div><dt>企业网站</dt><dd><a v-if="website" :href="website" target="_blank" rel="noopener noreferrer">{{ company.website }}</a><span v-else>{{ company.website || '暂未提供' }}</span></dd></div></dl></section>
         <CompanyJobs :company-id="company.id" />
       </template>
-      <p v-if="feedback" role="status">{{ feedback }}</p>
     </main>
   </div>
 </template>
@@ -24,14 +22,12 @@ import { useRoute } from 'vue-router'
 import AgentTopbar from '@/components/agent/AgentTopbar.vue'
 import CompanyJobs from '@/components/agent/CompanyJobs.vue'
 import { appHref } from '@/utils/agentNavigation'
-import { getCompany, setCompanyFollowed } from '@/api/agent/company'
+import { getCompany } from '@/api/agent/company'
 
 const route = useRoute()
 const company = ref(null)
 const loading = ref(false)
 const error = ref('')
-const feedback = ref('')
-const following = ref(false)
 let revision = 0
 const website = computed(() => {
   const text = String(company.value?.website || '').trim()
@@ -46,7 +42,6 @@ async function load() {
   const current = ++revision
   company.value = null
   error.value = ''
-  feedback.value = ''
   const id = String(route.query.id || '')
   if (!/^[1-9]\d*$/.test(id)) { loading.value = false; error.value = '企业编号无效，请从真实岗位或联系人进入'; return }
   loading.value = true
@@ -56,18 +51,6 @@ async function load() {
   } catch (failure) {
     if (current === revision) error.value = failure?.message || '企业资料读取失败'
   } finally { if (current === revision) loading.value = false }
-}
-async function toggleFollow() {
-  if (following.value || !company.value) return
-  following.value = true
-  const current = revision
-  try {
-    const response = await setCompanyFollowed(company.value.id, !company.value.followed)
-    if (current !== revision) return
-    company.value.followed = response.data.followed === true
-    feedback.value = company.value.followed ? '已关注该企业' : '已取消关注'
-  } catch (failure) { if (current === revision) feedback.value = failure?.message || '关注操作失败' }
-  finally { following.value = false }
 }
 watch(() => route.query.id, load, { immediate: true })
 </script>
