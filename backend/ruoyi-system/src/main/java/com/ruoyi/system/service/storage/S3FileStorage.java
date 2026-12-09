@@ -126,9 +126,11 @@ public class S3FileStorage
     private static String[] location(String reference)
     {
         // 保留上传、简历、企业快照和个人知识库各自的受限命名空间。
+        // uploads/0 仅用于注册前匿名营业执照，其余用户目录仍从 1 开始。
         // enterprise-application-resume/企业/投递/uuid.pdf
         if (reference == null || !reference.matches("s3:[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/"
-                + "(?:(?:private-resume|private-resume-attachment|avatars|uploads)/[1-9][0-9]*/"
+                + "(?:(?:(?:private-resume|private-resume-attachment|avatars)/[1-9][0-9]*"
+                + "|uploads/(?:0|[1-9][0-9]*))/"
                 + "[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-f0-9]{32}\\.(?:pdf|doc|docx|jpg|jpeg|png|gif|bmp|xls|xlsx|ppt|pptx|txt|rar|zip|gz|bz2|mp4|avi|rmvb)"
                 + "|enterprise-application-resume/[1-9][0-9]*/[1-9][0-9]*/[a-f0-9]{32}\\.pdf"
                 + "|private-knowledge/[1-9][0-9]*/[a-f0-9-]{36}\\.(?:pdf|docx|txt|md))"))

@@ -3,6 +3,7 @@ package com.ruoyi.system.service.storage;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -182,6 +183,18 @@ class S3FileStorageTest
         assertEquals(before, requests.get());
         uploads.deleteNewObject(17L, saved.path());
         assertTrue(objects.isEmpty());
+    }
+
+    @Test void anonymousRegistrationLicenseUploadsToZeroNamespace() throws Exception
+    {
+        PublicUploadStorage uploads = new PublicUploadStorage(storage);
+        byte[] bytes = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        PublicUploadStorage.Uploaded saved = uploads.storeRegistration(
+                new MockMultipartFile("file", "license.png", "image/png", bytes));
+        assertTrue(saved.path().startsWith("/profile/storage/uploads/0/"));
+        assertArrayEquals(bytes, uploads.read(saved.path()).getContentAsByteArray());
+        assertTrue(objects.keySet().stream().anyMatch(path -> path.contains("/uploads/0/")));
     }
 
     private void handle(HttpExchange exchange) throws IOException

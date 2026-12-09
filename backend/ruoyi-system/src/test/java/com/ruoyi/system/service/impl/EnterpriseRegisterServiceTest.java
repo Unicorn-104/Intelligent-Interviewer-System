@@ -3,6 +3,7 @@ package com.ruoyi.system.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,12 +17,16 @@ import com.ruoyi.system.domain.Company;
 import com.ruoyi.system.mapper.CompanyMapper;
 import com.ruoyi.system.mapper.SysRoleMapper;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.storage.PublicUploadStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 企业自助注册：资质路径与基础字段写入回归。 */
 @ExtendWith(MockitoExtension.class)
@@ -35,6 +40,9 @@ public class EnterpriseRegisterServiceTest
 
     @Mock
     private SysRoleMapper roleMapper;
+
+    @Mock
+    private PublicUploadStorage uploadStorage;
 
     @InjectMocks
     private EnterpriseRegisterServiceImpl service;
@@ -55,6 +63,56 @@ public class EnterpriseRegisterServiceTest
         assertEquals("杭州市西湖区文三路 90 号", company.getValue().getCmpAddress());
         assertEquals("/profile/storage/uploads/0/2026/12/08/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
                 company.getValue().getCmpBusinessLicenseUrl());
+    }
+
+    @Test
+    void appRegistrationStoresLicenseDuringFinalSubmit() throws Exception
+    {
+        Map<String, Object> form = baseForm();
+        form.put("clientType", "eapp");
+        stubRegistration();
+        MockMultipartFile license = new MockMultipartFile(
+                "file", "license.png", "image/png", new byte[] { 1, 2, 3 });
+        String path = "/profile/storage/uploads/0/2026/12/09/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png";
+        when(uploadStorage.storeRegistration(license))
+                .thenReturn(new PublicUploadStorage.Uploaded(path, "license.png", 3, "image/png"));
+
+        service.register(form, license);
+
+        verify(uploadStorage).storeRegistration(license);
+        ArgumentCaptor<Company> company = ArgumentCaptor.forClass(Company.class);
+        verify(companyMapper).insertCompany(company.capture());
+        assertEquals(path, company.getValue().getCmpBusinessLicenseUrl());
+    }
+
+    @Test
+    void failedRegistrationDeletesLicenseAfterRollback() throws Exception
+    {
+        Map<String, Object> form = baseForm();
+        form.put("clientType", "eapp");
+        stubRegistrationChecks();
+        MockMultipartFile license = new MockMultipartFile(
+                "file", "license.png", "image/png", new byte[] { 1, 2, 3 });
+        String path = "/profile/storage/uploads/0/2026/12/09/cccccccccccccccccccccccccccccccc.png";
+        when(uploadStorage.storeRegistration(license))
+                .thenReturn(new PublicUploadStorage.Uploaded(path, "license.png", 3, "image/png"));
+        doThrow(new ServiceException("写入企业失败")).when(companyMapper).insertCompany(any(Company.class));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try
+        {
+            assertThrows(ServiceException.class, () -> service.register(form, license));
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations())
+            {
+                synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+        }
+        finally
+        {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(uploadStorage).deleteNewObject(0L, path);
     }
 
     @Test
@@ -100,16 +158,21 @@ public class EnterpriseRegisterServiceTest
 
     private void stubRegistration()
     {
+        stubRegistrationChecks();
+        when(userService.registerUser(any(SysUser.class))).thenAnswer(invocation -> {
+            SysUser user = invocation.getArgument(0);
+            user.setUserId(77L);
+            return true;
+        });
+    }
+
+    private void stubRegistrationChecks()
+    {
         when(companyMapper.selectCompanyByNameExact("测试入驻企业")).thenReturn(null);
         when(userService.checkUserNameUnique(any(SysUser.class))).thenReturn(true);
         when(userService.checkPhoneUnique(any(SysUser.class))).thenReturn(true);
         SysRole role = new SysRole();
         role.setRoleId(9L);
         when(roleMapper.checkRoleKeyUnique("biz_1")).thenReturn(role);
-        when(userService.registerUser(any(SysUser.class))).thenAnswer(invocation -> {
-            SysUser user = invocation.getArgument(0);
-            user.setUserId(77L);
-            return true;
-        });
     }
 }

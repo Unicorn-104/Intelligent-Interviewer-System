@@ -86,15 +86,19 @@ class EnterpriseApiClient {
     required Uint8List bytes,
     String fieldName = 'file',
     String? mimeType,
+    Map<String, String>? fields,
+    String errorLabel = '文档',
     CancelToken? cancelToken,
     ProgressCallback? onSendProgress,
     Duration receiveTimeout = const Duration(seconds: 180),
   }) async {
     final token = await _readToken();
+    final isDocument = errorLabel == '文档';
     try {
       final response = await _dio.post<dynamic>(
         path,
         data: FormData.fromMap({
+          ...?fields,
           fieldName: MultipartFile.fromBytes(
             bytes,
             filename: filename,
@@ -120,7 +124,7 @@ class EnterpriseApiClient {
       final status = response.statusCode;
       final code = int.tryParse('${decoded['code']}');
       if (status == null || status < 200 || status >= 300 || code != 200) {
-        final failure = _uploadFailure(status, decoded);
+        final failure = _uploadFailure(status, decoded, errorLabel);
         _expireSessionIfNeeded(failure, token);
         throw failure;
       }
@@ -130,34 +134,42 @@ class EnterpriseApiClient {
       switch (error.type) {
         case DioExceptionType.connectionTimeout:
         case DioExceptionType.sendTimeout:
-          throw const ApiException('文档上传超时，请检查网络后重试');
+          throw ApiException(
+            isDocument ? '文档上传超时，请检查网络后重试' : '$errorLabel上传超时，请检查网络后重试',
+          );
         case DioExceptionType.receiveTimeout:
-          throw const ApiException('文档解析等待超时，请稍后重试');
+          throw ApiException(
+            isDocument ? '文档解析等待超时，请稍后重试' : '$errorLabel处理等待超时，请稍后重试',
+          );
         case DioExceptionType.badResponse:
           final failure = _uploadFailure(
             error.response?.statusCode,
             error.response?.data,
+            errorLabel,
           );
           _expireSessionIfNeeded(failure, token);
           throw failure;
         default:
-          throw const ApiException('暂时无法连接解析服务，请检查网络后重试');
+          throw ApiException(
+            isDocument ? '暂时无法连接解析服务，请检查网络后重试' : '暂时无法连接服务，请检查网络后重试',
+          );
       }
     }
   }
 
-  ApiException _uploadFailure(int? status, Object? body) {
+  ApiException _uploadFailure(int? status, Object? body, String errorLabel) {
     final code = body is Map ? int.tryParse('${body['code']}') : null;
+    final isDocument = errorLabel == '文档';
     final failure = switch (status) {
       401 || 403 || 413 || 429 => status,
       _ => code ?? status,
     };
     final fallback = switch (failure) {
       401 => '登录已过期，请重新登录',
-      403 => '当前账号没有 JD 文档解析权限',
-      413 => 'JD 文档过大，请选择不超过10MB的文件',
-      429 => '解析请求过于频繁，请稍后重试',
-      _ => '文档解析失败，请稍后重试',
+      403 => isDocument ? '当前账号没有 JD 文档解析权限' : '当前账号没有上传权限',
+      413 => isDocument ? 'JD 文档过大，请选择不超过10MB的文件' : '$errorLabel过大，请选择更小的文件',
+      429 => isDocument ? '解析请求过于频繁，请稍后重试' : '请求过于频繁，请稍后重试',
+      _ => isDocument ? '文档解析失败，请稍后重试' : '$errorLabel上传失败，请稍后重试',
     };
     final rawMessage = body is Map ? body['msg'] : null;
     final message = rawMessage is String && rawMessage.trim().isNotEmpty

@@ -6,6 +6,9 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
@@ -17,6 +20,7 @@ import com.ruoyi.system.mapper.CompanyMapper;
 import com.ruoyi.system.mapper.SysRoleMapper;
 import com.ruoyi.system.service.IEnterpriseRegisterService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.storage.PublicUploadStorage;
 
 /**
  * 企业自助注册服务实现
@@ -44,9 +48,19 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
     @Autowired
     private SysRoleMapper roleMapper;
 
+    @Autowired
+    private PublicUploadStorage uploadStorage;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void register(Map<String, Object> body)
+    {
+        register(body, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void register(Map<String, Object> body, MultipartFile licenseFile)
     {
         String username = trim(str(body, "username"));
         String password = str(body, "password");
@@ -110,15 +124,16 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
             throw new ServiceException("详细地址不能超过200个字符");
         }
         boolean appRegistration = "eapp".equalsIgnoreCase(trim(str(body, "clientType")));
-        if (StringUtils.isEmpty(licenseUrl))
+        boolean hasLicenseFile = licenseFile != null && !licenseFile.isEmpty();
+        if (StringUtils.isEmpty(licenseUrl) && !hasLicenseFile)
         {
             if (appRegistration)
             {
                 throw new ServiceException("请上传营业执照");
             }
         }
-        else if (licenseUrl.length() > 255 || licenseUrl.contains("..")
-                || !LICENSE_PATH_PATTERN.matcher(licenseUrl).matches())
+        else if (!hasLicenseFile && (licenseUrl.length() > 255 || licenseUrl.contains("..")
+                || !LICENSE_PATH_PATTERN.matcher(licenseUrl).matches()))
         {
             throw new ServiceException("营业执照地址无效，请重新上传");
         }
@@ -143,6 +158,25 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         if (enterpriseRole == null)
         {
             throw new ServiceException("注册失败，系统未配置企业管理员角色");
+        }
+
+        if (hasLicenseFile)
+        {
+            PublicUploadStorage.Uploaded uploaded;
+            try
+            {
+                uploaded = uploadStorage.storeRegistration(licenseFile);
+            }
+            catch (ServiceException error)
+            {
+                throw error;
+            }
+            catch (Exception error)
+            {
+                throw new ServiceException("营业执照上传失败，请稍后重试");
+            }
+            licenseUrl = uploaded.path();
+            registerUploadCleanup(uploaded.path());
         }
 
         Company company = new Company();
@@ -190,6 +224,25 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
             status.put("rejectReason", null);
         }
         return status;
+    }
+
+    private void registerUploadCleanup(String path)
+    {
+        if (!TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+        {
+            @Override
+            public void afterCompletion(int status)
+            {
+                if (status != STATUS_COMMITTED)
+                {
+                    uploadStorage.deleteNewObject(0L, path);
+                }
+            }
+        });
     }
 
     private String str(Map<String, Object> body, String key)
