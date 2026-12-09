@@ -13,14 +13,12 @@ class JobBasicInfoTab extends StatelessWidget {
     required this.profile,
     required this.onReload,
     required this.onReloadProfile,
-    this.onEdit,
     required this.workflowTimeline,
   });
   final JobSectionState<JobDetailViewData> detail;
   final JobSectionState<Map<String, dynamic>> profile;
   final Future<void> Function() onReload;
   final VoidCallback onReloadProfile;
-  final VoidCallback? onEdit;
   final Widget workflowTimeline;
 
   @override
@@ -58,38 +56,13 @@ class JobBasicInfoTab extends StatelessWidget {
         children: [
           _section(null, [workflowTimeline]),
           _section(null, [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Text(
-                    jobValue(job['title']),
-                    style: const TextStyle(
-                      color: AppColors.brand,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  key: const Key('job-edit-entry'),
-                  onPressed: onEdit,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.interactive,
-                    minimumSize: const Size(44, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text(
-                    '编辑',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
+            Text(
+              jobValue(job['title']),
+              style: const TextStyle(
+                color: AppColors.brand,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 4),
             Text(

@@ -23,7 +23,7 @@ import 'widgets/job_workflow_timeline.dart';
 /// 岗位详情页蓝白背景底色。
 const jobDetailBackground = AppColors.publishBackground;
 
-enum _JobDetailAction { interviews, preview, delete, interested }
+enum _JobDetailAction { edit, interviews, preview, delete, interested }
 
 /// 岗位操作菜单的白色气泡形状：顶部右侧的小三角指向 AppBar 加号。
 class _JobActionMenuShape extends ShapeBorder {
@@ -763,6 +763,8 @@ class _JobDetailPageState extends State<JobDetailPage>
 
   void _handleAction(_JobDetailAction action) {
     switch (action) {
+      case _JobDetailAction.edit:
+        _editJob();
       case _JobDetailAction.interviews:
         _openInterviews();
       case _JobDetailAction.preview:
@@ -817,6 +819,13 @@ class _JobDetailPageState extends State<JobDetailPage>
             tooltip: '岗位操作',
             onSelected: _handleAction,
             itemBuilder: (context) => [
+              if (!_editingJob && !_savingWorkflow && !_editingWorkflow)
+                _actionMenuItem(
+                  key: const Key('job-edit-entry'),
+                  value: _JobDetailAction.edit,
+                  icon: Icons.edit_outlined,
+                  label: '编辑岗位信息',
+                ),
               _actionMenuItem(
                 key: const Key('job-interviews-entry'),
                 value: _JobDetailAction.interviews,
@@ -876,9 +885,6 @@ class _JobDetailPageState extends State<JobDetailPage>
               profile: _profile,
               onReload: _loadDetail,
               onReloadProfile: _loadProfile,
-              onEdit: _editingJob || _savingWorkflow || _editingWorkflow
-                  ? null
-                  : _editJob,
               workflowTimeline: JobWorkflowTimeline(
                 state: _workflow,
                 onReload: _loadWorkflow,
