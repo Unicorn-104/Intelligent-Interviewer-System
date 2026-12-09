@@ -2,8 +2,11 @@
   <div class="register-page">
     <div class="register-card">
       <div class="card-head">
-        <h1>企业入驻注册</h1>
-        <p>提交后由平台审核，审核通过即可登录企业招聘中心。</p>
+        <div class="head-text">
+          <h1>企业入驻注册</h1>
+          <p>提交后由平台审核，审核通过即可登录企业招聘中心。</p>
+        </div>
+        <router-link class="head-link" to="/enterprise/login">已有账号，去登录</router-link>
       </div>
       <el-steps :active="activeStep" align-center finish-status="success" class="wizard-steps">
         <el-step v-for="title in stepTitles" :key="title" :title="title" />
@@ -152,8 +155,6 @@
       </el-dialog>
       <div class="card-foot">
         <router-link to="/enterprise/portal">先逛逛，浏览公开岗位</router-link>
-        <span class="divider">|</span>
-        <router-link to="/enterprise/login">已有账号，去登录</router-link>
       </div>
     </div>
   </div>
@@ -430,14 +431,41 @@ searchCompanies('')
 
 <style lang="scss" scoped>
 .register-page {
+  position: relative;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 40px 20px;
-  background: linear-gradient(135deg, #1e3fae 0%, #2f6bff 55%, #6b9bff 100%);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 14% 16%, rgba(255, 255, 255, 0.3), transparent 40%),
+    radial-gradient(circle at 86% 10%, rgba(122, 198, 255, 0.4), transparent 36%),
+    radial-gradient(circle at 82% 90%, rgba(20, 46, 140, 0.5), transparent 46%),
+    linear-gradient(135deg, #17379b 0%, #2f6bff 52%, #7fa9ff 100%);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.18) 1px, transparent 1px);
+    background-size: 24px 24px;
+    opacity: 0.5;
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    top: -180px;
+    right: -140px;
+    width: 460px;
+    height: 460px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    filter: blur(10px);
+  }
 }
 .register-card {
+  position: relative;
+  z-index: 1;
   width: 640px;
   max-width: 100%;
   background: #fff;
@@ -446,6 +474,10 @@ searchCompanies('')
   box-shadow: 0 18px 48px rgba(11, 39, 110, 0.24);
 }
 .card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 16px;
   h1 {
     margin: 0 0 8px;
@@ -456,6 +488,13 @@ searchCompanies('')
     margin: 0;
     color: #8a94a6;
     font-size: 13px;
+  }
+  .head-link {
+    flex-shrink: 0;
+    margin-top: 4px;
+    color: #2f6bff;
+    font-size: 13px;
+    text-decoration: none;
   }
 }
 .wizard-steps {
@@ -529,16 +568,19 @@ searchCompanies('')
   }
 }
 .card-foot {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eef1f6;
   text-align: center;
   font-size: 13px;
   color: #8a94a6;
   a {
-    color: #2f6bff;
+    color: #6b7688;
     text-decoration: none;
-  }
-  .divider {
-    margin: 0 10px;
-    color: #d5dbe5;
+    transition: color 0.2s;
+    &:hover {
+      color: #2f6bff;
+    }
   }
 }
 </style>
