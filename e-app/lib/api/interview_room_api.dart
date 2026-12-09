@@ -116,6 +116,18 @@ Future<Map<String, dynamic>> createRoomLink({
   return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
 }
 
+/// 招聘者从预约卡片直接进入会议。
+/// 后端会校验提前 5 分钟窗口，必要时补建场次、发提醒和面试卡片。
+///
+/// 已对接：POST /system/conference/appointment/{appointmentId}/enter
+Future<Map<String, dynamic>> enterAppointment(int appointmentId) async {
+  final response = await _client.post(
+    '/system/conference/appointment/$appointmentId/enter',
+    timeout: const Duration(seconds: 15),
+  );
+  return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
+}
+
 /// UC-12：面试进度（AI 面试进行状态）。
 /// 已对接：GET /system/conference/session/{sessionId}/progress
 Future<Map<String, dynamic>> getSessionProgress(int sessionId) async {

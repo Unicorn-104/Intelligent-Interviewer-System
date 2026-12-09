@@ -14,6 +14,7 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.EnterpriseSettingsMapper;
 import com.ruoyi.system.service.IEnterpriseSettingsService;
+import com.ruoyi.system.service.IInterviewNotificationService;
 
 /**
  * 企业系统设置 服务实现
@@ -33,6 +34,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Autowired
     private DashboardMapper dashboardMapper;
     @Autowired private EnterpriseMemberRoleService memberRoles;
+    @Autowired private IInterviewNotificationService interviewNotifications;
 
     @Override
     public Long resolveCompanyId(Long userId)
@@ -55,6 +57,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Override
     public List<Map<String, Object>> listTemplates(Long companyId)
     {
+        interviewNotifications.ensureDefaultTemplates(companyId);
         return settingsMapper.selectTemplates(companyId);
     }
 
@@ -76,6 +79,12 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Override
     public int removeTemplate(Long companyId, Long id)
     {
+        Map<String, Object> template = settingsMapper.selectTemplateById(id, companyId);
+        String code = template == null ? null : String.valueOf(template.get("code"));
+        if (code != null && (code.startsWith("interview_invite") || code.startsWith("interview_remind")))
+        {
+            throw new ServiceException("面试通知/提醒为系统模板，不能删除；可停用或修改内容");
+        }
         return settingsMapper.deleteTemplate(id, companyId);
     }
 

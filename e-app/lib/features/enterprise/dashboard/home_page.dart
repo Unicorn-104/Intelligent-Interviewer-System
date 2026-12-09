@@ -216,9 +216,9 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _openInterview(HomeInterview interview) async {
-    if (!interview.canStartAt(_source.now)) return;
+    if (!interview.canEnterAt(_source.now)) return;
     if (widget.onStartInterview == null) {
-      await startInterviewInvitation(context, interview);
+      await startInterviewDirect(context, interview);
       if (!mounted) return;
     } else {
       await widget.onStartInterview!(interview);

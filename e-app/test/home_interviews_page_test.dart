@@ -352,7 +352,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(action);
       await tester.pump();
-      expect(find.text('到预约时间后可开始'), findsOneWidget);
+      expect(find.text('面试开始前5分钟可进入'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpWidget(const SizedBox.shrink());

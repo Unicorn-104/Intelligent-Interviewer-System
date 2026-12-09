@@ -18,6 +18,7 @@ import com.ruoyi.system.domain.ImMessage;
 import com.ruoyi.system.mapper.ConferenceMapper;
 import com.ruoyi.system.service.IConferenceService;
 import com.ruoyi.system.service.IInterviewAutomationService;
+import com.ruoyi.system.service.IInterviewNotificationService;
 import com.ruoyi.system.service.IImService;
 
 /**
@@ -58,7 +59,10 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
     @Autowired
     private IImService imService;
 
-    @Value("${ruoyi.interview.invite-lead-minutes:30}")
+    @Autowired
+    private IInterviewNotificationService interviewNotificationService;
+
+    @Value("${ruoyi.interview.invite-lead-minutes:5}")
     private long inviteLeadMinutes;
 
     @Value("${ruoyi.interview.auto-finish-grace-minutes:5}")
@@ -153,6 +157,8 @@ public class InterviewAutomationServiceImpl implements IInterviewAutomationServi
             throw new IllegalStateException("会议链接生成失败");
         }
         String inviteUrl = trimTrailingSlash(candidateAppUrl) + "/conference-join?token=" + token;
+        // 先按企业模板发站内提醒，再发带会议入口的 IM 卡片；模板停用/缺失不阻断卡片。
+        interviewNotificationService.sendReminder(row, inviteUrl, inviteLeadMinutes);
         ImMessage message = new ImMessage();
         message.setContent(buildInviteContent(row, inviteUrl));
         // 发起人与候选人建立会话并发送邀约；消息失败时整笔回滚，由下一轮重试复用同一场次

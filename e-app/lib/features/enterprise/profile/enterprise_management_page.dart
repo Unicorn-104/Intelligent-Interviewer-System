@@ -135,6 +135,13 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
         template['readonly'] == true || _int(template['readonly']) == 1;
     final enabled = _int(template['status']) == 1;
     final busy = id != null && _busyTemplateId == id;
+    final system =
+        template['system'] == true || _int(template['system']) == 1;
+    final scene = switch ('${template['scene'] ?? ''}') {
+      'interview_invite' => '面试通知',
+      'interview_remind' => '面试提醒',
+      _ => null,
+    };
     return Container(
       key: ValueKey('enterprise-template-$id'),
       margin: const EdgeInsets.only(bottom: 10),
@@ -164,6 +171,7 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
                   ),
                 ),
               ),
+              if (scene != null) _tag(scene),
               if (readonly) _tag('平台'),
               const SizedBox(width: 6),
               _statusBadge(enabled ? '已启用' : '已停用', enabled),
@@ -206,14 +214,17 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
                       : () => _toggleTemplate(template),
                   child: Text(enabled ? '停用' : '启用'),
                 ),
-                TextButton(
-                  key: ValueKey('enterprise-template-delete-$id'),
-                  onPressed: busy || id == null
-                      ? null
-                      : () => _deleteTemplate(id),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
-                  child: const Text('删除'),
-                ),
+                if (!system)
+                  TextButton(
+                    key: ValueKey('enterprise-template-delete-$id'),
+                    onPressed: busy || id == null
+                        ? null
+                        : () => _deleteTemplate(id),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                    ),
+                    child: const Text('删除'),
+                  ),
               ],
             ],
           ),
@@ -247,6 +258,19 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
                   '模板正文',
                   '支持 \${candidate_name} 等变量占位符',
                   maxLines: 5,
+                ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '可用变量：\${candidate_name}、\${company_name}、\${position_name}、'
+                    '\${stage_name}、\${interview_time}、\${meeting_url}、'
+                    '\${reminder_lead_minutes}',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 11,
+                      height: 1.4,
+                    ),
+                  ),
                 ),
                 DropdownButtonFormField<int>(
                   value: channel,

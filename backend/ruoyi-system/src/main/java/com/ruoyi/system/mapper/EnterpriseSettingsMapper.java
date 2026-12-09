@@ -14,11 +14,22 @@ public interface EnterpriseSettingsMapper
     /** 公司模板列表（含平台全局模板） */
     public List<Map<String, Object>> selectTemplates(@Param("companyId") Long companyId);
 
+    public Map<String, Object> selectTemplateById(@Param("id") Long id, @Param("companyId") Long companyId);
+
+    public Map<String, Object> selectCompanyTemplateByCodePrefix(@Param("companyId") Long companyId,
+            @Param("prefix") String prefix);
+
+    public Map<String, Object> selectEnabledTemplateByCodePrefix(@Param("companyId") Long companyId,
+            @Param("prefix") String prefix);
+
     public int insertTemplate(@Param("companyId") Long companyId, @Param("code") String code,
             @Param("title") String title, @Param("content") String content, @Param("channel") Integer channel);
 
     public int updateTemplate(@Param("id") Long id, @Param("companyId") Long companyId, @Param("title") String title,
             @Param("content") String content, @Param("channel") Integer channel, @Param("status") Integer status);
+
+    public int updateTemplateContent(@Param("id") Long id, @Param("companyId") Long companyId,
+            @Param("content") String content);
 
     public int deleteTemplate(@Param("id") Long id, @Param("companyId") Long companyId);
 
