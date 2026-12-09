@@ -9,6 +9,7 @@ import '../../../api/jd_document_api.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/page_states.dart';
+import '../profile/company_city_picker_page.dart';
 import 'data/jd_document_picker.dart';
 import 'models/jd_import_draft.dart';
 import 'widgets/jd_document_import_card.dart';
@@ -467,13 +468,21 @@ class _JobPublishPageState extends State<JobPublishPage> {
   Future<void> _pickCity() async {
     if (_saving || _reviewOpen || _preview || _allowPop) return;
     FocusScope.of(context).unfocus();
-    final selected = await showJobCitySheet(
-      context,
-      current: _city.text.trim(),
-    );
+    final current = _city.text.trim();
+    final selected = await Navigator.of(context, rootNavigator: true)
+        .push<List<String>>(
+          MaterialPageRoute(
+            builder: (_) => CompanyCityPickerPage(
+              title: '设置工作城市',
+              initialSelected: current.isEmpty ? const [] : [current],
+              singleSelect: true,
+              onSubmit: (_) async => null,
+            ),
+          ),
+        );
     if (!mounted || selected == null) return;
     setState(() {
-      _city.text = selected;
+      _city.text = selected.isEmpty ? '' : selected.first;
       _dirty = true;
     });
   }

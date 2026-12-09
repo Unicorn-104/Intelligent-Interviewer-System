@@ -19,10 +19,16 @@ class CompanyCityPickerPage extends StatefulWidget {
     super.key,
     required this.initialSelected,
     required this.onSubmit,
+    this.title = '设置所在城市',
+    this.maxCities = 50,
+    this.singleSelect = false,
   });
 
   final List<String> initialSelected;
   final Future<String?> Function(List<String> cities) onSubmit;
+  final String title;
+  final int maxCities;
+  final bool singleSelect;
 
   @override
   State<CompanyCityPickerPage> createState() => _CompanyCityPickerPageState();
@@ -57,7 +63,6 @@ class _CompanyCityPickerPageState extends State<CompanyCityPickerPage> {
     'Y',
     'Z',
   ];
-  static const _maxCities = 50;
   static const _sectionHeaderHeight = 42.0;
   static const _cityHeight = 56.0;
   static const _cityGap = 8.0;
@@ -108,13 +113,26 @@ class _CompanyCityPickerPageState extends State<CompanyCityPickerPage> {
   }
 
   void _toggleCity(CompanyCity city) {
+    if (widget.singleSelect) {
+      setState(() {
+        if (_selected.contains(city.name)) {
+          _selected.clear();
+        } else {
+          _selected
+            ..clear()
+            ..add(city.name);
+        }
+      });
+      return;
+    }
     if (_selected.contains(city.name)) {
       setState(() => _selected.remove(city.name));
       return;
     }
-    if (_selected.length >= _maxCities) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('最多选择 50 个城市')));
+    if (_selected.length >= widget.maxCities) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('最多选择 ${widget.maxCities} 个城市')));
       return;
     }
     setState(() => _selected.add(city.name));
@@ -190,9 +208,9 @@ class _CompanyCityPickerPageState extends State<CompanyCityPickerPage> {
           onPressed: _saving ? null : () => Navigator.pop(context),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
         ),
-        title: const Text(
-          '设置所在城市',
-          style: TextStyle(color: AppColors.ink, fontSize: 18),
+        title: Text(
+          widget.title,
+          style: const TextStyle(color: AppColors.ink, fontSize: 18),
         ),
         actions: [
           TextButton(

@@ -2,65 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../theme/app_theme.dart';
 
-/// 常用城市目录（仅用于选择展示，接口仍提交所选城市名称字符串）。
-const jobHotCities = [
-  '北京',
-  '上海',
-  '广州',
-  '深圳',
-  '杭州',
-  '成都',
-  '武汉',
-  '西安',
-  '南京',
-  '重庆',
-  '苏州',
-  '天津',
-];
-
-const _jobAllCities = [
-  '北京',
-  '上海',
-  '广州',
-  '深圳',
-  '杭州',
-  '成都',
-  '武汉',
-  '西安',
-  '南京',
-  '重庆',
-  '苏州',
-  '天津',
-  '长沙',
-  '郑州',
-  '青岛',
-  '济南',
-  '合肥',
-  '福州',
-  '厦门',
-  '宁波',
-  '无锡',
-  '东莞',
-  '佛山',
-  '大连',
-  '沈阳',
-  '哈尔滨',
-  '长春',
-  '昆明',
-  '贵阳',
-  '南宁',
-  '海口',
-  '石家庄',
-  '太原',
-  '南昌',
-  '兰州',
-  '银川',
-  '西宁',
-  '乌鲁木齐',
-  '呼和浩特',
-  '拉萨',
-];
-
 /// 单选选择弹层公共骨架：标题 + 搜索框 + 可滚动内容 + 取消/确定。
 class _JobSelectSheet extends StatefulWidget {
   const _JobSelectSheet({
@@ -72,7 +13,6 @@ class _JobSelectSheet extends StatefulWidget {
     required this.cancelKey,
     required this.searchKey,
     required this.options,
-    this.hotOptions = const [],
   });
 
   final String title;
@@ -83,7 +23,6 @@ class _JobSelectSheet extends StatefulWidget {
   final Key cancelKey;
   final Key searchKey;
   final List<String> options;
-  final List<String> hotOptions;
 
   @override
   State<_JobSelectSheet> createState() => _JobSelectSheetState();
@@ -95,13 +34,11 @@ class _JobSelectSheetState extends State<_JobSelectSheet> {
 
   List<String> get _filtered {
     final query = _search.text.trim().toLowerCase();
-    final source = widget.hotOptions.isNotEmpty
-        ? [...widget.hotOptions, ...widget.options]
-        : widget.options;
     final seen = <String>{};
     return [
-      for (final name in source)
-        if (seen.add(name) && (query.isEmpty || name.toLowerCase().contains(query)))
+      for (final name in widget.options)
+        if (seen.add(name) &&
+            (query.isEmpty || name.toLowerCase().contains(query)))
           name,
     ];
   }
@@ -115,14 +52,6 @@ class _JobSelectSheetState extends State<_JobSelectSheet> {
   @override
   Widget build(BuildContext context) {
     final filtered = _filtered;
-    final hot = [
-      for (final name in filtered)
-        if (widget.hotOptions.contains(name)) name,
-    ];
-    final all = [
-      for (final name in filtered)
-        if (!widget.hotOptions.contains(name)) name,
-    ];
     return Container(
       height: MediaQuery.sizeOf(context).height * 0.72,
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -157,10 +86,7 @@ class _JobSelectSheetState extends State<_JobSelectSheet> {
                 IconButton(
                   tooltip: '关闭',
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(
-                    Icons.close,
-                    color: AppColors.textMuted,
-                  ),
+                  icon: const Icon(Icons.close, color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -200,48 +126,7 @@ class _JobSelectSheetState extends State<_JobSelectSheet> {
                   )
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                    children: [
-                      if (widget.hotOptions.isNotEmpty &&
-                          _search.text.trim().isEmpty) ...[
-                        if (hot.isNotEmpty) ...[
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 8),
-                            child: Text(
-                              '热门城市',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: [for (final city in hot) _optionChip(city)],
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 10),
-                            child: Divider(height: 1, color: AppColors.hairline),
-                          ),
-                        ],
-                        if (all.isNotEmpty) ...[
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 8),
-                            child: Text(
-                              '全部城市',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          for (final name in all) _optionRow(name),
-                        ],
-                      ] else
-                        for (final name in filtered) _optionRow(name),
-                    ],
+                    children: [for (final name in filtered) _optionRow(name)],
                   ),
           ),
           Container(
@@ -279,8 +164,10 @@ class _JobSelectSheetState extends State<_JobSelectSheet> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      onPressed: () =>
-                          Navigator.pop(context, _selected.isEmpty ? null : _selected),
+                      onPressed: () => Navigator.pop(
+                        context,
+                        _selected.isEmpty ? null : _selected,
+                      ),
                       child: const Text('确定'),
                     ),
                   ),
@@ -289,33 +176,6 @@ class _JobSelectSheetState extends State<_JobSelectSheet> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _optionChip(String name) {
-    final selected = name == _selected;
-    return InkWell(
-      key: ValueKey('${widget.optionKeyPrefix}$name'),
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => setState(() => _selected = name),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.tealSoft : AppColors.fieldBackground,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? AppColors.teal : Colors.transparent,
-          ),
-        ),
-        child: Text(
-          name,
-          style: TextStyle(
-            color: selected ? AppColors.tealDeep : AppColors.textPrimary,
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          ),
-        ),
       ),
     );
   }
@@ -384,37 +244,6 @@ Future<String?> showJobDepartmentSheet(
       cancelKey: const Key('job-dept-cancel'),
       searchKey: const Key('job-dept-search'),
       options: options,
-    ),
-  );
-}
-
-/// 选择工作城市：热门城市 + 全部城市，确定后返回所选城市名称。
-Future<String?> showJobCitySheet(
-  BuildContext context, {
-  required String current,
-}) {
-  final options = <String>[
-    if (current.isNotEmpty && !_jobAllCities.contains(current)) current,
-    ..._jobAllCities,
-  ];
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: AppColors.canvas,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (_) => _JobSelectSheet(
-      title: '选择工作城市',
-      searchHint: '搜索城市',
-      current: current,
-      optionKeyPrefix: 'job-city-option-',
-      confirmKey: const Key('job-city-confirm'),
-      cancelKey: const Key('job-city-cancel'),
-      searchKey: const Key('job-city-search'),
-      options: options,
-      hotOptions: jobHotCities,
     ),
   );
 }
