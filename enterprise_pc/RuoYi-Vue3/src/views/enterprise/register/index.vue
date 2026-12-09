@@ -453,8 +453,8 @@ searchCompanies('')
   justify-content: center;
   padding: 40px 24px;
   background:
-    linear-gradient(110deg, rgba(238, 242, 249, 0.62) 0%, rgba(238, 242, 249, 0.3) 45%, rgba(226, 235, 248, 0.6) 100%),
-    #eef2f9 url('@/assets/images/register-office.jpg') center / cover no-repeat;
+    linear-gradient(110deg, rgba(20, 40, 92, 0.52) 0%, rgba(20, 40, 92, 0.28) 48%, rgba(20, 40, 92, 0.5) 100%),
+    #dfe7f5 url('@/assets/images/register-office.jpg') center / cover no-repeat;
 }
 .register-wrap {
   display: flex;
