@@ -5,129 +5,142 @@
         <h1>企业入驻注册</h1>
         <p>提交后由平台审核，审核通过即可登录企业招聘中心。</p>
       </div>
+      <el-steps :active="activeStep" align-center finish-status="success" class="wizard-steps">
+        <el-step v-for="title in stepTitles" :key="title" :title="title" />
+      </el-steps>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="96px">
-        <el-divider content-position="left">企业信息</el-divider>
-        <el-form-item label="企业名称" prop="companyId">
-          <el-select
-            v-model="form.companyId"
-            filterable
-            remote
-            :remote-method="searchCompanies"
-            :loading="companyLoading"
-            no-data-text="未找到企业，可选择「其他企业」手动填写"
-            placeholder="输入关键字搜索已入驻企业"
-            style="width: 100%"
-            @change="onCompanyChange"
-          >
-            <el-option label="其他企业（手动填写）" value="other" />
-            <el-option
-              v-for="item in companyOptions"
-              :key="item.companyId"
-              :label="item.companyName"
-              :value="item.companyId"
-            />
-          </el-select>
-          <div v-if="isJoinExisting && selectedCompany" class="field-tip">
-            已选择：{{ selectedCompany.companyName }}<template v-if="selectedCompanyHint">（{{ selectedCompanyHint }}）</template>
-          </div>
-        </el-form-item>
-        <el-form-item v-if="!isJoinExisting" label="企业全称" prop="companyName">
-          <el-input v-model="form.companyName" placeholder="请输入营业执照上的企业全称" />
-          <div class="field-tip">请与营业执照上的企业全称完全一致，提交后不可随意修改。</div>
-        </el-form-item>
-        <el-form-item v-if="isJoinExisting" label="加入角色" prop="roleId">
-          <el-select v-model="form.roleId" placeholder="请选择加入角色" style="width: 100%">
-            <el-option v-for="item in roleOptions" :key="item.roleId" :label="item.roleName" :value="item.roleId" />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="isJoinExisting" label=" ">
-          <span class="join-tip">加入已有企业需经该企业管理员或平台管理员审核通过。</span>
-        </el-form-item>
-        <template v-if="!isJoinExisting">
-          <el-form-item label="信用代码" prop="creditCode">
-            <el-input v-model="form.creditCode" placeholder="统一社会信用代码（选填）" />
-          </el-form-item>
-          <el-form-item label="所属行业" prop="industry">
-            <el-select v-model="form.industry" filterable clearable placeholder="请选择所属行业" style="width: 100%">
-              <el-option v-for="item in industryOptions" :key="item" :label="item" :value="item" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="所在城市" prop="city">
+        <div v-show="currentStep === 'company'" class="step-panel">
+          <el-form-item label="企业名称" prop="companyId">
             <el-select
-              v-model="form.city"
+              v-model="form.companyId"
               filterable
-              allow-create
-              default-first-option
-              clearable
-              placeholder="请选择或输入城市"
+              remote
+              :remote-method="searchCompanies"
+              :loading="companyLoading"
+              no-data-text="未找到企业，可选择「其他企业」手动填写"
+              placeholder="输入关键字搜索已入驻企业"
               style="width: 100%"
+              @change="onCompanyChange"
             >
-              <el-option v-for="item in cityOptions" :key="item" :label="item" :value="item" />
+              <el-option label="其他企业（手动填写）" value="other" />
+              <el-option
+                v-for="item in companyOptions"
+                :key="item.companyId"
+                :label="item.companyName"
+                :value="item.companyId"
+              />
             </el-select>
+            <div v-if="isJoinExisting && selectedCompany" class="field-tip">
+              已选择：{{ selectedCompany.companyName }}<template v-if="selectedCompanyHint">（{{ selectedCompanyHint }}）</template>
+            </div>
+            <div v-else class="field-tip">企业已入驻可直接搜索加入；未入驻请选择「其他企业」创建新企业。</div>
           </el-form-item>
-          <el-form-item label="企业规模" prop="companySize">
-            <el-select v-model="form.companySize" filterable clearable placeholder="请选择企业规模" style="width: 100%">
-              <el-option v-for="item in companySizeOptions" :key="item" :label="item" :value="item" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="营业执照" prop="licenseUrl">
-            <div class="license-box">
-              <el-upload
-                class="license-upload"
-                :show-file-list="false"
-                :http-request="handleLicenseUpload"
-                :disabled="licenseUploading"
-                accept="image/jpeg,image/png,image/jpg"
+        </div>
+
+        <div v-show="currentStep === 'detail'" class="step-panel">
+          <template v-if="isJoinExisting">
+            <el-form-item label="加入角色" prop="roleId">
+              <el-select v-model="form.roleId" placeholder="请选择加入角色" style="width: 100%">
+                <el-option v-for="item in roleOptions" :key="item.roleId" :label="item.roleName" :value="item.roleId" />
+              </el-select>
+              <div class="field-tip">加入已有企业需经该企业管理员或平台管理员审核通过。</div>
+            </el-form-item>
+          </template>
+          <template v-else>
+            <el-form-item label="企业全称" prop="companyName">
+              <el-input v-model="form.companyName" placeholder="请输入营业执照上的企业全称" />
+              <div class="field-tip">请与营业执照上的企业全称完全一致，提交后不可随意修改。</div>
+            </el-form-item>
+            <el-form-item label="信用代码" prop="creditCode">
+              <el-input v-model="form.creditCode" placeholder="统一社会信用代码（选填）" />
+            </el-form-item>
+            <el-form-item label="所属行业" prop="industry">
+              <el-select v-model="form.industry" filterable clearable placeholder="请选择所属行业" style="width: 100%">
+                <el-option v-for="item in industryOptions" :key="item" :label="item" :value="item" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="所在城市" prop="city">
+              <el-select
+                v-model="form.city"
+                filterable
+                allow-create
+                default-first-option
+                clearable
+                placeholder="请选择或输入城市"
+                style="width: 100%"
               >
-                <img v-if="form.licenseUrl" :src="form.licenseUrl" class="license-preview" alt="营业执照" />
-                <div v-else class="license-empty">
-                  <span>{{ licenseUploading ? '上传中…' : '点击上传营业执照' }}</span>
-                </div>
-              </el-upload>
-              <div class="field-tip">支持 JPG/PNG，5MB 以内；仅用于平台资质审核，不展示给求职者。</div>
+                <el-option v-for="item in cityOptions" :key="item" :label="item" :value="item" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="企业规模" prop="companySize">
+              <el-select v-model="form.companySize" filterable clearable placeholder="请选择企业规模" style="width: 100%">
+                <el-option v-for="item in companySizeOptions" :key="item" :label="item" :value="item" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="营业执照" prop="licenseUrl">
+              <div class="license-box">
+                <el-upload
+                  class="license-upload"
+                  :show-file-list="false"
+                  :http-request="handleLicenseUpload"
+                  :disabled="licenseUploading"
+                  accept="image/jpeg,image/png,image/jpg"
+                >
+                  <img v-if="form.licenseUrl" :src="form.licenseUrl" class="license-preview" alt="营业执照" />
+                  <div v-else class="license-empty">
+                    <span>{{ licenseUploading ? '上传中…' : '点击上传营业执照' }}</span>
+                  </div>
+                </el-upload>
+                <div class="field-tip">支持 JPG/PNG，5MB 以内；仅用于平台资质审核，不展示给求职者。</div>
+              </div>
+            </el-form-item>
+          </template>
+        </div>
+
+        <div v-show="currentStep === 'contact'" class="step-panel">
+          <el-form-item label="联系人" prop="contactName">
+            <el-input v-model="form.contactName" placeholder="请输入联系人姓名" />
+          </el-form-item>
+          <el-form-item label="手机号" prop="phone">
+            <el-input v-model="form.phone" placeholder="请输入联系人手机号" />
+          </el-form-item>
+          <el-form-item label="邮箱" prop="email">
+            <el-input v-model="form.email" placeholder="选填" />
+          </el-form-item>
+        </div>
+
+        <div v-show="currentStep === 'account'" class="step-panel">
+          <el-form-item label="账号" prop="username">
+            <el-input v-model="form.username" placeholder="2-20 个字符" />
+          </el-form-item>
+          <el-form-item label="密码" prop="password">
+            <el-input v-model="form.password" type="password" show-password placeholder="5-20 个字符" />
+          </el-form-item>
+          <el-form-item label="确认密码" prop="confirmPassword">
+            <el-input v-model="form.confirmPassword" type="password" show-password placeholder="再次输入密码" />
+          </el-form-item>
+        </div>
+
+        <div v-show="currentStep === 'confirm'" class="step-panel">
+          <el-form-item v-if="captchaEnabled" label="验证码" prop="code">
+            <div class="captcha-row">
+              <el-input v-model="form.code" placeholder="请输入验证码" @keyup.enter="handleNext" />
+              <img :src="codeUrl" class="captcha-img" @click="getCode" />
             </div>
           </el-form-item>
-        </template>
-
-        <el-divider content-position="left">联系人</el-divider>
-        <el-form-item label="联系人" prop="contactName">
-          <el-input v-model="form.contactName" placeholder="请输入联系人姓名" />
-        </el-form-item>
-        <el-form-item label="手机号" prop="phone">
-          <el-input v-model="form.phone" placeholder="请输入联系人手机号" />
-        </el-form-item>
-        <el-form-item label="邮箱" prop="email">
-          <el-input v-model="form.email" placeholder="选填" />
-        </el-form-item>
-
-        <el-divider content-position="left">登录账号</el-divider>
-        <el-form-item label="账号" prop="username">
-          <el-input v-model="form.username" placeholder="2-20 个字符" />
-        </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" type="password" show-password placeholder="5-20 个字符" />
-        </el-form-item>
-        <el-form-item label="确认密码" prop="confirmPassword">
-          <el-input v-model="form.confirmPassword" type="password" show-password placeholder="再次输入密码" />
-        </el-form-item>
-        <el-form-item v-if="captchaEnabled" label="验证码" prop="code">
-          <div class="captcha-row">
-            <el-input v-model="form.code" placeholder="请输入验证码" @keyup.enter="handleSubmit" />
-            <img :src="codeUrl" class="captcha-img" @click="getCode" />
-          </div>
-        </el-form-item>
-
-        <el-form-item prop="agreed">
-          <el-checkbox v-model="form.agreed">我已阅读并同意</el-checkbox>
-          <el-link type="primary" :underline="false" @click="agreementVisible = true">《企业入驻协议》</el-link>
-        </el-form-item>
-
-        <el-form-item>
-          <el-button type="primary" :loading="loading" style="width: 100%" @click="handleSubmit">
-            提交入驻申请
-          </el-button>
-        </el-form-item>
+          <el-form-item prop="agreed">
+            <el-checkbox v-model="form.agreed">我已阅读并同意</el-checkbox>
+            <el-link type="primary" :underline="false" @click="agreementVisible = true">《企业入驻协议》</el-link>
+          </el-form-item>
+        </div>
       </el-form>
+
+      <div class="wizard-actions">
+        <el-button v-if="activeStep > 0" @click="activeStep--">上一步</el-button>
+        <el-button type="primary" :loading="loading" @click="handleNext">
+          {{ isLastStep ? '提交入驻申请' : '下一步' }}
+        </el-button>
+      </div>
       <el-dialog v-model="agreementVisible" title="企业入驻协议" width="560px" append-to-body>
         <div class="agreement-text">
           <p>1. 入驻需提交真实、有效的企业名称、统一社会信用代码及营业执照等资质材料。</p>
@@ -182,7 +195,7 @@ const cityOptions = [
 ]
 
 const form = reactive({
-  companyId: 'other',
+  companyId: '',
   roleId: '',
   companyName: '',
   creditCode: '',
@@ -282,7 +295,7 @@ const validateCompanyName = (rule, value, callback) => {
   if (isJoinExisting.value) {
     callback()
   } else if (!value || !value.trim()) {
-    callback(new Error('请输入企业名称'))
+    callback(new Error('请输入企业全称'))
   } else {
     callback()
   }
@@ -332,6 +345,36 @@ const rules = {
 const loading = ref(false)
 const captchaEnabled = ref(true)
 const codeUrl = ref('')
+
+const activeStep = ref(0)
+const stepKeys = ['company', 'detail', 'contact', 'account', 'confirm']
+const currentStep = computed(() => stepKeys[activeStep.value])
+const isLastStep = computed(() => activeStep.value === stepKeys.length - 1)
+const stepTitles = computed(() =>
+  isJoinExisting.value
+    ? ['选择企业', '加入角色', '联系人', '登录账号', '验证并提交']
+    : ['企业归属', '企业资料', '联系人', '登录账号', '验证并提交']
+)
+const stepFields = computed(() => [
+  ['companyId'],
+  isJoinExisting.value ? ['roleId'] : ['companyName', 'creditCode', 'industry', 'city', 'companySize', 'licenseUrl'],
+  ['contactName', 'phone', 'email'],
+  ['username', 'password', 'confirmPassword'],
+  captchaEnabled.value ? ['code', 'agreed'] : ['agreed']
+])
+
+async function handleNext() {
+  if (isLastStep.value) {
+    handleSubmit()
+    return
+  }
+  try {
+    await proxy.$refs.formRef.validateField(stepFields.value[activeStep.value])
+    activeStep.value++
+  } catch (e) {
+    // 校验未通过时停留在当前步骤
+  }
+}
 
 function getCode() {
   getCodeImg().then(res => {
@@ -419,6 +462,21 @@ searchCompanies('')
     font-size: 13px;
   }
 }
+.wizard-steps {
+  margin: 4px 0 24px;
+}
+.step-panel {
+  min-height: 232px;
+}
+.wizard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 4px;
+  .el-button {
+    min-width: 110px;
+  }
+}
 .captcha-row {
   display: flex;
   gap: 12px;
@@ -428,10 +486,6 @@ searchCompanies('')
   height: 32px;
   cursor: pointer;
   border-radius: 4px;
-}
-.join-tip {
-  color: #8a94a6;
-  font-size: 12px;
 }
 .field-tip {
   width: 100%;
