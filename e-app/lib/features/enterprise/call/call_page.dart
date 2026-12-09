@@ -62,7 +62,10 @@ class _CallPageState extends State<CallPage> {
         _info = info;
         if (info.duration > _elapsed) _elapsed = info.duration;
       });
-      if (info.active && (!wasActive || !_connected)) {
+      // 主叫在等待接听时也提前入会，让本地摄像头预览可见；
+      // 被叫仍只在通话 active 后连接。
+      final previewWhileRinging = widget.outgoing && info.video && info.ringing;
+      if ((info.active || previewWhileRinging) && (!wasActive || !_connected)) {
         await _connect();
       } else if (!info.active && wasActive) {
         _finish(info.statusText);
@@ -363,6 +366,24 @@ class _CallPageState extends State<CallPage> {
 
   Widget _localPreview() {
     final track = _engine.state.localVideoTrack;
+    final Widget placeholder;
+    if (_cameraOn && _connecting) {
+      placeholder = const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: Colors.white54,
+          ),
+        ),
+      );
+    } else {
+      placeholder = Icon(
+        Icons.videocam_off_outlined,
+        color: Colors.white.withValues(alpha: .45),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -370,10 +391,7 @@ class _CallPageState extends State<CallPage> {
         height: 140,
         color: const Color(0xff2a2d32),
         child: track == null
-            ? Icon(
-                Icons.videocam_off_outlined,
-                color: Colors.white.withValues(alpha: .45),
-              )
+            ? placeholder
             : lk.VideoTrackRenderer(
                 track,
                 fit: lk.VideoViewFit.cover,
