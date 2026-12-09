@@ -439,29 +439,8 @@ searchCompanies('')
   padding: 40px 20px;
   overflow: hidden;
   background:
-    radial-gradient(circle at 14% 16%, rgba(255, 255, 255, 0.3), transparent 40%),
-    radial-gradient(circle at 86% 10%, rgba(122, 198, 255, 0.4), transparent 36%),
-    radial-gradient(circle at 82% 90%, rgba(20, 46, 140, 0.5), transparent 46%),
-    linear-gradient(135deg, #17379b 0%, #2f6bff 52%, #7fa9ff 100%);
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.18) 1px, transparent 1px);
-    background-size: 24px 24px;
-    opacity: 0.5;
-  }
-  &::after {
-    content: '';
-    position: absolute;
-    top: -180px;
-    right: -140px;
-    width: 460px;
-    height: 460px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.12);
-    filter: blur(10px);
-  }
+    linear-gradient(120deg, rgba(8, 20, 62, 0.5) 0%, rgba(8, 20, 62, 0.18) 55%, rgba(8, 20, 62, 0.45) 100%),
+    url('@/assets/images/register-bg.jpg') center / cover no-repeat;
 }
 .register-card {
   position: relative;
