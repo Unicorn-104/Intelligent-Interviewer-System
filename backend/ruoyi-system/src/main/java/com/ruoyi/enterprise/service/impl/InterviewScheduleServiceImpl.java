@@ -39,6 +39,7 @@ import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.EnterpriseJobMapper;
 import com.ruoyi.system.service.EmailService;
 import com.ruoyi.system.service.IInterviewAutomationService;
+import com.ruoyi.system.service.IInterviewNotificationService;
 
 /** 企业端阶段邀约与改期。所有写入在锁定候选人、面试官后进行，冲突时整笔回滚。 */
 @Service
@@ -57,6 +58,7 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
     @Autowired private ProcessStageInstanceService stageInstanceService;
     @Autowired(required = false) private EmailService emailService;
     @Autowired private IInterviewAutomationService interviewAutomationService;
+    @Autowired private IInterviewNotificationService interviewNotificationService;
 
     private Long company(Long userId)
     {
@@ -352,7 +354,51 @@ public class InterviewScheduleServiceImpl implements IInterviewScheduleService
         Long appId = applicationStatusMapper.selectAppId(candidateId, positionId);
         if (appId != null && integer(appStatusOf(appId), -1) == ApplicationStatus.APPLIED.getCode())
             applicationStatusService.startRecruitment(appId, userId);
+        List<Long> appointmentIds = new ArrayList<>();
+        for (Map<String, Object> row : prepared)
+        {
+            Long appointmentId = nullableId(row.get("appointmentId"));
+            if (appointmentId != null) appointmentIds.add(appointmentId);
+        }
+        notifyCandidatesAfterCommit(appointmentIds);
         return prepared;
+    }
+
+    /** 面试通知必须在预约、流程状态全部提交成功后发送，通知失败不回滚排期。 */
+    private void notifyCandidatesAfterCommit(List<Long> appointmentIds)
+    {
+        if (appointmentIds == null || appointmentIds.isEmpty())
+        {
+            return;
+        }
+        Runnable task = () -> {
+            for (Long appointmentId : appointmentIds)
+            {
+                try
+                {
+                    interviewNotificationService.sendScheduledNotice(appointmentId);
+                }
+                catch (Exception e)
+                {
+                    log.warn("面试邀约通知发送失败，appointmentId={}", appointmentId, e);
+                }
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    task.run();
+                }
+            });
+        }
+        else
+        {
+            task.run();
+        }
     }
 
     private void lockInterviewer(Long userId, Long companyId, Long interviewerId)

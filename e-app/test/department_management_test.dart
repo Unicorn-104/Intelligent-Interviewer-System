@@ -140,7 +140,7 @@ void main() {
     await search(tester, '设计中心');
     expect(find.text('未找到匹配部门'), findsOneWidget);
   });
-  testWidgets('筛选关闭取消草稿，重置确定恢复组织目录', (tester) async {
+  testWidgets('筛选关闭取消草稿，清除确定恢复组织目录', (tester) async {
     await mountDepartments(tester, FakeDepartmentSource());
     await filter(tester);
     await tester.tap(find.byKey(const ValueKey('department-status-0')));
@@ -152,9 +152,26 @@ void main() {
     await applyFilter(tester);
     expect(row(2), findsNothing);
     await filter(tester);
-    await tester.tap(find.text('重置'));
+    await tester.tap(find.text('清除'));
     await applyFilter(tester);
     expect(row(2), findsOneWidget);
+  });
+  testWidgets('筛选页为全屏分栏而非底部弹窗，小屏大字号不溢出', (tester) async {
+    await mountDepartments(
+      tester,
+      FakeDepartmentSource(),
+      size: const Size(320, 740),
+      scale: 2,
+    );
+    await filter(tester);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('筛选部门'), findsOneWidget);
+    expect(
+      find.byKey(const Key('department-filter-category-0')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('department-filter-scroll')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
   testWidgets('无搜索结果可清空恢复，点击外部释放焦点', (tester) async {
     await mountDepartments(tester, FakeDepartmentSource());

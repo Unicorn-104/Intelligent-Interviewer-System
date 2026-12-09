@@ -110,10 +110,17 @@ class HomeInterview {
     return (status == 0 || status == 1) && end != null && !now.isBefore(end);
   }
 
-  bool canStartAt(DateTime now) =>
+  /// 招聘者与求职者均可在预约开始前 5 分钟进入会议。
+  DateTime get entryTime =>
+      startTime.subtract(const Duration(minutes: 5));
+
+  bool canEnterAt(DateTime now) =>
       (status == 0 || status == 1) &&
-      !now.isBefore(startTime) &&
+      !now.isBefore(entryTime) &&
       (endTime == null || now.isBefore(endTime!));
+
+  /// 兼容旧调用；语义已调整为「开始前 5 分钟可进入」。
+  bool canStartAt(DateTime now) => canEnterAt(now);
 
   /// Calendar dates are wall-clock days in the server's UTC+8 timezone.
   static HomeInterview? onDay(Map<String, dynamic> row, DateTime day) {

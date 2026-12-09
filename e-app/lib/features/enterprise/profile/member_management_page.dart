@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../widgets/enterprise_filter_button.dart';
 import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
@@ -184,27 +185,11 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
               ),
             ),
             const SizedBox(width: 10),
-            IconButton(
-              key: const Key('member-filter'),
+            EnterpriseFilterButton(
+              buttonKey: const Key('member-filter'),
+              active: _filters != allMemberFilters,
               tooltip: '筛选招聘者',
               onPressed: () => _filter(departments, roles),
-              style: IconButton.styleFrom(
-                backgroundColor: AppColors.memberSearch,
-                minimumSize: const Size(46, 46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13),
-                ),
-              ),
-              icon: Badge(
-                isLabelVisible: _filters != allMemberFilters,
-                smallSize: 6,
-                backgroundColor: AppColors.interactive,
-                child: const Icon(
-                  Icons.filter_alt_outlined,
-                  size: 23,
-                  color: AppColors.brandDeep,
-                ),
-              ),
             ),
           ],
         ),

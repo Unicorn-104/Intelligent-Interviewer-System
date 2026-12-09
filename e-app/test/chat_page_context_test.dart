@@ -165,6 +165,7 @@ void main() {
     await tester.tap(find.byKey(const Key('chat-job-card')));
     await tester.pumpAndSettle();
     expect(find.text('暂无关联应聘岗位'), findsOneWidget);
+    expect(find.text('未找到当前企业的应聘记录，点击重新读取'), findsNothing);
     await tester.tap(find.byKey(const Key('chat-peer-profile')));
     await tester.pumpAndSettle();
     expect(find.byType(TalentDetailPage), findsNothing);

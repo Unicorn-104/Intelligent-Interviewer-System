@@ -179,7 +179,7 @@ class JobListCard extends StatelessWidget {
     ),
   );
 
-  Widget _information() => Column(
+  Widget _information({int titleLines = 1}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(
@@ -187,7 +187,7 @@ class JobListCard extends StatelessWidget {
           Flexible(
             child: Text(
               text(job['title'], '未命名岗位'),
-              maxLines: 1,
+              maxLines: titleLines,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 16,
@@ -325,9 +325,12 @@ class JobListCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: LayoutBuilder(
           builder: (context, constraints) {
+            // 360dp 宽手机的卡片内宽约 300dp，应保留与宽屏一致的右侧
+            // 统计/状态布局；仅超窄卡片或特大字号切换为紧凑布局。
             final compact =
-                constraints.maxWidth < 320 ||
+                constraints.maxWidth < 280 ||
                 MediaQuery.textScalerOf(context).scale(1) > 1.3;
+            final narrow = constraints.maxWidth < 330;
             if (compact) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,7 +350,7 @@ class JobListCard extends StatelessWidget {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: _information()),
+                Expanded(child: _information(titleLines: narrow ? 2 : 1)),
                 const SizedBox(width: 8),
                 SizedBox(
                   width: 132,

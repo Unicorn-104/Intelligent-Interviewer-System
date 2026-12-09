@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../../core/network/api_client.dart';
-import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/enterprise_api_client.dart';
 import '../../profile/data/company_logo.dart';
 
@@ -41,28 +40,25 @@ class EnterpriseRegisterApi {
     return RegisterCaptcha(enabled: true, uuid: uuid, bytes: bytes);
   }
 
-  Future<String> uploadLicense(CompanyLogo image) async {
-    final response = await _uploadClient.uploadFile(
-      '/register/enterprise/upload',
-      filename: image.name,
-      bytes: image.bytes,
+  Future<void> submit(Map<String, Object?> body, CompanyLogo license) async {
+    final fields = <String, String>{};
+    for (final entry in body.entries) {
+      final value = entry.value;
+      if (value == null) continue;
+      fields[entry.key] = value.toString();
+    }
+    fields['clientType'] = 'eapp';
+    await _uploadClient.uploadFile(
+      '/register/enterprise/apply',
+      filename: license.name,
+      bytes: license.bytes,
       fieldName: 'file',
-      mimeType: image.mimeType,
+      mimeType: license.mimeType,
+      fields: fields,
+      errorLabel: '营业执照',
+      receiveTimeout: const Duration(seconds: 60),
     );
-    final path = response['fileName']?.toString().trim() ?? '';
-    if (path.isEmpty) {
-      throw const ApiException('上传服务未返回营业执照地址，请稍后重试');
-    }
-    if (path.length > 255) {
-      throw const ApiException('营业执照地址过长，请压缩或更换图片');
-    }
-    return path;
   }
-
-  Future<void> submit(Map<String, Object?> body) => _client.post(
-    '/register/enterprise',
-    body: {...body, 'clientType': 'eapp'},
-  );
 
   void close() {
     if (_ownsClient) _client.close();

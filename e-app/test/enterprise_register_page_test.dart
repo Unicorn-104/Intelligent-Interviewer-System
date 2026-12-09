@@ -37,8 +37,7 @@ Future<void> _openRegister(
   double scale = 1,
   Future<RegisterCaptcha> Function()? loadCaptcha,
   Future<CompanyLogo?> Function()? pickLicense,
-  Future<String> Function(CompanyLogo image)? uploadLicense,
-  Future<void> Function(Map<String, Object?> body)? submit,
+  RegisterSubmit? submit,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -55,7 +54,6 @@ Future<void> _openRegister(
                 loadCaptcha ??
                 () async => const RegisterCaptcha(enabled: false),
             pickLicense: pickLicense,
-            uploadLicense: uploadLicense,
             submit: submit,
           ),
         ),
@@ -144,11 +142,11 @@ void main() {
     );
   });
 
-  testWidgets('资质上传后才可继续，账号页校验并提交完整注册参数', (tester) async {
+  testWidgets('资质仅本地预览，最后一步才提交图片与完整注册参数', (tester) async {
     var captchaLoads = 0;
     var pickCount = 0;
-    var uploadCount = 0;
     Map<String, Object?>? submitted;
+    CompanyLogo? submittedLicense;
 
     await _openRegister(
       tester,
@@ -160,12 +158,10 @@ void main() {
         pickCount++;
         return _license();
       },
-      uploadLicense: (image) async {
-        uploadCount++;
-        expect(image.name, 'license.png');
-        return '/profile/storage/uploads/0/2026/12/08/license.png';
+      submit: (body, license) async {
+        submitted = body;
+        submittedLicense = license;
       },
-      submit: (body) async => submitted = body,
     );
     await _advanceAgreement(tester);
     await _tapPrimary(tester);
@@ -190,7 +186,7 @@ void main() {
     await tester.tap(find.byKey(const Key('register-license-gallery')));
     await tester.pumpAndSettle();
     expect(pickCount, 1);
-    expect(uploadCount, 1);
+    expect(submitted, isNull);
     expect(find.byKey(const Key('register-license-change')), findsOneWidget);
     expect(_primary(tester).onPressed, isNotNull);
 
@@ -222,7 +218,6 @@ void main() {
       'city': '杭州',
       'companySize': '',
       'address': '杭州市西湖区文三路 90 号',
-      'licenseUrl': '/profile/storage/uploads/0/2026/12/08/license.png',
       'contactName': '张合成',
       'phone': '13800000000',
       'email': 'hr@example.com',
@@ -230,6 +225,8 @@ void main() {
       'password': 'abcde',
       'clientType': 'eapp',
     });
+    expect(submittedLicense?.name, 'license.png');
+    expect(submittedLicense?.bytes, orderedEquals(_license().bytes));
 
     await tester.tap(find.byKey(const Key('register-success-back')));
     await tester.pumpAndSettle();
@@ -248,8 +245,7 @@ void main() {
         return const RegisterCaptcha(enabled: false);
       },
       pickLicense: () async => _license(),
-      uploadLicense: (_) async => '/profile/upload/license.png',
-      submit: (_) async => submits++,
+      submit: (_, _) async => submits++,
     );
     await _advanceAgreement(tester);
     await _tapPrimary(tester);

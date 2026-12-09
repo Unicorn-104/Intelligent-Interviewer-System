@@ -30,17 +30,19 @@ export default defineConfig(({ mode, command }) => {
       proxy: {
         // https://cn.vitejs.dev/config/#server-proxy
         '/dev-api': {
-          target: 'http://localhost:8080',
-          // target: 'https://api.wzs.pub/mock/13',
+          target: 'https://192.168.100.3:1269',
           changeOrigin: true,
-          // 企业端已迁移到 /api/v1 版本前缀，后端同时兼容旧路径
-          rewrite: (p) => p.replace(/^\/dev-api/, '/api/v1')
+          secure: false,
+          // 远程后端上下文路径为 /prod-api
+          rewrite: (p) => p.replace(/^\/dev-api/, '/prod-api')
         },
         // 实时字幕 WebSocket 后端代理
         '/ws': {
-          target: 'ws://localhost:8080',
+          target: 'wss://192.168.100.3:1269',
           ws: true,
-          changeOrigin: true
+          changeOrigin: true,
+          secure: false,
+          rewrite: (p) => p.replace(/^\/ws/, '/prod-api/ws')
         }
       }
     },

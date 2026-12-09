@@ -5,11 +5,15 @@ class TalentWorkflowStage {
     required this.id,
     required this.name,
     required this.order,
+    this.type,
     this.attended = false,
     this.current = false,
   });
   final int id, order;
   final String name;
+
+  /// 阶段类型：1=在线笔试，2/3=面试；旧流程缺失时按名称兼容推断。
+  final int? type;
   final bool attended, current;
 }
 
@@ -24,7 +28,7 @@ List<TalentWorkflowStage> talentWorkflowStages({
 }) {
   final raw = workflow['stages'];
   if (raw is! List) throw const FormatException('招聘流程格式不正确');
-  final rows = <({int id, String name, int order, int index})>[];
+  final rows = <({int id, String name, int order, int? type, int index})>[];
   final ids = <int>{};
   for (var index = 0; index < raw.length; index++) {
     final row = raw[index];
@@ -38,6 +42,7 @@ List<TalentWorkflowStage> talentWorkflowStages({
       id: id,
       name: name,
       order: int.tryParse('${row['sortOrder']}') ?? index + 1,
+      type: int.tryParse('${row['type']}') ?? _inferStageType(name),
       index: index,
     ));
   }
@@ -81,9 +86,16 @@ List<TalentWorkflowStage> talentWorkflowStages({
         id: row.id,
         name: row.name,
         order: row.order,
+        type: row.type,
         attended: attended.contains(row.id),
         current: uniqueCurrent && row.name == currentName,
       ),
     ),
   );
+}
+
+int? _inferStageType(String name) {
+  if (name.contains('笔试')) return 1;
+  if (name.contains('面试')) return 3;
+  return null;
 }

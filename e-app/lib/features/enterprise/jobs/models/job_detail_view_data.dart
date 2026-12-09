@@ -170,23 +170,35 @@ List<JobRankedCandidate> rankJobCandidates(
   final ranked = <JobRankedCandidate>[];
   for (var index = 0; index < candidates.length; index++) {
     final candidate = candidates[index];
-    final resultScore = jobScore(
-      byId[jobPositiveId(candidate['talId'])]?['totalScore'],
-    );
+    final result = byId[jobPositiveId(candidate['talId'])];
+    final resultScore = jobScore(result?['totalScore']);
+    // 笔试字段只在独立评分结果中返回，岗位详情候选人不包含这些字段，
+    // 合并后卡片才能展示笔试分数与评分报告入口。
+    final mergedCandidate = Map<String, dynamic>.from(candidate);
+    if (result != null) {
+      for (final key in const [
+        'examRecordId',
+        'examScore',
+        'examPaperScore',
+        'examPassStatus',
+        'examAiStatus',
+        'examScoreRate',
+      ]) {
+        if (result[key] != null) mergedCandidate[key] = result[key];
+      }
+    }
     // 笔试阶段优先展示系统笔试分数（百分制），不再显示「暂无评分数据」；
     // 非笔试阶段仍使用原有 AI 初筛结果/岗位匹配分。
     final isExamStage = '${candidate['currentStageType'] ?? ''}' == '1';
     final examScoreRate = isExamStage
-        ? jobScore(candidate['examScoreRate'])
+        ? jobScore(mergedCandidate['examScoreRate'])
         : null;
     final score =
         examScoreRate ??
-        (byId.containsKey(jobPositiveId(candidate['talId']))
-            ? resultScore
-            : jobScore(candidate['matchScore']));
+        (result != null ? resultScore : jobScore(candidate['matchScore']));
     ranked.add(
       JobRankedCandidate(
-        candidate,
+        mergedCandidate,
         score,
         resultScore,
         index,

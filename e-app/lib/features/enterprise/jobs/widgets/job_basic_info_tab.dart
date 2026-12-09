@@ -13,14 +13,12 @@ class JobBasicInfoTab extends StatelessWidget {
     required this.profile,
     required this.onReload,
     required this.onReloadProfile,
-    this.onEdit,
     required this.workflowTimeline,
   });
   final JobSectionState<JobDetailViewData> detail;
   final JobSectionState<Map<String, dynamic>> profile;
   final Future<void> Function() onReload;
   final VoidCallback onReloadProfile;
-  final VoidCallback? onEdit;
   final Widget workflowTimeline;
 
   @override
@@ -58,38 +56,13 @@ class JobBasicInfoTab extends StatelessWidget {
         children: [
           _section(null, [workflowTimeline]),
           _section(null, [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Text(
-                    jobValue(job['title']),
-                    style: const TextStyle(
-                      color: AppColors.brand,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  key: const Key('job-edit-entry'),
-                  onPressed: onEdit,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.interactive,
-                    minimumSize: const Size(44, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text(
-                    '编辑',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
+            Text(
+              jobValue(job['title']),
+              style: const TextStyle(
+                color: AppColors.brand,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
@@ -150,34 +123,7 @@ class JobBasicInfoTab extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _highlightChip(
-                  key: const Key('job-basic-published'),
-                  icon: Icons.calendar_today_outlined,
-                  label: '发布日期：${jobValue(job['date'], fallback: '未提供')}',
-                ),
-                _highlightChip(
-                  key: const Key('job-basic-applicants'),
-                  icon: Icons.group_outlined,
-                  label:
-                      '投递人数：${jobValue(data.funnel['total'], fallback: '未提供')}',
-                ),
-                _highlightChip(
-                  key: const Key('job-basic-views'),
-                  icon: Icons.visibility_outlined,
-                  label: '看过：${jobValue(data.job['viewCount'], fallback: '0')}',
-                ),
-                _highlightChip(
-                  key: const Key('job-basic-interested'),
-                  icon: Icons.bookmark_border,
-                  label:
-                      '感兴趣：${jobValue(data.job['interestCount'], fallback: '0')}',
-                ),
-              ],
-            ),
+            _highlightChips(job, data),
           ]),
           _section('职责要求', [
             _description(data),
@@ -185,6 +131,62 @@ class JobBasicInfoTab extends StatelessWidget {
           _section('技能', [_skills()], icon: Icons.view_in_ar_outlined),
         ],
       ),
+    );
+  }
+
+  /// 360dp 手机固定两列，避免统计标签出现 1/2/1 的不规则换行。
+  Widget _highlightChips(Map<String, dynamic> job, JobDetailViewData data) {
+    final chips = <Widget>[
+      _highlightChip(
+        key: const Key('job-basic-published'),
+        icon: Icons.calendar_today_outlined,
+        label: '发布日期：${jobValue(job['date'], fallback: '未提供')}',
+      ),
+      _highlightChip(
+        key: const Key('job-basic-applicants'),
+        icon: Icons.group_outlined,
+        label: '投递人数：${jobValue(data.funnel['total'], fallback: '未提供')}',
+      ),
+      _highlightChip(
+        key: const Key('job-basic-views'),
+        icon: Icons.visibility_outlined,
+        label: '看过：${jobValue(data.job['viewCount'], fallback: '0')}',
+      ),
+      _highlightChip(
+        key: const Key('job-basic-interested'),
+        icon: Icons.bookmark_border,
+        label: '感兴趣：${jobValue(data.job['interestCount'], fallback: '0')}',
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final twoColumns =
+            constraints.maxWidth >= 240 &&
+            MediaQuery.textScalerOf(context).scale(1) <= 1.6;
+        if (!twoColumns) {
+          return Wrap(spacing: 8, runSpacing: 8, children: chips);
+        }
+        Widget row(
+          Widget first,
+          Widget second, {
+          int firstFlex = 1,
+          int secondFlex = 1,
+        }) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(flex: firstFlex, child: first),
+            const SizedBox(width: 8),
+            Flexible(flex: secondFlex, child: second),
+          ],
+        );
+        return Column(
+          children: [
+            row(chips[0], chips[1], firstFlex: 3, secondFlex: 2),
+            const SizedBox(height: 8),
+            row(chips[2], chips[3]),
+          ],
+        );
+      },
     );
   }
 
@@ -241,12 +243,20 @@ class JobBasicInfoTab extends StatelessWidget {
       children: [
         Icon(icon, size: 14, color: AppColors.interactive),
         const SizedBox(width: 5),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.interactive,
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.interactive,
+              ),
+            ),
           ),
         ),
       ],

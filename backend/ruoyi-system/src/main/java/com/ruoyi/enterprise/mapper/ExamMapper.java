@@ -30,6 +30,12 @@ public interface ExamMapper
             @Param("keyword") String keyword, @Param("scope") String scope,
             @Param("companyId") Long companyId);
 
+    /** 当前筛选集合中缺少解析的题目数 */
+    public int countQuestionMissingAnalysis(@Param("type") Integer type,
+            @Param("difficulty") Integer difficulty, @Param("skillTag") String skillTag,
+            @Param("keyword") String keyword, @Param("scope") String scope,
+            @Param("companyId") Long companyId);
+
     public Map<String, Object> selectQuestionById(@Param("id") Long id);
 
     public int insertQuestion(Map<String, Object> params);

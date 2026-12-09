@@ -30,6 +30,7 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.enterprise.service.IExamRecordingService;
 import com.ruoyi.system.service.IConferenceService;
+import com.ruoyi.system.service.IInterviewEntryService;
 
 /**
  * 视频会议（面试链路：会议准备 / 进行中 / 结束 / 录制回放）
@@ -42,6 +43,9 @@ public class ConferenceController extends BaseController
 {
     @Autowired
     private IConferenceService conferenceService;
+
+    @Autowired
+    private IInterviewEntryService interviewEntryService;
 
     @Autowired
     private IExamRecordingService examRecordingService;
@@ -108,6 +112,16 @@ public class ConferenceController extends BaseController
                 longOf(body, "positionId"), longOf(body, "stageId"), intOf(body, "durationMinutes"),
                 intOf(body, "mode"), longListOf(body, "interviewerIds"), str(body, "startTime"),
                 longOf(body, "appointmentId")));
+    }
+
+    /**
+     * 招聘者从预约卡片直接进入会议：后端保证场次、5 分钟提醒和面试卡片已就绪。
+     */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2,biz_3')")
+    @PostMapping("/appointment/{appointmentId}/enter")
+    public AjaxResult enterAppointment(@PathVariable Long appointmentId)
+    {
+        return success(interviewEntryService.enterAppointment(getUserId(), appointmentId));
     }
 
     /**

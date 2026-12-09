@@ -65,6 +65,46 @@ void main() {
     });
   }
 
+  test('附加业务字段时在同一次 multipart 中发送表单和文件', () async {
+    final document = jdDocument();
+    await http.client.uploadFile(
+      '/register/enterprise/apply',
+      filename: 'license.png',
+      bytes: document.bytes,
+      mimeType: 'image/png',
+      fields: const {
+        'companyName': 'Hangzhou Synthetic',
+        'clientType': 'eapp',
+        'username': 'synthetic-hr',
+      },
+      errorLabel: '营业执照',
+      receiveTimeout: const Duration(seconds: 60),
+    );
+    final request = http.adapter.requests.single;
+    expect(request.path, '/register/enterprise/apply');
+    expect(request.receiveTimeout, const Duration(seconds: 60));
+    final form = request.data as FormData;
+    expect(
+      form.fields.any(
+        (entry) =>
+            entry.key == 'companyName' && entry.value == 'Hangzhou Synthetic',
+      ),
+      isTrue,
+    );
+    expect(
+      form.fields.any(
+        (entry) => entry.key == 'clientType' && entry.value == 'eapp',
+      ),
+      isTrue,
+    );
+    expect(form.files.single.key, 'file');
+    expect(form.files.single.value.filename, 'license.png');
+    final wire = latin1.decode(http.adapter.wireBodies.single);
+    expect(wire, contains('name="companyName"'));
+    expect(wire, contains('name="clientType"'));
+    expect(wire, contains('filename="license.png"'));
+  });
+
   test('上传请求不改变普通 JSON 请求的内容类型和15秒超时', () async {
     await upload();
     await http.client.post('/synthetic-json', body: {'value': 1});

@@ -32,6 +32,7 @@ class TalentCandidateActions extends StatefulWidget {
     this.beforeInvite,
     this.examStage = false,
     this.onSendExam,
+    this.examRecordId,
     this.workflowRevision = 0,
     this.keyPrefix = 'talent',
     this.appStatusCode,
@@ -49,6 +50,9 @@ class TalentCandidateActions extends StatefulWidget {
   final Future<bool> Function()? beforeInvite;
   final bool examStage;
   final VoidCallback? onSendExam;
+
+  /// 当前岗位最近一次已交卷笔试记录，用于流程节点直接打开评分报告。
+  final int? examRecordId;
   final String keyPrefix;
   final int workflowRevision;
 
@@ -73,7 +77,12 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
     if (_busy || peerId == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(duration: Duration(milliseconds: 1500), content: Text('求职者信息缺失，暂时无法发起对话')));
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(milliseconds: 1500),
+            content: Text('求职者信息缺失，暂时无法发起对话'),
+          ),
+        );
       return;
     }
     // 仅需对方真实 userId；无历史会话时聊天页允许直接编辑首条消息，
@@ -84,9 +93,10 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
       'fromTalentDiscovery': true,
     };
     final builder = widget.chatPageBuilder ?? _defaultChatPage;
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => builder(session)),
-    );
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<void>(MaterialPageRoute(builder: (_) => builder(session)));
   }
 
   static Widget _defaultChatPage(Map<String, dynamic> session) =>
@@ -118,8 +128,12 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
       if (!mounted || result != true) return;
       setState(() => _workflowRevision++);
       widget.onInvited?.call();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(duration: Duration(milliseconds: 1500), content: Text('请在面试安排中核对邀约结果')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(milliseconds: 1500),
+          content: Text('请在面试安排中核对邀约结果'),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -153,8 +167,9 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
                   for (final item in ApplicationEndReason.hrChoices)
                     DropdownMenuItem(value: item, child: Text(item.label)),
                 ],
-                onChanged: (value) =>
-                    setState(() => reason = value ?? ApplicationEndReason.hrRejected),
+                onChanged: (value) => setState(
+                  () => reason = value ?? ApplicationEndReason.hrRejected,
+                ),
               ),
             ],
           ),
@@ -179,14 +194,24 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
     if (positionId == null || candidateId == null) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(duration: Duration(milliseconds: 1500), content: Text('岗位信息缺失，无法淘汰')));
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(milliseconds: 1500),
+            content: Text('岗位信息缺失，无法淘汰'),
+          ),
+        );
       return;
     }
     // 必须有精确投递ID，缺失时明确报错，不让后端猜测
     if (applicationId == null) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(duration: Duration(milliseconds: 1500), content: Text('当前投递ID缺失，无法淘汰，请刷新后重试')));
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(milliseconds: 1500),
+            content: Text('当前投递ID缺失，无法淘汰，请刷新后重试'),
+          ),
+        );
       return;
     }
     setState(() => _busy = true);
@@ -202,13 +227,23 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
       widget.onInvited?.call();
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(duration: Duration(milliseconds: 1500), content: Text('已标记为未录用（${reason.label}）')));
+        ..showSnackBar(
+          SnackBar(
+            duration: Duration(milliseconds: 1500),
+            content: Text('已标记为未录用（${reason.label}）'),
+          ),
+        );
     } catch (error) {
       if (!mounted) return;
       final message = error is ApiException ? error.message : '淘汰失败，请刷新后重试';
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(duration: Duration(milliseconds: 1500), content: Text(message)));
+        ..showSnackBar(
+          SnackBar(
+            duration: Duration(milliseconds: 1500),
+            content: Text(message),
+          ),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -222,21 +257,22 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
     }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(duration: Duration(milliseconds: 1500), content: Text('$action功能开发中')));
+      ..showSnackBar(
+        SnackBar(
+          duration: Duration(milliseconds: 1500),
+          content: Text('$action功能开发中'),
+        ),
+      );
   }
 
   /// 按投递状态生成「更多」操作项；终态不提供推进类操作。
   List<PopupMenuEntry<String>> _menuItems() {
     final status = ApplicationStatus.byCode(widget.appStatusCode);
     if (status == ApplicationStatus.hired) {
-      return const [
-        PopupMenuItem(value: '查看录用', child: Text('查看录用')),
-      ];
+      return const [PopupMenuItem(value: '查看录用', child: Text('查看录用'))];
     }
     if (status == ApplicationStatus.notHired) {
-      return const [
-        PopupMenuItem(value: '查看原因', child: Text('查看原因/历史')),
-      ];
+      return const [PopupMenuItem(value: '查看原因', child: Text('查看原因/历史'))];
     }
     switch (status) {
       case ApplicationStatus.applied:
@@ -278,22 +314,26 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
       PopupMenuItem(
         key: ValueKey('${widget.keyPrefix}-$value'),
         value: value,
-        child: Row(children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 8),
-          Text(value, style: TextStyle(color: color)),
-        ]),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 18),
+            const SizedBox(width: 8),
+            Text(value, style: TextStyle(color: color)),
+          ],
+        ),
       );
 
   PopupMenuItem<String> _rejectItem() => PopupMenuItem(
-        key: ValueKey('${widget.keyPrefix}-reject'),
-        value: '淘汰',
-        child: const Row(children: [
-          Icon(Icons.cancel_outlined, color: AppColors.error, size: 18),
-          SizedBox(width: 8),
-          Text('HR淘汰', style: TextStyle(color: AppColors.error)),
-        ]),
-      );
+    key: ValueKey('${widget.keyPrefix}-reject'),
+    value: '淘汰',
+    child: const Row(
+      children: [
+        Icon(Icons.cancel_outlined, color: AppColors.error, size: 18),
+        SizedBox(width: 8),
+        Text('HR淘汰', style: TextStyle(color: AppColors.error)),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Column(
@@ -301,6 +341,8 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
     children: [
       TalentWorkflowProgress(
         candidateId: widget.candidateId,
+        candidateName: widget.name,
+        examRecordId: widget.examRecordId,
         source: widget.source,
         job: widget.job,
         revision: widget.workflowRevision + _workflowRevision,
@@ -321,6 +363,7 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
         style: OutlinedButton.styleFrom(
           // 紧凑化：按钮高度 46→40
           minimumSize: const Size(0, 40),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           foregroundColor: AppColors.interactive,
           // 次按钮：描边由浅灰 hairline 改为蓝色，与蓝白风格统一
@@ -331,6 +374,7 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
         label: const FittedBox(fit: BoxFit.scaleDown, child: Text('打招呼')),
       );
       final invitation = DecoratedBox(
+        key: ValueKey('${widget.keyPrefix}-invite-group'),
         decoration: BoxDecoration(
           color: _enabled
               ? AppColors.interactive
@@ -351,6 +395,7 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
                 style: FilledButton.styleFrom(
                   // 紧凑化：按钮高度 46→40
                   minimumSize: const Size(0, 40),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   backgroundColor: AppColors.canvas.withValues(alpha: 0),
                   disabledBackgroundColor: AppColors.canvas.withValues(
@@ -399,13 +444,20 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
               iconSize: 20,
               iconColor: AppColors.canvas,
               icon: const Icon(Icons.keyboard_arrow_down),
+              style: IconButton.styleFrom(
+                minimumSize: const Size(40, 40),
+                maximumSize: const Size(40, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               constraints: const BoxConstraints(minWidth: 150),
               itemBuilder: (_) => _menuItems(),
             ),
           ],
         ),
       );
-      if (constraints.maxWidth < 260 ||
+      // 360dp 手机卡片内宽约 256dp，应保留同一行；仅更窄卡片或
+      // 特大字号切换为上下布局。
+      if (constraints.maxWidth < 240 ||
           MediaQuery.textScalerOf(context).scale(1) > 1.3) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

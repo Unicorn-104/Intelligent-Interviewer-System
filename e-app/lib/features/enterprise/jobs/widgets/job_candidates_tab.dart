@@ -732,6 +732,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                   appStatusCode: widget.candidate['statusCode'],
                   beforeInvite: widget.beforeInvite,
                   examStage: _isExamStage,
+                  examRecordId: jobPositiveId(widget.candidate['examRecordId']),
                   onSendExam: widget.onSendExam,
                   job: TalentJobContext(
                     positionId: widget.job.positionId,

@@ -1001,13 +1001,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.apt_stage_type                  as appointmentStageType,
                a.apt_interviewer_id              as interviewerId,
                a.apt_status                      as appointmentStatus,
+               a.apt_auto_status                 as autoStatus,
+               p.pos_company_id                  as companyId,
+               u.nick_name                       as candidateName,
+               date_format(a.apt_start_time, '%Y-%m-%d %H:%i:%s') as startAtText,
                date_format(a.apt_start_time, '%Y-%m-%d %H:%i') as startText,
+               date_format(a.apt_end_time, '%Y-%m-%d %H:%i:%s') as endAtText,
                p.pos_title                       as positionTitle,
                c.cmp_name                        as companyName,
                s.ses_id                          as sessionId,
                s.ses_room_token                  as roomToken
         from t_sch_appointment a
         join t_tal t on t.tal_id = a.apt_candidate_id
+        left join sys_user u on u.user_id = t.tal_user_id
         left join t_process_stage psg on psg.psg_id = a.apt_stage_id
         join t_pos p on p.pos_id = a.apt_position_id
         left join t_cmp c on c.cmp_id = p.pos_company_id

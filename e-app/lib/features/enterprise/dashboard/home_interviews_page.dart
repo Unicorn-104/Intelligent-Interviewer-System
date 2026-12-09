@@ -297,7 +297,7 @@ class _HomeInterviewsPageState extends State<HomeInterviewsPage>
                 if (widget.onOpen != null) {
                   await widget.onOpen!(item);
                 } else {
-                  await startInterviewInvitation(context, item);
+                  await startInterviewDirect(context, item);
                 }
                 if (mounted) await _load(reset: true);
               },

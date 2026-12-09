@@ -65,28 +65,51 @@ void main() {
   });
 
   test('笔试阶段优先使用系统笔试百分制分数排序', () {
-    final rows = rankJobCandidates(
-      [
-        {
-          'talId': 21,
-          'name': '笔试候选人',
-          'matchScore': 30,
-          'currentStageType': 1,
-          'examScoreRate': 68.6,
-          'examRecordId': 88,
-        },
-        {
-          'talId': 22,
-          'name': 'AI候选人',
-          'matchScore': 80,
-          'currentStageType': 3,
-        },
-      ],
-      const [],
-    );
+    final rows = rankJobCandidates([
+      {
+        'talId': 21,
+        'name': '笔试候选人',
+        'matchScore': 30,
+        'currentStageType': 1,
+        'examScoreRate': 68.6,
+        'examRecordId': 88,
+      },
+      {'talId': 22, 'name': 'AI候选人', 'matchScore': 80, 'currentStageType': 3},
+    ], const []);
     expect(rows.map((row) => row.candidate['talId']), [22, 21]);
     expect(rows.last.examScoreRate, 68.6);
     expect(rows.last.score, 68.6);
+  });
+
+  test('笔试字段从评分结果合并到候选人并用于卡片入口', () {
+    final rows = rankJobCandidates(
+      [
+        {
+          'talId': 23,
+          'name': '仅详情候选人',
+          'matchScore': 30,
+          'currentStageType': 1,
+        },
+      ],
+      [
+        {
+          'resultId': 23,
+          'examRecordId': 88,
+          'examScore': 35,
+          'examPaperScore': 51,
+          'examPassStatus': 0,
+          'examAiStatus': 0,
+          'examScoreRate': 68.6,
+        },
+      ],
+    );
+    final row = rows.single;
+    expect(row.candidate['examRecordId'], 88);
+    expect(row.candidate['examScore'], 35);
+    expect(row.candidate['examPaperScore'], 51);
+    expect(row.candidate['examAiStatus'], 0);
+    expect(row.examScoreRate, 68.6);
+    expect(row.score, 68.6);
   });
 
   test('评分为空不被当成错误或候选人为空', () {

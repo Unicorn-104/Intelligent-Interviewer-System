@@ -9,10 +9,52 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectTemplates" resultType="java.util.LinkedHashMap">
         select tpl_id as id, tpl_code as code, tpl_title as title, tpl_content as content,
                tpl_channel as channel, tpl_status as status,
-               case when tpl_company_id = 0 then 1 else 0 end as readonly
+               case when tpl_company_id = 0 then 1 else 0 end as readonly,
+               case
+                   when tpl_code like 'interview_invite%' then 'interview_invite'
+                   when tpl_code like 'interview_remind%' then 'interview_remind'
+                   else 'general'
+               end as scene,
+               case
+                   when tpl_code like 'interview_invite%' or tpl_code like 'interview_remind%' then 1
+                   else 0
+               end as system
         from t_msg_template
         where tpl_company_id in (0, #{companyId})
+        order by case
+                     when tpl_code like 'interview_invite%' then 0
+                     when tpl_code like 'interview_remind%' then 1
+                     else 2
+                 end, tpl_id
+    </select>
+
+    <select id="selectTemplateById" resultType="java.util.LinkedHashMap">
+        select tpl_id as id, tpl_code as code, tpl_company_id as companyId,
+               tpl_title as title, tpl_content as content, tpl_channel as channel, tpl_status as status
+        from t_msg_template
+        where tpl_id = #{id} and tpl_company_id = #{companyId}
+        limit 1
+    </select>
+
+    <select id="selectCompanyTemplateByCodePrefix" resultType="java.util.LinkedHashMap">
+        select tpl_id as id, tpl_code as code, tpl_company_id as companyId,
+               tpl_title as title, tpl_content as content, tpl_channel as channel, tpl_status as status
+        from t_msg_template
+        where tpl_company_id = #{companyId}
+          and tpl_code like concat(#{prefix}, '%')
         order by tpl_id
+        limit 1
+    </select>
+
+    <select id="selectEnabledTemplateByCodePrefix" resultType="java.util.LinkedHashMap">
+        select tpl_id as id, tpl_code as code, tpl_company_id as companyId,
+               tpl_title as title, tpl_content as content, tpl_channel as channel, tpl_status as status
+        from t_msg_template
+        where tpl_company_id in (0, #{companyId})
+          and tpl_code like concat(#{prefix}, '%')
+          and tpl_status = 1
+        order by case when tpl_company_id = #{companyId} then 0 else 1 end, tpl_id
+        limit 1
     </select>
 
     <insert id="insertTemplate">
@@ -23,6 +65,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateTemplate">
         update t_msg_template
         set tpl_title = #{title}, tpl_content = #{content}, tpl_channel = #{channel}, tpl_status = #{status}
+        where tpl_id = #{id} and tpl_company_id = #{companyId}
+    </update>
+
+    <update id="updateTemplateContent">
+        update t_msg_template
+        set tpl_content = #{content}
         where tpl_id = #{id} and tpl_company_id = #{companyId}
     </update>
 

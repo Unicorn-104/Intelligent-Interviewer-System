@@ -83,8 +83,13 @@ Future<void> mount(
     ),
   );
   await tester.pumpAndSettle();
+  // 编辑入口已从岗位信息卡移到右上角「加号」菜单。
+  expect(find.byKey(const Key('job-edit-entry')), findsNothing);
+  await tester.tap(find.byKey(const Key('job-action-menu')));
+  await tester.pumpAndSettle();
   final entry = find.byKey(const Key('job-edit-entry'));
-  await tester.ensureVisible(entry);
+  expect(entry, findsOneWidget);
+  expect(find.text('编辑岗位信息'), findsOneWidget);
   await tester.tap(entry);
   await tester.pumpAndSettle();
 }

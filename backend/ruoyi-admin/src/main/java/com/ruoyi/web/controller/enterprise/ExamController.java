@@ -1,5 +1,6 @@
 package com.ruoyi.web.controller.enterprise;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,7 +55,7 @@ public class ExamController extends BaseController
 
     /** 题库列表（题型/难度/技能标签/关键词过滤，分页） */
     @GetMapping("/questions")
-    public TableDataInfo questions(@RequestParam(required = false) Integer type,
+    public Map<String, Object> questions(@RequestParam(required = false) Integer type,
             @RequestParam(required = false) Integer difficulty,
             @RequestParam(required = false) String skillTag,
             @RequestParam(required = false) String keyword,
@@ -62,8 +63,19 @@ public class ExamController extends BaseController
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "20") Integer pageSize)
     {
-        return getDataTable(examService.listQuestions(type, difficulty, skillTag, keyword, scope,
+        TableDataInfo page = getDataTable(examService.listQuestions(type, difficulty, skillTag, keyword, scope,
                 getUserId(), pageNum, pageSize));
+        // 列表查询结束后清理分页线程变量，避免影响缺解析计数
+        clearPage();
+        long missingAnalysis = examService.countMissingQuestionAnalysis(type, difficulty, skillTag, keyword,
+                scope, getUserId());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", page.getTotal());
+        result.put("rows", page.getRows());
+        result.put("code", page.getCode());
+        result.put("msg", page.getMsg());
+        result.put("missingAnalysis", missingAnalysis);
+        return result;
     }
 
     /** 题目详情 */

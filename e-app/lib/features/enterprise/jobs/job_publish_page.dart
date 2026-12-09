@@ -9,11 +9,12 @@ import '../../../api/jd_document_api.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/page_states.dart';
+import '../profile/company_city_picker_page.dart';
 import 'data/jd_document_picker.dart';
+import 'job_option_picker_page.dart';
 import 'models/jd_import_draft.dart';
 import 'widgets/jd_document_import_card.dart';
 import 'widgets/jd_import_review_sheet.dart';
-import 'widgets/job_publish_select_sheets.dart';
 import 'widgets/job_publish_workflow.dart';
 import 'widgets/job_publish_visuals.dart';
 import 'widgets/job_publish_field_row.dart';
@@ -23,6 +24,11 @@ typedef JdDocumentParser = Future<JdImportDraft> Function(
   CancelToken? cancelToken,
   ProgressCallback? onSendProgress,
 });
+
+/// 点击输入框以外的区域时收起键盘。
+void _dismissKeyboard(PointerDownEvent _) {
+  FocusManager.instance.primaryFocus?.unfocus();
+}
 
 /// Full job form backed by t_pos and the existing structured JD fields.
 class JobPublishPage extends StatefulWidget {
@@ -452,10 +458,18 @@ class _JobPublishPageState extends State<JobPublishPage> {
   Future<void> _pickDepartment() async {
     if (_saving || _reviewOpen || _preview || _allowPop) return;
     FocusScope.of(context).unfocus();
-    final selected = await showJobDepartmentSheet(
-      context,
-      departments: _departments,
-      current: _department.text.trim(),
+    final current = _department.text.trim();
+    final selected = await _openOptionPage<String>(
+      title: '设置所属部门',
+      options: [
+        for (final item in <String>{
+          if (current.isNotEmpty) current,
+          ..._departments,
+        })
+          MapEntry(item, item),
+      ],
+      initialValue: current.isEmpty ? null : current,
+      emptyHint: '暂无可选部门，请先在部门管理中创建',
     );
     if (!mounted || selected == null) return;
     setState(() {
@@ -464,16 +478,88 @@ class _JobPublishPageState extends State<JobPublishPage> {
     });
   }
 
-  Future<void> _pickCity() async {
+  Future<void> _pickExperience() async {
     if (_saving || _reviewOpen || _preview || _allowPop) return;
     FocusScope.of(context).unfocus();
-    final selected = await showJobCitySheet(
-      context,
-      current: _city.text.trim(),
+    final selected = await _openOptionPage<String>(
+      title: '设置经验要求',
+      options: [
+        for (final item in <String>{..._experiences, _experience})
+          MapEntry(item, item),
+      ],
+      initialValue: _experience,
     );
     if (!mounted || selected == null) return;
     setState(() {
-      _city.text = selected;
+      _experience = selected;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _pickEducation() async {
+    if (_saving || _reviewOpen || _preview || _allowPop) return;
+    FocusScope.of(context).unfocus();
+    final selected = await _openOptionPage<int>(
+      title: '设置学历要求',
+      options: _educationLabels.entries.toList(),
+      initialValue: _education,
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _education = selected;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _pickJobType() async {
+    if (_saving || _reviewOpen || _preview || _allowPop) return;
+    FocusScope.of(context).unfocus();
+    final selected = await _openOptionPage<int>(
+      title: '设置工作性质',
+      options: _jobTypeLabels.entries.toList(),
+      initialValue: _jobType,
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _jobType = selected;
+      _dirty = true;
+    });
+  }
+
+  Future<T?> _openOptionPage<T>({
+    required String title,
+    required List<MapEntry<T, String>> options,
+    required T? initialValue,
+    String emptyHint = '暂无可选项',
+  }) => Navigator.of(context, rootNavigator: true).push<T>(
+    MaterialPageRoute(
+      builder: (_) => JobOptionPickerPage<T>(
+        title: title,
+        options: options,
+        initialValue: initialValue,
+        emptyHint: emptyHint,
+      ),
+    ),
+  );
+
+  Future<void> _pickCity() async {
+    if (_saving || _reviewOpen || _preview || _allowPop) return;
+    FocusScope.of(context).unfocus();
+    final current = _city.text.trim();
+    final selected = await Navigator.of(context, rootNavigator: true)
+        .push<List<String>>(
+          MaterialPageRoute(
+            builder: (_) => CompanyCityPickerPage(
+              title: '设置工作城市',
+              initialSelected: current.isEmpty ? const [] : [current],
+              singleSelect: true,
+              onSubmit: (_) async => null,
+            ),
+          ),
+        );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _city.text = selected.isEmpty ? '' : selected.first;
       _dirty = true;
     });
   }
@@ -1046,6 +1132,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
             TextFormField(
               key: const Key('job-title'),
               controller: _title,
+              onTapOutside: _dismissKeyboard,
               maxLength: 100,
               style: _inputStyle,
               textInputAction: TextInputAction.next,
@@ -1119,6 +1206,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
               TextFormField(
                 key: const Key('job-salary-min'),
                 controller: _salaryMin,
+                onTapOutside: _dismissKeyboard,
                 style: _inputStyle,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
@@ -1137,6 +1225,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
               TextFormField(
                 key: const Key('job-salary-max'),
                 controller: _salaryMax,
+                onTapOutside: _dismissKeyboard,
                 style: _inputStyle,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
@@ -1153,90 +1242,42 @@ class _JobPublishPageState extends State<JobPublishPage> {
           _field(
             '经验要求',
             Icons.school_outlined,
-            DropdownButtonFormField<String>(
+            _PageSelectField<String>(
               key: ValueKey('job-experience-$_formImportRevision'),
-              initialValue: _experience,
-              style: _selectStyle,
-              isExpanded: true,
-              icon: _selectArrow,
-              borderRadius: BorderRadius.circular(10),
-              dropdownColor: AppColors.canvas,
-              decoration: _decoration(),
-              items: {..._experiences, _experience}
-                  .map(
-                    (item) => DropdownMenuItem(value: item, child: Text(item)),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _experience = value;
-                    _dirty = true;
-                  });
-                }
-              },
+              value: _experience,
+              options: [
+                for (final item in <String>{..._experiences, _experience})
+                  MapEntry(item, item),
+              ],
+              onTap: _pickExperience,
+              decoration: _decoration(suffixIcon: _selectArrow),
+              textStyle: _selectStyle,
             ),
           ),
           const SizedBox(height: 9),
           _field(
             '学历要求',
             Icons.school_outlined,
-            DropdownButtonFormField<int>(
+            _PageSelectField<int>(
               key: ValueKey('job-education-$_formImportRevision'),
-              initialValue: _education,
-              style: _selectStyle,
-              isExpanded: true,
-              icon: _selectArrow,
-              borderRadius: BorderRadius.circular(10),
-              dropdownColor: AppColors.canvas,
-              decoration: _decoration(),
-              items: _educationLabels.entries
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: item.key,
-                      child: Text(item.value),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _education = value;
-                    _dirty = true;
-                  });
-                }
-              },
+              value: _education,
+              options: _educationLabels.entries.toList(),
+              onTap: _pickEducation,
+              decoration: _decoration(suffixIcon: _selectArrow),
+              textStyle: _selectStyle,
             ),
           ),
           const SizedBox(height: 9),
           _field(
             '工作性质',
             Icons.badge_outlined,
-            DropdownButtonFormField<int>(
+            _PageSelectField<int>(
               key: ValueKey('job-type-$_formImportRevision'),
-              initialValue: _jobType,
-              style: _selectStyle,
-              isExpanded: true,
-              icon: _selectArrow,
-              borderRadius: BorderRadius.circular(10),
-              dropdownColor: AppColors.canvas,
-              decoration: _decoration(),
-              items: _jobTypeLabels.entries
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: item.key,
-                      child: Text(item.value),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _jobType = value;
-                    _dirty = true;
-                  });
-                }
-              },
+              value: _jobType,
+              options: _jobTypeLabels.entries.toList(),
+              onTap: _pickJobType,
+              decoration: _decoration(suffixIcon: _selectArrow),
+              textStyle: _selectStyle,
             ),
           ),
         ]),
@@ -1247,6 +1288,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
             TextFormField(
               key: const Key('job-responsibilities'),
               controller: _responsibilities,
+              onTapOutside: _dismissKeyboard,
               minLines: 4,
               maxLines: 10,
               maxLength: 10000,
@@ -1263,6 +1305,7 @@ class _JobPublishPageState extends State<JobPublishPage> {
             TextFormField(
               key: const Key('job-requirements'),
               controller: _requirements,
+              onTapOutside: _dismissKeyboard,
               minLines: 4,
               maxLines: 10,
               maxLength: 10000,
@@ -1638,6 +1681,7 @@ class _JdSkillEditorState extends State<_JdSkillEditor> {
               TextFormField(
                 key: const Key('job-skill-name'),
                 controller: _name,
+                onTapOutside: _dismissKeyboard,
                 maxLength: 50,
                 decoration: InputDecoration(
                   labelText: '技能名称',
@@ -1776,6 +1820,47 @@ class _JdSkillEditorState extends State<_JdSkillEditor> {
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 只读选择框：点击进入独立单选页，不覆盖输入区域。
+class _PageSelectField<T> extends StatelessWidget {
+  const _PageSelectField({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onTap,
+    required this.decoration,
+    required this.textStyle,
+  });
+
+  final T value;
+  final List<MapEntry<T, String>> options;
+  final VoidCallback onTap;
+  final InputDecoration decoration;
+  final TextStyle textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = options
+        .firstWhere(
+          (item) => item.key == value,
+          orElse: () => MapEntry(value, '$value'),
+        )
+        .value;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: InputDecorator(
+        decoration: decoration,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textStyle,
         ),
       ),
     );

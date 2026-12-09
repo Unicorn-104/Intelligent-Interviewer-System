@@ -97,6 +97,7 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
     }
     final now = _now;
     final future = [
+      widget.interview.entryTime,
       widget.interview.startTime,
       ?widget.interview.endTime,
     ].where((time) => time.isAfter(now)).toList()..sort();
@@ -143,7 +144,9 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
     final message = switch (interview.status) {
       2 => '面试已取消',
       3 => '面试已完成',
-      0 || 1 => _now.isBefore(interview.startTime) ? '到预约时间后可开始' : '面试已失效',
+      0 || 1 => _now.isBefore(interview.entryTime)
+          ? '面试开始前5分钟可进入'
+          : '面试已失效',
       _ => '面试状态暂不可用',
     };
     _showHint(message);
@@ -248,7 +251,7 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
           key: ValueKey('home-interview-${interview.id}'),
           onPressed: enabled
               ? () {
-                  if (interview.canStartAt(_now)) {
+                  if (interview.canEnterAt(_now)) {
                     widget.onOpen();
                   } else {
                     _showStartHint();
@@ -349,7 +352,7 @@ class _HomeInterviewPreviewState extends State<HomeInterviewPreview>
         ? homeInterviewScheduleColor(interview, now)
         : baseColor;
     final detailColor = expired ? AppColors.textMuted : AppColors.textSecondary;
-    final enabled = interview.canStartAt(now);
+    final enabled = interview.canEnterAt(now);
     final status = Container(
       key: ValueKey('home-interview-status-${interview.id}'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

@@ -72,9 +72,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
     </sql>
 
-    <select id="selectQuestionList" resultType="java.util.LinkedHashMap">
-        <include refid="questionColumns"/>
-        where 1 = 1
+    <!-- 题库列表与统计共用同一套筛选条件，避免列表和计数口径漂移 -->
+    <sql id="questionFilterConditions">
         <if test="type != null">
             and eqs_type = #{type}
         </if>
@@ -88,7 +87,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             and eqs_content like concat('%', #{keyword}, '%')
         </if>
         <include refid="questionScopeFilter"/>
+    </sql>
+
+    <select id="selectQuestionList" resultType="java.util.LinkedHashMap">
+        <include refid="questionColumns"/>
+        where 1 = 1
+        <include refid="questionFilterConditions"/>
         order by eqs_id desc
+    </select>
+
+    <!-- 当前筛选集合中缺少解析的题目数；与列表查询共用条件 -->
+    <select id="countQuestionMissingAnalysis" resultType="int">
+        select count(1)
+        from t_exam_question
+        where 1 = 1
+        <include refid="questionFilterConditions"/>
+        and (eqs_analysis is null or trim(eqs_analysis) = '')
     </select>
 
     <select id="selectQuestionById" resultType="java.util.LinkedHashMap">
