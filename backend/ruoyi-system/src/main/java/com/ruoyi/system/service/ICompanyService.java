@@ -1,6 +1,7 @@
 package com.ruoyi.system.service;
 
 import java.util.List;
+import java.util.Map;
 import com.ruoyi.system.domain.Company;
 
 /**
@@ -41,4 +42,14 @@ public interface ICompanyService
      * @param status 状态：0-下架，1-正常
      */
     public int changeStatus(Long cmpId, Integer status);
+
+    /**
+     * 企业成员加入申请列表
+     */
+    public List<Map<String, Object>> listCompanyBindings(Long companyId, Integer status);
+
+    /**
+     * 平台管理员审批成员加入申请
+     */
+    public int auditCompanyBinding(Long companyId, Long bndId, Integer status, Long auditBy);
 }

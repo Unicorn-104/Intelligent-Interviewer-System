@@ -113,6 +113,37 @@ public class EnterpriseMemberRoleService
         apply(companyId, userId, selected, resolveBase(companyId, selected));
     }
 
+    /** 注册加入企业：仅允许HR、面试官或企业自定义角色，禁止自选管理员。 */
+    public String validateJoinRole(Long companyId, Long roleId)
+    {
+        if (roleId == null) throw new ServiceException("请选择加入角色");
+        if (Objects.equals(roleId, 101L)) throw new ServiceException("加入企业不能选择管理员角色");
+        resolveBase(companyId, roleId);
+        return BUILT_INS.containsKey(roleId) ? BUILT_INS.get(roleId) : (String) mapper.role(companyId, roleId).get("name");
+    }
+
+    public void assignJoinRole(Long companyId, Long userId, Long roleId)
+    {
+        apply(companyId, userId, roleId, resolveBase(companyId, roleId));
+    }
+
+    /** 注册页可选角色：基础HR/面试官 + 企业自定义角色。 */
+    public List<Map<String, Object>> joinableRoles(Long companyId)
+    {
+        List<Map<String, Object>> roles = new ArrayList<>();
+        for (long id : List.of(102L, 103L))
+            roles.add(Map.of("roleId", id, "roleName", BUILT_INS.get(id)));
+        for (Map<String, Object> row : mapper.roles(companyId))
+            roles.add(Map.of("roleId", number(row.get("id")), "roleName", String.valueOf(row.get("name"))));
+        return roles;
+    }
+
+    /** 企业侧审批加入申请前的管理员校验。 */
+    public void requireManager(Long companyId, Long actorId)
+    {
+        if (mapper.isManager(companyId, actorId) == 0) throw new ServiceException("仅企业管理员可审批加入申请", 403);
+    }
+
     private void lock(Long companyId)
     {
         if (companyId == null || mapper.lockCompany(companyId) == null) throw new ServiceException("企业不存在或尚未审核启用", 403);

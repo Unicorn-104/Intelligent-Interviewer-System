@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
@@ -164,6 +165,21 @@ public class EnterpriseSettingsController extends BaseController
         Map<String, Object> result = settingsService.inviteMember(memberRoles.companyForUser(getUserId()), str(body, "userName"),
                 str(body, "nickName"), str(body, "email"), str(body, "dept"), asLong(body.get("roleId")));
         return success(result);
+    }
+
+    // ==================== 加入申请审批 ====================
+
+    @GetMapping("/bindings")
+    public AjaxResult bindings(@RequestParam(value = "status", required = false) Integer status)
+    {
+        return success(settingsService.listBindings(memberRoles.companyForUser(getUserId()), status));
+    }
+
+    @PutMapping("/bindings/{bndId}/status")
+    public AjaxResult auditBinding(@PathVariable Long bndId, @RequestBody Map<String, Object> body)
+    {
+        Long companyId = memberRoles.companyForUser(getUserId());
+        return toAjax(settingsService.auditBinding(companyId, getUserId(), bndId, asInt(body.get("status"))));
     }
 
     // ==================== 企业信息 ====================
