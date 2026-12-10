@@ -328,6 +328,37 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where a.app_id = #{applicationId} and p.pos_company_id = #{companyId}
     </select>
 
+    <!-- 投递维度详情头部：企业归属双重校验，附带流程实例、模板与最新 Offer -->
+    <select id="selectApplicationProcessHeader" resultType="java.util.LinkedHashMap">
+        select a.app_id as applicationId,
+               a.app_candidate_id as candidateId,
+               a.app_position_id as positionId,
+               a.app_status as appStatus,
+               a.app_process_instance_id as instanceId,
+               date_format(a.app_created_at, '%Y-%m-%d %H:%i') as appliedAt,
+               u.nick_name as candidateName,
+               t.tal_status as talentStatus,
+               p.pos_title as positionTitle,
+               p.pos_work_city as positionCity,
+               pi.pin_template_id as templateId,
+               pi.pin_template_version as templateVersion,
+               pt.ptl_name as templateName,
+               (select ps.psg_name from t_process_stage ps where ps.psg_id = pi.pin_current_stage_id) as currentStage,
+               (select o.ofr_id from t_off_offer o
+                 where o.ofr_candidate_id = a.app_candidate_id and o.ofr_position_id = a.app_position_id
+                 order by o.ofr_id desc limit 1) as offerId,
+               (select o.ofr_status from t_off_offer o
+                 where o.ofr_candidate_id = a.app_candidate_id and o.ofr_position_id = a.app_position_id
+                 order by o.ofr_id desc limit 1) as offerStatus
+        from t_app_record a
+        join t_pos p on p.pos_id = a.app_position_id and p.pos_company_id = #{companyId}
+        join t_tal t on t.tal_id = a.app_candidate_id and t.tal_company_id = #{companyId}
+        left join sys_user u on u.user_id = t.tal_user_id
+        left join t_process_instance pi on pi.pin_id = a.app_process_instance_id
+        left join t_process_template pt on pt.ptl_id = pi.pin_template_id
+        where a.app_id = #{applicationId}
+    </select>
+
     <select id="selectPositionInCompany" resultType="java.lang.Integer">
         select pos_id from t_pos where pos_id = #{positionId} and pos_company_id = #{companyId} limit 1
     </select>

@@ -32,6 +32,9 @@ public class JobStageDecisionService
     public static final String STATUS_FAILED = "FAILED";
     public static final String STATUS_PENDING = "PENDING";
 
+    /** 面试阶段未配置通过分时的兜底阈值（见《企业端候选人阶段通过看板方案》§6）。 */
+    private static final int DEFAULT_INTERVIEW_PASS = 70;
+
     private final ScreeningMapper screeningMapper;
     private final ApplicationStatusMapper applicationStatusMapper;
     private final ApplicationStatusService applicationStatusService;
@@ -171,7 +174,8 @@ public class JobStageDecisionService
     {
         if (candidateId == null || positionId == null || score == null) return null;
         Integer pass = stagePassScore(positionId, stageId);
-        if (pass == null) return null;
+        // 未配置通过分时按默认阈值判定，避免该阶段永远停在待进行
+        if (pass == null) pass = DEFAULT_INTERVIEW_PASS;
         Long appId = applicationStatusMapper.selectAppId(candidateId, positionId);
         if (appId == null) return null;
         boolean passed = score >= pass;

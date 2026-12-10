@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import com.ruoyi.enterprise.domain.TalentSearchCriteria;
+import com.ruoyi.enterprise.domain.ProcessStageInstance;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -65,6 +66,12 @@ public class TalentPoolServiceImpl implements ITalentPoolService
 
     @Autowired
     private com.ruoyi.enterprise.service.EntResumeSnapshotService entResumeSnapshotService;
+
+    @Autowired
+    private com.ruoyi.enterprise.service.ApplicationStageGateService applicationStageGateService;
+
+    @Autowired
+    private com.ruoyi.enterprise.service.ProcessStageInstanceService processStageInstanceService;
 
     @Override
     public List<Map<String, Object>> listTalents(Long userId, String keyword, String tag,
@@ -475,6 +482,145 @@ public class TalentPoolServiceImpl implements ITalentPoolService
     public List<Map<String, Object>> listApplicationPositions(Long userId)
     {
         return talentPoolMapper.selectApplicationPositions(resolveCompanyId(userId));
+    }
+
+    @Override
+    public Map<String, Object> getApplicationProcess(Long userId, Long applicationId)
+    {
+        if (applicationId == null)
+        {
+            throw new ServiceException("缺少投递ID");
+        }
+        Long companyId = resolveCompanyId(userId);
+        Map<String, Object> header = talentPoolMapper.selectApplicationProcessHeader(companyId, applicationId);
+        if (header == null)
+        {
+            throw new ServiceException("投递不存在或无权访问");
+        }
+        // 判定结果只来自 JobStageDecisionService，接口不重新实现通过逻辑
+        Map<String, Object> evaluation = applicationStageGateService.evaluate(applicationId);
+        Map<String, Object> gate = applicationStageGateService.check(applicationId);
+        Map<String, Object> progress = asMap(evaluation.get("progress"));
+        List<Map<String, Object>> items = asRows(progress.get("rows"));
+
+        Long instanceId = asLong(header.get("instanceId"));
+        List<ProcessStageInstance> nodes = instanceId == null ? List.of()
+                : processStageInstanceService.listNodes(instanceId);
+        Map<Long, List<ProcessStageInstance>> nodesByStage = new LinkedHashMap<>();
+        List<Map<String, Object>> nodeViews = new ArrayList<>();
+        for (ProcessStageInstance node : nodes)
+        {
+            if (node.getStageId() != null)
+            {
+                nodesByStage.computeIfAbsent(node.getStageId(), key -> new ArrayList<>()).add(node);
+            }
+            nodeViews.add(nodeView(node));
+        }
+        for (Map<String, Object> item : items)
+        {
+            Long stageId = asLong(item.get("stageId"));
+            List<ProcessStageInstance> stageNodes = stageId == null ? List.of()
+                    : nodesByStage.getOrDefault(stageId, List.of());
+            item.put("attempts", stageNodes.size());
+            ProcessStageInstance latest = stageNodes.isEmpty() ? null
+                    : stageNodes.stream().max((left, right) -> Long.compare(
+                            left.getId() == null ? 0L : left.getId(),
+                            right.getId() == null ? 0L : right.getId())).orElse(null);
+            if (latest != null)
+            {
+                item.put("startAt", formatTime(latest.getStartAt()));
+                item.put("endAt", formatTime(latest.getEndAt()));
+                item.put("refId", latest.getRefId());
+                item.put("nodeResult", latest.getResult());
+                item.put("resultNote", latest.getResultNote());
+                item.put("nodeStatus", latest.getStatus());
+            }
+        }
+
+        Integer appStatus = asInt(header.get("appStatus"));
+        ApplicationStatus status = ApplicationStatus.fromCode(appStatus);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("applicationId", applicationId);
+        result.put("talentId", asLong(header.get("candidateId")));
+        result.put("candidateName", header.get("candidateName"));
+        result.put("positionId", asLong(header.get("positionId")));
+        result.put("positionTitle", header.get("positionTitle"));
+        result.put("positionCity", header.get("positionCity"));
+        result.put("appStatus", appStatus);
+        result.put("appStatusLabel", status == null ? null : status.getLabel());
+        result.put("appliedAt", header.get("appliedAt"));
+        result.put("instanceId", instanceId);
+        result.put("templateId", asLong(header.get("templateId")));
+        result.put("templateName", header.get("templateName"));
+        result.put("templateVersion", header.get("templateVersion"));
+        result.put("currentStage", header.get("currentStage"));
+        result.put("progress", progress);
+        result.put("gate", gate);
+        result.put("items", items);
+        result.put("nodes", nodeViews);
+        Map<String, Object> offer = new LinkedHashMap<>();
+        offer.put("offerId", asLong(header.get("offerId")));
+        offer.put("status", asInt(header.get("offerStatus")));
+        result.put("offer", offer);
+        return result;
+    }
+
+    private Map<String, Object> nodeView(ProcessStageInstance node)
+    {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("nodeId", node.getId());
+        view.put("stageId", node.getStageId());
+        view.put("nodeName", node.getNodeName());
+        view.put("nodeType", node.getNodeType());
+        view.put("round", node.getRound());
+        view.put("status", node.getStatus());
+        view.put("result", node.getResult());
+        view.put("resultNote", node.getResultNote());
+        view.put("refId", node.getRefId());
+        view.put("startAt", formatTime(node.getStartAt()));
+        view.put("endAt", formatTime(node.getEndAt()));
+        return view;
+    }
+
+    private String formatTime(java.time.LocalDateTime time)
+    {
+        return time == null ? null : time.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> asMap(Object value)
+    {
+        return value instanceof Map ? (Map<String, Object>) value : new LinkedHashMap<>();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> asRows(Object value)
+    {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (value instanceof List)
+        {
+            for (Object item : (List<?>) value)
+            {
+                if (item instanceof Map) rows.add((Map<String, Object>) item);
+            }
+        }
+        return rows;
+    }
+
+    private Long asLong(Object value)
+    {
+        if (value == null) return null;
+        if (value instanceof Number number) return number.longValue();
+        try { return Long.valueOf(String.valueOf(value).trim()); }
+        catch (NumberFormatException ignored) { return null; }
+    }
+
+    private Integer asInt(Object value)
+    {
+        if (value == null) return null;
+        if (value instanceof Number number) return number.intValue();
+        try { return Integer.valueOf(String.valueOf(value).trim()); }
+        catch (NumberFormatException ignored) { return null; }
     }
 
     @Override
