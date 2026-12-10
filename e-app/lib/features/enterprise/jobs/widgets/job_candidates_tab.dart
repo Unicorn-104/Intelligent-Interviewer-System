@@ -750,46 +750,6 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  children: [
-                    const Text(
-                      '阶段通过情况',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        progress.eliminationLabel.isNotEmpty
-                            ? progress.eliminationLabel
-                            : progress.progressLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: progress.eliminated
-                              ? const Color(0xFFDC2626)
-                              : AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.keyboard_arrow_down,
-                      size: 18,
-                      color: AppColors.textSecondary,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 1),
-                const Text(
-                  '各阶段独立判定，达到通过比例进入下一阶段',
-                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 7),
-                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (var i = 0; i < categories.length; i++) ...[

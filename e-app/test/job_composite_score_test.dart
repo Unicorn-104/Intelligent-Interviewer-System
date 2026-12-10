@@ -317,7 +317,7 @@ void main() {
     expect(find.descendant(of: card, matching: find.text('89')), findsWidgets);
     expect(
       find.descendant(of: card, matching: find.text('4/5 阶段通过')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(of: card, matching: find.text('86')),
@@ -330,6 +330,14 @@ void main() {
     expect(
       find.descendant(of: card, matching: find.text('1/2次')),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('阶段通过情况')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('各阶段独立判定，达到通过比例进入下一阶段')),
+      findsNothing,
     );
 
     await tester.tap(find.byKey(const ValueKey('job-score-panel-11')));
