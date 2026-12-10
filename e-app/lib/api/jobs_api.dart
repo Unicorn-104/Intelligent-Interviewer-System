@@ -113,6 +113,28 @@ Future<void> saveJobWorkflow(int positionId, Map<String, Object?> body) async {
   );
 }
 
+/// 岗位综合分阶段权重：AI 初筛 + 当前流程中的每次笔试/面试/实操。
+/// 已对接：GET /system/enterprise/jobs/{posId}/score-weights
+Future<Map<String, dynamic>> getJobScoreWeights(int positionId) async {
+  final response = await EnterpriseApiClient().get(
+    '/system/enterprise/jobs/$positionId/score-weights',
+  );
+  return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
+}
+
+/// 保存岗位综合分阶段权重，items 必须覆盖当前全部评分项且合计 100%。
+/// 已对接：PUT /system/enterprise/jobs/{posId}/score-weights
+Future<Map<String, dynamic>> saveJobScoreWeights(
+  int positionId,
+  List<Map<String, Object?>> items,
+) async {
+  final response = await EnterpriseApiClient().put(
+    '/system/enterprise/jobs/$positionId/score-weights',
+    body: {'items': items},
+  );
+  return Map<String, dynamic>.from(response['data'] as Map? ?? const {});
+}
+
 /// UC-01：删除岗位（连同该岗位的投递、面试、笔试等相关业务数据一并删除，界面二次确认）。
 /// 已对接：DELETE /system/enterprise/jobs/{posId}
 Future<void> deleteJob(int positionId) async {

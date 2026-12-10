@@ -66,6 +66,13 @@ public interface EnterpriseJobMapper
      */
     public List<Map<String, Object>> selectJobStages(@Param("posId") Long posId);
 
+    /** 岗位综合分阶段权重 JSON；未配置返回 null。 */
+    public Map<String, Object> selectScoreWeightConfig(@Param("posId") Long posId);
+
+    /** 新增或覆盖岗位综合分阶段权重。 */
+    public int upsertScoreWeightConfig(@Param("posId") Long posId,
+            @Param("configJson") String configJson, @Param("operatorId") Long operatorId);
+
     /**
      * 查询岗位绑定的流程模板（限本公司）
      */

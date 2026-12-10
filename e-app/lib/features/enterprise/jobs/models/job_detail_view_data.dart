@@ -183,17 +183,30 @@ List<JobRankedCandidate> rankJobCandidates(
         'examPassStatus',
         'examAiStatus',
         'examScoreRate',
+        'aiScore',
+        'finalScore',
+        'scoreCompletedParts',
+        'scoreTotalParts',
+        'completedWeight',
+        'weightedScore',
+        'scoreBreakdown',
+        'scoreSummary',
       ]) {
         if (result[key] != null) mergedCandidate[key] = result[key];
       }
+      if (mergedCandidate['aiScore'] == null && resultScore != null) {
+        mergedCandidate['aiScore'] = resultScore;
+      }
     }
-    // 笔试阶段优先展示系统笔试分数（百分制），不再显示「暂无评分数据」；
-    // 非笔试阶段仍使用原有 AI 初筛结果/岗位匹配分。
+    // 综合分优先：AI初筛 + 每次笔试/面试/实操按岗位权重归一；
+    // 旧数据或阶段成绩尚未回填时，继续回退到阶段分/AI分/岗位匹配分。
+    final finalScore = jobScore(mergedCandidate['finalScore']);
     final isExamStage = '${candidate['currentStageType'] ?? ''}' == '1';
     final examScoreRate = isExamStage
         ? jobScore(mergedCandidate['examScoreRate'])
         : null;
     final score =
+        finalScore ??
         examScoreRate ??
         (result != null ? resultScore : jobScore(candidate['matchScore']));
     ranked.add(
@@ -207,8 +220,8 @@ List<JobRankedCandidate> rankJobCandidates(
     );
   }
   ranked.sort((a, b) {
-    final left = a.examScoreRate ?? a.resultScore ?? a.score;
-    final right = b.examScoreRate ?? b.resultScore ?? b.score;
+    final left = a.score;
+    final right = b.score;
     if (left == null && right != null) {
       return 1;
     }

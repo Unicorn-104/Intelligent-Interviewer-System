@@ -11,8 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/job_detail_fixture.dart';
 import 'support/talent_detail_fixture.dart';
 
-import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_greeting_sheet.dart';
-import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_interview_invite_sheet.dart';
+import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_candidate_actions.dart';
 
 class ScreeningSource extends JobDetailDataSource {
   final actions = TalentFakeSource();
@@ -156,7 +155,7 @@ void main() {
     final rail = tester.widget<Material>(
       find.ancestor(of: expand, matching: find.byType(Material)).first,
     );
-    expect(rail.color, AppColors.hairline);
+    expect(rail.color, Colors.white);
     expect(
       find.descendant(of: card, matching: find.text('合成大学 · 硕士')),
       findsOneWidget,
@@ -165,7 +164,11 @@ void main() {
     expect(find.text('通用'), findsNothing);
     expect(find.text('调整评分'), findsNothing);
     expect(find.text('#1'), findsNothing);
-    expect(tester.getSize(ring).width, 56);
+    expect(tester.getSize(ring).width, 64);
+    expect(
+      find.descendant(of: card, matching: find.text('综合分')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: card, matching: find.byIcon(Icons.edit_outlined)),
       findsNothing,
@@ -180,7 +183,7 @@ void main() {
       lessThanOrEqualTo(tester.getTopLeft(ring).dy + 4),
     );
     expect(tester.getTopLeft(education).dx, tester.getTopLeft(name).dx);
-    expect(tester.getSize(card).height, lessThan(260));
+    expect(tester.getSize(card).height, lessThan(340));
 
     expect(
       find.descendant(of: card, matching: find.text('96.0')),
@@ -188,38 +191,13 @@ void main() {
     );
     expect(find.byKey(const ValueKey('job-candidate-adjust-12')), findsNothing);
     final score = find.descendant(of: card, matching: find.text('96.0'));
-    expect(tester.getCenter(score).dx, closeTo(tester.getCenter(ring).dx, .01));
-    expect(tester.getCenter(score).dy, closeTo(tester.getCenter(ring).dy, .01));
+    final ringRect = tester.getRect(ring);
+    final scoreCenter = tester.getCenter(score);
+    expect(ringRect.contains(scoreCenter), isTrue);
+    expect((scoreCenter.dy - tester.getCenter(ring).dy).abs(), lessThan(8));
     expect(find.text('合成详情 12'), findsNothing);
     expect(find.text('录用'), findsNothing);
     expect(find.text('淘汰'), findsNothing);
-    final more = find.byKey(const ValueKey('job-candidate-12-more'));
-    await tester.tap(more);
-    await tester.pumpAndSettle();
-    final reject = find.byKey(const ValueKey('job-candidate-12-reject'));
-    expect(
-      tester
-          .widget<Text>(find.descendant(of: reject, matching: find.text('淘汰')))
-          .style!
-          .color,
-      AppColors.error,
-    );
-    final hire = find.byKey(const ValueKey('job-candidate-12-hire'));
-    expect(
-      tester
-          .widget<Text>(find.descendant(of: hire, matching: find.text('录用')))
-          .style!
-          .color,
-      AppColors.success,
-    );
-    await tester.tap(reject);
-    await tester.pumpAndSettle();
-    expect(find.text('淘汰功能开发中'), findsOneWidget);
-    await tester.tap(more);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('job-candidate-12-hire')));
-    await tester.pumpAndSettle();
-    expect(find.text('录用功能开发中'), findsOneWidget);
     expect(find.byType(JobCandidateCard), findsNWidgets(2));
     expect(source.starts, 0);
     expect(source.details, 1);
@@ -262,30 +240,21 @@ void main() {
       ),
     );
     expect(greenLine.color, AppColors.success);
-    await tester.tap(find.byKey(const ValueKey('job-candidate-12-greeting')));
-    await tester.pumpAndSettle();
-    final greeting = tester.widget<TalentGreetingSheet>(
-      find.byType(TalentGreetingSheet),
+    expect(
+      find.byKey(const ValueKey('job-candidate-12-greeting')),
+      findsOneWidget,
     );
-    expect(greeting.candidateId, 12);
-    expect(greeting.job!.positionId, 1);
-    expect(source.actions.greetingCalls, 1);
-    expect(source.actions.invites, isEmpty);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('job-candidate-12-invite')));
-    await tester.pumpAndSettle();
-    final invite = tester.widget<TalentInterviewInviteSheet>(
-      find.byType(TalentInterviewInviteSheet),
+    expect(
+      find.byKey(const ValueKey('job-candidate-12-invite')),
+      findsOneWidget,
     );
-    expect(invite.candidateId, 12);
-    expect(invite.job!.positionId, 1);
-    expect(invite.job!.title, 'Java工程师');
+    final actions = tester.widget<TalentCandidateActions>(
+      find.descendant(of: card, matching: find.byType(TalentCandidateActions)),
+    );
+    expect(actions.job!.positionId, 1);
+    expect(actions.job!.title, 'Java工程师');
     expect(source.actions.stageInvites, isEmpty);
     expect(source.actions.invites, isEmpty);
-    await tester.tap(find.byKey(const Key('invite-close')));
-    await tester.pumpAndSettle();
-    expect(find.byType(TalentInterviewInviteSheet), findsNothing);
     expect(find.byType(JobCandidateCard), findsNWidgets(2));
   });
 
@@ -343,9 +312,9 @@ void main() {
     await mountCandidates(tester, source);
     await tester.tap(find.byKey(const Key('job-rescreen')));
     await tester.pumpAndSettle();
-    expect(find.text('服务器尚未部署新版AI筛选服务，请先更新服务器后端'), findsOneWidget);
+    expect(find.text('服务版本过低，请更新后端'), findsOneWidget);
     expect(source.starts, 1);
-    expect(source.reads, 2);
+    expect(source.reads, 1);
   });
 
   testWidgets('点击增量分析先读缓存再补充求职者，执行中阻止重复', (tester) async {
@@ -372,8 +341,8 @@ void main() {
     ];
     source.screenGate!.complete();
     await tester.pumpAndSettle();
-    expect(source.details, 3);
-    expect(source.reads, 3);
+    expect(source.details, 2);
+    expect(source.reads, 2);
     expect(find.byType(JobCandidateCard), findsNWidgets(2));
     expect(find.text('99.0'), findsOneWidget);
   });

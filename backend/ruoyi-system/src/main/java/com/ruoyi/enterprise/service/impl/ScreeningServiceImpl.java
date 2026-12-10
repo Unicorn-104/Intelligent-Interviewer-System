@@ -27,6 +27,8 @@ import com.ruoyi.enterprise.service.ApplicationStatusService;
 import com.ruoyi.enterprise.service.EnterpriseResumeStorage;
 import com.ruoyi.enterprise.service.IScreeningService;
 import com.ruoyi.enterprise.service.TalStatusService;
+import com.ruoyi.enterprise.util.JobCompositeScoreCalculator;
+import com.ruoyi.enterprise.util.JobScoreWeightSupport;
 import com.ruoyi.enterprise.ai.completion.screening.ScreeningAiEvaluator;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.service.app.pdf.ResumePdfParser;
@@ -455,6 +457,14 @@ public class ScreeningServiceImpl implements IScreeningService
         Long companyId = resolveCompanyId(userId);
         requirePosition(companyId, taskId);
         List<Map<String, Object>> candidates = screeningMapper.selectResultsByPosition(taskId);
+        // 综合分按岗位真实流程阶段计算：AI 初筛 + 多次笔试 + 多轮面试
+        Map<String, Object> scoreConfig = loadScoreWeightConfig(taskId);
+        String scoreConfigJson = scoreConfig == null || scoreConfig.get("configJson") == null
+                ? null : String.valueOf(scoreConfig.get("configJson"));
+        List<JobScoreWeightSupport.Item> scoreItems = JobScoreWeightSupport.resolveItems(
+                screeningMapper.selectPositionScoreStages(taskId), scoreConfigJson);
+        Map<String, Double> examStageScores = stageScoreMap(screeningMapper.selectStageExamScores(taskId), "scoreRate");
+        Map<String, Double> interviewStageScores = stageScoreMap(screeningMapper.selectStageInterviewScores(taskId), "score");
         // 岗位必备技能整批只查一次，供逐行硬性条件比对
         List<String> requiredSkills = screeningMapper.selectPositionSkills(taskId);
         for (Map<String, Object> candidate : candidates)
@@ -492,11 +502,15 @@ public class ScreeningServiceImpl implements IScreeningService
                 }
                 candidate.putAll(analysis);
             }
+            // AI 分单独留存：HR 人工评分只覆盖 totalScore，不篡改 AI 阶段原始分
+            Double aiScore = analysis == null ? null : asDouble(analysis.get("totalScore"));
+            candidate.put("aiScore", aiScore);
             // 笔试阶段展示系统笔试分数：统一换算为百分制用于圆环与排序，原始分与满分保留给报告
             Double examScore = asDouble(candidate.get("examScore"));
             Double examPaperScore = asDouble(candidate.get("examPaperScore"));
-            candidate.put("examScoreRate", examScore != null && examPaperScore != null && examPaperScore > 0
-                    ? Math.round(examScore / examPaperScore * 1000.0) / 10.0 : null);
+            Double examScoreRate = examScore != null && examPaperScore != null && examPaperScore > 0
+                    ? Math.round(examScore / examPaperScore * 1000.0) / 10.0 : null;
+            candidate.put("examScoreRate", examScoreRate);
             // HR 人工评分独立挂载，不覆盖 AI 六维字段，前端独立展示
             Map<String, Object> manual = readAnalysis(
                     screeningMapper.selectManualAnalysis(companyId, taskId, applicationId, id));
@@ -513,6 +527,21 @@ public class ScreeningServiceImpl implements IScreeningService
                 }
             }
             Double totalScore = asDouble(candidate.get("totalScore"));
+            Map<String, Double> candidateStageScores = new LinkedHashMap<>();
+            for (JobScoreWeightSupport.Item item : scoreItems)
+            {
+                if (JobScoreWeightSupport.AI_KEY.equals(item.key))
+                {
+                    if (aiScore != null) candidateStageScores.put(item.key, aiScore);
+                    continue;
+                }
+                String stageScoreKey = id + ":" + item.stageId;
+                Double stageScore = "exam".equals(item.category) || "practice".equals(item.category)
+                        ? examStageScores.get(stageScoreKey)
+                        : interviewStageScores.get(stageScoreKey);
+                if (stageScore != null) candidateStageScores.put(item.key, stageScore);
+            }
+            candidate.putAll(JobCompositeScoreCalculator.calculate(scoreItems, candidateStageScores));
             // 硬过滤技能口径改为该投递快照技能，不再读 t_tal 当前简历
             List<String> snapshotSkills = List.of();
             if (currentSnapshotId != null)
@@ -527,8 +556,43 @@ public class ScreeningServiceImpl implements IScreeningService
             candidate.put("hardFilterPassed", requiredSkills.isEmpty() || missingSkills.size() < requiredSkills.size());
         }
         candidates.sort(Comparator.comparing((Map<String, Object> c) ->
-                c.get("totalScore") instanceof Number n ? n.doubleValue() : -1.0).reversed());
+                c.get("finalScore") instanceof Number n ? n.doubleValue() : -1.0).reversed());
         return candidates;
+    }
+
+    /** 读取岗位权重；新表尚未迁移时回退默认权重，保证旧库仍可查看候选人列表。 */
+    private Map<String, Object> loadScoreWeightConfig(Long positionId)
+    {
+        try
+        {
+            return screeningMapper.selectScoreWeightConfig(positionId);
+        }
+        catch (RuntimeException error)
+        {
+            String message = error.getMessage();
+            if (message != null && message.contains("t_pos_score_weight")
+                    && (message.contains("doesn't exist") || message.contains("does not exist")
+                            || message.contains("Unknown table")))
+            {
+                return null;
+            }
+            throw error;
+        }
+    }
+
+    /** 将按候选人+阶段查询的成绩行压成 candidateId:stageId -> 百分制得分。 */
+    private Map<String, Double> stageScoreMap(List<Map<String, Object>> rows, String field)
+    {
+        Map<String, Double> result = new LinkedHashMap<>();
+        if (rows == null) return result;
+        for (Map<String, Object> row : rows)
+        {
+            if (row == null || row.get("candidateId") == null || row.get("stageId") == null) continue;
+            Double score = asDouble(row.get(field));
+            if (score == null) continue;
+            result.put(row.get("candidateId") + ":" + row.get("stageId"), score);
+        }
+        return result;
     }
 
     /** 必备技能中未被候选人技能覆盖的部分（忽略大小写与首尾空白） */

@@ -44,6 +44,18 @@ public interface ScreeningMapper
     /** 某岗位筛选结果：候选人评分降序（含技能标签串） */
     public List<Map<String, Object>> selectResultsByPosition(@Param("positionId") Long positionId);
 
+    /** 某岗位综合分阶段权重 JSON；未配置返回 null。 */
+    public Map<String, Object> selectScoreWeightConfig(@Param("positionId") Long positionId);
+
+    /** 当前岗位流程中可评分的阶段（笔试、面试、实操）。 */
+    public List<Map<String, Object>> selectPositionScoreStages(@Param("positionId") Long positionId);
+
+    /** 本岗位每个候选人、每个笔试阶段的最新一次已交卷百分制成绩。 */
+    public List<Map<String, Object>> selectStageExamScores(@Param("positionId") Long positionId);
+
+    /** 本岗位每个候选人、每个面试阶段的最新一次已结束综合评分。 */
+    public List<Map<String, Object>> selectStageInterviewScores(@Param("positionId") Long positionId);
+
     /** 候选人在本企业岗位下的最新招呼语记录（grt_match_points + grt_content），按企业隔离 */
     public Map<String, Object> selectGreetingByCandidate(@Param("companyId") Long companyId,
             @Param("talId") Long talId);
