@@ -727,9 +727,11 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _CompositeRing(
+          key: ValueKey('job-composite-ring-$_id'),
           score: value,
           label: label,
           passScore: progress.currentPassScore,
+          onTap: () => _openStageProgress(progress),
         ),
         if (!progress.eliminated) ...[
           const SizedBox(height: 3),
@@ -761,41 +763,27 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     final categories = progress.categories;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Material(
-        color: const Color(0xFFF4F8FE),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          key: ValueKey('job-score-panel-$_id'),
+      child: Container(
+        key: ValueKey('job-score-panel-$_id'),
+        padding: const EdgeInsets.fromLTRB(11, 9, 7, 9),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF4F8FE),
           borderRadius: BorderRadius.circular(10),
-          onTap: () => showJobScoreBreakdownSheet(
-            context,
-            candidateName: jobValue(widget.candidate['name'], fallback: '候选人'),
-            progress: progress,
-            onAdjustPassScore: widget.onAdjustWeight,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(11, 9, 7, 9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var i = 0; i < categories.length; i++) ...[
-                      if (i > 0)
-                        Container(
-                          width: .6,
-                          height: 42,
-                          margin: const EdgeInsets.symmetric(horizontal: 8),
-                          color: AppColors.hairline,
-                        ),
-                      Expanded(child: _categoryBlock(categories[i])),
-                    ],
-                  ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < categories.length; i++) ...[
+              if (i > 0)
+                Container(
+                  width: .6,
+                  height: 42,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  color: AppColors.hairline,
                 ),
-              ],
-            ),
-          ),
+              Expanded(child: _categoryBlock(categories[i])),
+            ],
+          ],
         ),
       ),
     );
@@ -909,6 +897,15 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
   void _openDetail() {
     if (_id == null) return;
     widget.onOpen();
+  }
+
+  void _openStageProgress(JobStageProgress progress) {
+    showJobScoreBreakdownSheet(
+      context,
+      candidateName: jobValue(widget.candidate['name'], fallback: '候选人'),
+      progress: progress,
+      onAdjustPassScore: widget.onAdjustWeight,
+    );
   }
 
   void _openAiReport() {
@@ -1035,13 +1032,16 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
 
 class _CompositeRing extends StatelessWidget {
   const _CompositeRing({
+    super.key,
     required this.score,
     required this.label,
     this.passScore,
+    this.onTap,
   });
   final num? score;
   final String label;
   final num? passScore;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1055,55 +1055,61 @@ class _CompositeRing extends StatelessWidget {
         ? AppColors.interactive
         : AppColors.warning;
     return Semantics(
-      label: '$label：${score ?? '暂无评分'}',
+      button: onTap != null,
+      label: '$label：${score ?? '暂无评分'}，查看阶段通过情况',
       excludeSemantics: true,
-      child: SizedBox.square(
-        key: const Key('job-composite-ring'),
-        dimension: 64,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox.expand(
-              child: CircularProgressIndicator(
-                value: score == null ? 0 : score!.clamp(0, 100) / 100,
-                strokeWidth: 4.5,
-                strokeCap: StrokeCap.round,
-                backgroundColor: AppColors.hairline,
-                color: color,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(7),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      score?.toStringAsFixed(1) ?? '—',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 16,
-                        height: 1.1,
-                        color: AppColors.ink,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 8.5,
-                        height: 1,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
+      child: InkResponse(
+        onTap: onTap,
+        radius: 36,
+        containedInkWell: true,
+        customBorder: const CircleBorder(),
+        child: SizedBox.square(
+          dimension: 64,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox.expand(
+                child: CircularProgressIndicator(
+                  value: score == null ? 0 : score!.clamp(0, 100) / 100,
+                  strokeWidth: 4.5,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: AppColors.hairline,
+                  color: color,
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.all(7),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        score?.toStringAsFixed(1) ?? '—',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          height: 1.1,
+                          color: AppColors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 8.5,
+                          height: 1,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

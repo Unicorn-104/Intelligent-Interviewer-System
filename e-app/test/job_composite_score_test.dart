@@ -383,6 +383,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('job-score-panel-11')));
     await tester.pumpAndSettle();
+    expect(find.text('阶段通过情况'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('job-composite-ring-11')));
+    await tester.pumpAndSettle();
     expect(find.text('阶段通过情况'), findsWidgets);
     expect(
       find.text('这里展示的是通过比例；笔试通过分按试卷总分 × 比例折算，达到后进入下一阶段，未达到自动淘汰。'),
