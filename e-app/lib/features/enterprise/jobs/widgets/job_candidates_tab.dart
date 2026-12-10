@@ -863,42 +863,6 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     );
   }
 
-  Widget _examScoreLine() {
-    final recordId = jobPositiveId(widget.candidate['examRecordId']);
-    if (recordId == null) return const SizedBox.shrink();
-    final rawScore = widget.candidate['examScore'];
-    final paperScore = widget.candidate['examPaperScore'];
-    final scoreText = rawScore == null
-        ? '已交卷'
-        : '${jobValue(rawScore, fallback: '—')}${paperScore == null ? '' : ' / $paperScore'} 分';
-    return Padding(
-      key: ValueKey('job-candidate-exam-score-$_id'),
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.fact_check_outlined,
-            size: 14,
-            color: AppColors.textMuted,
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              '笔试 $scoreText',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.5,
-                height: 1.35,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   bool get _isExamStage {
     final type = int.tryParse('${widget.candidate['currentStageType']}');
     if (type != null) return type == 1;
@@ -982,7 +946,6 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                           _identity(),
                           const SizedBox(height: 4),
                           _educationLine(),
-                          _examScoreLine(),
                         ],
                       ),
                     ),

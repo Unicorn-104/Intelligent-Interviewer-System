@@ -350,7 +350,7 @@ void main() {
         of: card,
         matching: find.byKey(const ValueKey('job-candidate-exam-score-11')),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(of: card, matching: find.textContaining('查看评分报告')),
