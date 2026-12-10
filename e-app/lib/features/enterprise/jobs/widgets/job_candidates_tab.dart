@@ -757,127 +757,6 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     );
   }
 
-  Widget _scorePanel() {
-    final progress = JobStageProgress.fromCandidate(widget.candidate);
-    if (!progress.hasData) return const SizedBox.shrink();
-    final categories = progress.categories;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Container(
-        key: ValueKey('job-score-panel-$_id'),
-        padding: const EdgeInsets.fromLTRB(11, 9, 7, 9),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF4F8FE),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < categories.length; i++) ...[
-              if (i > 0)
-                Container(
-                  width: .6,
-                  height: 42,
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  color: AppColors.hairline,
-                ),
-              Expanded(child: _categoryBlock(categories[i])),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _categoryBlock(JobStageCategory category) {
-    final color = switch (category.category) {
-      'ai' => AppColors.interactive,
-      'exam' => const Color(0xFF14B8A6),
-      'interview' => const Color(0xFFF97316),
-      _ => const Color(0xFF8B5CF6),
-    };
-    final count = category.countLabel;
-    final statusColor = category.pending
-        ? AppColors.textMuted
-        : category.passed
-        ? AppColors.success
-        : const Color(0xFFDC2626);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          category.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 11.5,
-            color: AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 2),
-        if (category.pending)
-          Text(
-            count.isEmpty ? '待完成' : count,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: color.withValues(alpha: .75),
-            ),
-          )
-        else
-          Wrap(
-            spacing: 4,
-            runSpacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                category.score?.toStringAsFixed(0) ?? '—',
-                style: const TextStyle(
-                  fontSize: 20,
-                  height: 1.05,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
-                ),
-              ),
-              if (count.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: category.completed < category.total
-                        ? const Color(0xFFFFEAD5)
-                        : AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    count,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: category.completed < category.total
-                          ? const Color(0xFFEA580C)
-                          : AppColors.interactive,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        const SizedBox(height: 1),
-        Text(
-          category.pending
-              ? '通过比例 ${category.passScore.toStringAsFixed(0)}%'
-              : '${category.passed ? '已通过' : '未通过'} · ${category.passScore.toStringAsFixed(0)}%',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 9.5, color: statusColor),
-        ),
-      ],
-    );
-  }
-
   bool get _isExamStage {
     final type = int.tryParse('${widget.candidate['currentStageType']}');
     if (type != null) return type == 1;
@@ -995,7 +874,6 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
               _scoring(),
             ],
           ),
-          _scorePanel(),
           const SizedBox(height: 6),
           TalentCandidateActions(
             keyPrefix: 'job-candidate-$_id',

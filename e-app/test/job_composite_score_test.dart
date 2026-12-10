@@ -324,7 +324,7 @@ void main() {
     expect(row.displayScore, 44);
   });
 
-  testWidgets('求职者卡片展示当前阶段得分、通过状态与阶段构成', (tester) async {
+  testWidgets('求职者卡片展示当前阶段得分、通过状态与阶段节点', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -344,7 +344,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final card = find.byKey(const ValueKey('job-candidate-11'));
-    expect(find.descendant(of: card, matching: find.text('89')), findsWidgets);
+    expect(
+      find.descendant(of: card, matching: find.text('89.0')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(
         of: card,
@@ -361,16 +364,11 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(of: card, matching: find.text('86')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: card, matching: find.text('2次')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: card, matching: find.text('1/2次')),
-      findsOneWidget,
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('job-score-panel-11')),
+      ),
+      findsNothing,
     );
     expect(
       find.descendant(of: card, matching: find.text('阶段通过情况')),
@@ -380,10 +378,6 @@ void main() {
       find.descendant(of: card, matching: find.text('各阶段独立判定，达到通过比例进入下一阶段')),
       findsNothing,
     );
-
-    await tester.tap(find.byKey(const ValueKey('job-score-panel-11')));
-    await tester.pumpAndSettle();
-    expect(find.text('阶段通过情况'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('job-composite-ring-11')));
     await tester.pumpAndSettle();
@@ -463,7 +457,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('job-score-panel-11')), findsOneWidget);
+    expect(find.byKey(const ValueKey('job-score-panel-11')), findsNothing);
+    expect(find.byKey(const ValueKey('job-composite-ring-11')), findsOneWidget);
   });
 
   testWidgets('通过分页按阶段分组，各项独立可保存', (tester) async {
