@@ -37,6 +37,8 @@ class TalentCandidateActions extends StatefulWidget {
     this.keyPrefix = 'talent',
     this.appStatusCode,
     this.chatPageBuilder,
+    this.aiScore,
+    this.stageScores = const <int, TalentStageScore>{},
   });
 
   final int? candidateId;
@@ -61,6 +63,10 @@ class TalentCandidateActions extends StatefulWidget {
 
   /// 「打招呼」打开的聊天页（可注入以隔离网络/轮询，测试用）；默认构建真实 ChatPage。
   final Widget Function(Map<String, dynamic> session)? chatPageBuilder;
+
+  /// 岗位候选人卡片传入的阶段分数；为空时流程轨道保持旧版小圆点。
+  final TalentStageScore? aiScore;
+  final Map<int, TalentStageScore> stageScores;
 
   @override
   State<TalentCandidateActions> createState() => _TalentCandidateActionsState();
@@ -346,6 +352,8 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
         source: widget.source,
         job: widget.job,
         revision: widget.workflowRevision + _workflowRevision,
+        aiScore: widget.aiScore,
+        stageScores: widget.stageScores,
       ),
       // 紧凑化：时间轴与按钮间距 8→6
       const SizedBox(height: 6),

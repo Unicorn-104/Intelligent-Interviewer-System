@@ -5,6 +5,7 @@ import '../../../../widgets/page_states.dart';
 import '../../../../widgets/skeleton_list.dart';
 import '../../talent/widgets/talent_status_badge.dart';
 import '../../talent/widgets/talent_candidate_actions.dart';
+import '../../talent/widgets/talent_workflow_progress.dart';
 import '../../talent/widgets/talent_filter_icon.dart';
 import '../../talent/data/talent_detail_data_source.dart';
 import '../../talent/models/talent_detail_view_data.dart';
@@ -914,6 +915,45 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
   Object? get _effectiveStatusCode =>
       _stageEliminated ? 5 : widget.candidate['statusCode'];
 
+  TalentStageScore? _workflowAiScore(JobStageProgress progress) {
+    final ai = progress.ai;
+    if (ai == null) return null;
+    return TalentStageScore(
+      score: ai.displayScore,
+      scoreMax: ai.scoreMax ?? 100,
+      status: ai.status,
+    );
+  }
+
+  Map<int, TalentStageScore> _workflowStageScores(JobStageProgress progress) {
+    final examPaperMax = jobScore(widget.candidate['examPaperScore']);
+    final result = <int, TalentStageScore>{};
+    for (final row in progress.stages) {
+      final stageId = row.stageId;
+      if (stageId == null) continue;
+      num? maxScore = row.scoreMax;
+      num? rawScore = row.rawScore;
+      if (row.category == 'exam' || row.category == 'practice') {
+        maxScore ??= examPaperMax;
+        // 旧后端只返回百分制 score，按试卷满分折算原始分，保证节点显示 0/51 而不是 0/100。
+        if (rawScore == null &&
+            row.score != null &&
+            maxScore != null &&
+            maxScore > 0) {
+          rawScore = row.score! * maxScore / 100;
+        }
+      } else {
+        maxScore ??= 100;
+      }
+      result[stageId] = TalentStageScore(
+        score: rawScore ?? row.score,
+        scoreMax: maxScore ?? 100,
+        status: row.status,
+      );
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) => Card(
     clipBehavior: Clip.antiAlias,
@@ -965,6 +1005,12 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                   examStage: _isExamStage,
                   examRecordId: jobPositiveId(widget.candidate['examRecordId']),
                   onSendExam: widget.onSendExam,
+                  aiScore: _workflowAiScore(
+                    JobStageProgress.fromCandidate(widget.candidate),
+                  ),
+                  stageScores: _workflowStageScores(
+                    JobStageProgress.fromCandidate(widget.candidate),
+                  ),
                   job: TalentJobContext(
                     positionId: widget.job.positionId,
                     title: widget.job.title,

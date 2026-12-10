@@ -16,6 +16,8 @@ Map<String, dynamic> _stage({
   required String categoryLabel,
   required int? stageId,
   double? score,
+  double? rawScore,
+  double? scoreMax,
   required double passScore,
   required String status,
   bool completed = true,
@@ -31,6 +33,8 @@ Map<String, dynamic> _stage({
       ? 2
       : 0,
   'score': score,
+  'rawScore': rawScore,
+  'scoreMax': scoreMax,
   'passScore': passScore,
   'completed': completed,
   'passed': status == 'PASSED',
@@ -72,6 +76,8 @@ Map<String, dynamic> _progressResult({bool eliminated = false}) => {
         categoryLabel: '笔试',
         stageId: 11,
         score: 88,
+        rawScore: 44,
+        scoreMax: 50,
         passScore: 60,
         status: 'PASSED',
       ),
@@ -114,6 +120,8 @@ Map<String, dynamic> _progressResult({bool eliminated = false}) => {
         categoryLabel: '笔试',
         stageId: 11,
         score: 88,
+        rawScore: 44,
+        scoreMax: 50,
         passScore: 60,
         status: 'PASSED',
       ),
@@ -295,6 +303,25 @@ void main() {
     expect(progress.categories[2].countLabel, '1/2次');
     expect(progress.rows.last.pending, isTrue);
     expect(progress.eliminated, isFalse);
+  });
+
+  test('笔试阶段行保留卷面原始分与满分，节点优先展示原始分', () {
+    final row = JobStageScoreRow.fromJson({
+      'key': 'stage:11',
+      'name': '在线笔试（一）',
+      'category': 'exam',
+      'categoryLabel': '笔试',
+      'stageId': 11,
+      'score': 88,
+      'rawScore': 44,
+      'scoreMax': 50,
+      'passScore': 60,
+      'status': 'PASSED',
+    });
+    expect(row.score, 88);
+    expect(row.rawScore, 44);
+    expect(row.scoreMax, 50);
+    expect(row.displayScore, 44);
   });
 
   testWidgets('求职者卡片展示当前阶段得分、通过状态与阶段构成', (tester) async {
