@@ -135,6 +135,18 @@ class JobPublishStageEditor extends StatelessWidget {
     icon: Icon(icon, size: 18, color: AppColors.interactive),
   );
 
+  Widget _requiredLabel(String text) => Text.rich(
+    TextSpan(
+      text: text,
+      children: const [
+        TextSpan(
+          text: ' *',
+          style: TextStyle(color: AppColors.error),
+        ),
+      ],
+    ),
+  );
+
   int get _thresholdValue =>
       (int.tryParse(stage.threshold.text.trim()) ?? 70).clamp(1, 100);
 
@@ -261,7 +273,15 @@ class JobPublishStageEditor extends StatelessWidget {
         enabled: enabled,
         maxLength: 100,
         decoration: InputDecoration(
-          labelText: '\u9636\u6bb5\u540d\u79f0 *',
+          label: _requiredLabel('阶段名称'),
+          labelStyle: const TextStyle(
+            fontSize: 14,
+            color: AppColors.textSecondary,
+          ),
+          floatingLabelStyle: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textSecondary,
+          ),
           hintText: jobPublishStageDefaultName(stage.type),
           counterText: '',
           isDense: true,
@@ -300,7 +320,15 @@ class JobPublishStageEditor extends StatelessWidget {
       InputDecorator(
         key: ValueKey('job-publish-stage-type-${stage.id}'),
         decoration: InputDecoration(
-          labelText: '阶段类型 *',
+          label: _requiredLabel('阶段类型'),
+          labelStyle: const TextStyle(
+            fontSize: 14,
+            color: AppColors.textSecondary,
+          ),
+          floatingLabelStyle: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textSecondary,
+          ),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
@@ -373,7 +401,15 @@ class JobPublishStageEditor extends StatelessWidget {
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: InputDecoration(
-            labelText: '时长（分钟）*',
+            label: _requiredLabel('时长（分钟）'),
+            labelStyle: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+            floatingLabelStyle: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,

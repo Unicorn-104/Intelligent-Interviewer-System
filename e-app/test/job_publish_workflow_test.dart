@@ -155,13 +155,13 @@ void main() {
       findsNothing,
     );
     expect(find.text('合格分数线 (%) *'), findsOneWidget);
-    final label = tester.widget<Text>(
-      find.byKey(const Key('job-publish-stage-threshold-label-0')),
-    );
-    expect(
-      ((label.textSpan as TextSpan).children!.single.style!).color,
-      AppColors.error,
-    );
+    for (final label in ['阶段名称', '阶段类型', '合格分数线 (%)']) {
+      final text = tester.widget<Text>(find.text('$label *'));
+      expect(
+        ((text.textSpan as TextSpan).children!.single.style!).color,
+        AppColors.error,
+      );
+    }
     expect(
       find.byKey(const Key('job-publish-stage-threshold-slider-0')),
       findsOneWidget,

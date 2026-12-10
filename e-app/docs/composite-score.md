@@ -56,7 +56,7 @@
 - 后端：`mvn -q -pl ruoyi-system -am "-Dtest=JobPassScoreSupportTest,JobStageDecisionServiceTest,EnterpriseJobWorkflowInstanceTest" "-Dsurefire.failIfNoSpecifiedTests=false" test` 通过；面试排期、笔试终判回归通过。
 - Flutter：`job_publish_workflow_test.dart`、`job_exam_invite_page_test.dart`、`job_composite_score_test.dart`、`job_candidates_screening_test.dart` 共 46 项通过；`talent_interview_invite_sheet_test.dart` 26 项通过。
 - 静态检查：本轮修改的 Dart 文件 `flutter analyze` 无 error/warning。
-- 构建：后端 JAR 148,472,568 bytes，SHA-256 `A6A2EF3DCB26391189E5E7E2D9528942E3AA6028D92A7787BBBF7141715D8C8C`（2026-12-10 17:53）；Release APK 114,217,727 bytes（108.9MB，18:34），SHA-256 `FDDC58C37F1ADA14162B15973D6038EF00E7E783E2A59274D42B3FD3CED7241F`，已安装 `emulator-5554`，根目录交付包同步更新。
+- 构建：后端 JAR 148,472,568 bytes，SHA-256 `A6A2EF3DCB26391189E5E7E2D9528942E3AA6028D92A7787BBBF7141715D8C8C`（2026-12-10 17:53）；Release APK 114,217,727 bytes（108.9MB，19:13），SHA-256 `3E07DA8E971BE89D90CFEF9EC51D23F74F003A266520DACEF3FD33D8474F48BF`，已安装 `emulator-5554`，根目录交付包同步更新。
 - 实机（2026-12-10，旧后端）：高级 Java 开发岗位阶段弹窗只显示百分比输入与滑块，三个流程开关已移除；拖动从 70% 到 38% 时输入框与公式同步更新，取消后未写真实数据；通过分页显示 AI 30%、笔试 70%、面试 70%，候选人卡片显示「已通过 · 30%」「未通过 · 70%」。
 - 待新后端部署后验证：保存阶段时数据库强制 `psg_is_required=1`、跳过配置失效、1–100 通过比例校验，以及历史可选笔试阶段不能再绕过后进入面试。
 - 面试自动判定依赖 `t_int_session.ses_appointment_id -> t_sch_appointment.apt_stage_id`；无预约或阶段为空的历史会话只保留 AI 报告，不自动淘汰。
