@@ -45,6 +45,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                s.ses_status          as status,
                s.ses_mode            as mode,
                s.ses_position_id     as positionId,
+               s.ses_candidate_id    as candidateId,
+               s.ses_appointment_id  as appointmentId,
+               a.apt_stage_id        as stageId,
+               coalesce(a.apt_stage_name, psg.psg_name) as stageName,
+               psg.psg_type          as stageType,
                p.pos_company_id      as companyId,
                p.pos_title           as positionTitle,
                cast(p.pos_jd_json as char) as positionJd,
@@ -54,6 +59,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                s.ses_report_retry    as reportRetry
         from t_int_session s
         left join t_pos p on p.pos_id = s.ses_position_id
+        left join t_sch_appointment a on a.apt_id = s.ses_appointment_id
+        left join t_process_stage psg on psg.psg_id = a.apt_stage_id
         left join t_int_meeting_state m on m.mst_session_id = s.ses_id
         where s.ses_id = #{sessionId}
     </select>

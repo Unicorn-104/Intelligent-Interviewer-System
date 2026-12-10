@@ -9,85 +9,203 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/job_detail_fixture.dart';
 
-Map<String, dynamic> _scoreResult() => {
-  'resultId': 11,
-  'aiScore': 82,
-  'finalScore': 85.1,
-  'scoreCompletedParts': 4,
-  'scoreTotalParts': 5,
-  'completedWeight': 70,
-  'weightedScore': 59.6,
-  'scoreSummary': [
-    {
-      'category': 'ai',
-      'label': 'AI 评分',
-      'score': 82,
-      'completed': 1,
-      'total': 1,
-    },
-    {
-      'category': 'exam',
-      'label': '笔试',
-      'score': 86,
-      'completed': 2,
-      'total': 2,
-    },
-    {
-      'category': 'interview',
-      'label': '面试',
-      'score': 89,
-      'completed': 1,
-      'total': 2,
-    },
-  ],
-  'scoreBreakdown': [
-    {
-      'key': 'ai',
-      'name': 'AI 初筛',
-      'categoryLabel': 'AI',
-      'weight': 30,
-      'score': 82,
-      'weighted': 24.6,
-      'completed': true,
-    },
-    {
-      'key': 'stage:11',
-      'name': '在线笔试（一）',
-      'categoryLabel': '笔试',
-      'weight': 10,
-      'score': 88,
-      'weighted': 8.8,
-      'completed': true,
-    },
-    {
-      'key': 'stage:12',
-      'name': '在线笔试（二）',
-      'categoryLabel': '笔试',
-      'weight': 10,
-      'score': 84,
-      'weighted': 8.4,
-      'completed': true,
-    },
-    {
-      'key': 'stage:13',
-      'name': 'AI技术面试',
-      'categoryLabel': '面试',
-      'weight': 20,
-      'score': 89,
-      'weighted': 17.8,
-      'completed': true,
-    },
-    {
-      'key': 'stage:14',
-      'name': 'HR综合面试',
-      'categoryLabel': '面试',
-      'weight': 30,
-      'completed': false,
-    },
-  ],
+Map<String, dynamic> _stage({
+  required String key,
+  required String name,
+  required String category,
+  required String categoryLabel,
+  required int? stageId,
+  double? score,
+  required double passScore,
+  required String status,
+  bool completed = true,
+}) => {
+  'key': key,
+  'name': name,
+  'category': category,
+  'categoryLabel': categoryLabel,
+  'stageId': stageId,
+  'type': category == 'exam'
+      ? 1
+      : category == 'interview'
+      ? 2
+      : 0,
+  'score': score,
+  'passScore': passScore,
+  'completed': completed,
+  'passed': status == 'PASSED',
+  'status': status,
 };
 
-class _WeightSource extends JobDetailDataSource {
+Map<String, dynamic> _progressResult() => {
+  'resultId': 11,
+  'aiScore': 82,
+  'scoreProgress': {
+    'ai': _stage(
+      key: 'ai',
+      name: 'AI初筛',
+      category: 'ai',
+      categoryLabel: 'AI评分',
+      stageId: null,
+      score: 82,
+      passScore: 30,
+      status: 'PASSED',
+    ),
+    'rows': [
+      _stage(
+        key: 'ai',
+        name: 'AI初筛',
+        category: 'ai',
+        categoryLabel: 'AI评分',
+        stageId: null,
+        score: 82,
+        passScore: 30,
+        status: 'PASSED',
+      ),
+      _stage(
+        key: 'stage:11',
+        name: '在线笔试（一）',
+        category: 'exam',
+        categoryLabel: '笔试',
+        stageId: 11,
+        score: 88,
+        passScore: 60,
+        status: 'PASSED',
+      ),
+      _stage(
+        key: 'stage:12',
+        name: '在线笔试（二）',
+        category: 'exam',
+        categoryLabel: '笔试',
+        stageId: 12,
+        score: 84,
+        passScore: 60,
+        status: 'PASSED',
+      ),
+      _stage(
+        key: 'stage:13',
+        name: 'AI技术面试',
+        category: 'interview',
+        categoryLabel: '面试',
+        stageId: 13,
+        score: 89,
+        passScore: 60,
+        status: 'PASSED',
+      ),
+      _stage(
+        key: 'stage:14',
+        name: 'HR综合面试',
+        category: 'interview',
+        categoryLabel: '面试',
+        stageId: 14,
+        passScore: 60,
+        status: 'PENDING',
+        completed: false,
+      ),
+    ],
+    'stages': [
+      _stage(
+        key: 'stage:11',
+        name: '在线笔试（一）',
+        category: 'exam',
+        categoryLabel: '笔试',
+        stageId: 11,
+        score: 88,
+        passScore: 60,
+        status: 'PASSED',
+      ),
+      _stage(
+        key: 'stage:12',
+        name: '在线笔试（二）',
+        category: 'exam',
+        categoryLabel: '笔试',
+        stageId: 12,
+        score: 84,
+        passScore: 60,
+        status: 'PASSED',
+      ),
+      _stage(
+        key: 'stage:13',
+        name: 'AI技术面试',
+        category: 'interview',
+        categoryLabel: '面试',
+        stageId: 13,
+        score: 89,
+        passScore: 60,
+        status: 'PASSED',
+      ),
+      _stage(
+        key: 'stage:14',
+        name: 'HR综合面试',
+        category: 'interview',
+        categoryLabel: '面试',
+        stageId: 14,
+        passScore: 60,
+        status: 'PENDING',
+        completed: false,
+      ),
+    ],
+    'categories': [
+      {
+        'category': 'ai',
+        'label': 'AI评分',
+        'score': 82,
+        'passScore': 30,
+        'completed': 1,
+        'total': 1,
+        'passed': true,
+      },
+      {
+        'category': 'exam',
+        'label': '笔试',
+        'score': 86,
+        'passScore': 60,
+        'completed': 2,
+        'total': 2,
+        'passed': true,
+      },
+      {
+        'category': 'interview',
+        'label': '面试',
+        'score': 89,
+        'passScore': 60,
+        'completed': 1,
+        'total': 2,
+        'passed': true,
+      },
+    ],
+    'latest': _stage(
+      key: 'stage:13',
+      name: 'AI技术面试',
+      category: 'interview',
+      categoryLabel: '面试',
+      stageId: 13,
+      score: 89,
+      passScore: 60,
+      status: 'PASSED',
+    ),
+    'active': _stage(
+      key: 'stage:14',
+      name: 'HR综合面试',
+      category: 'interview',
+      categoryLabel: '面试',
+      stageId: 14,
+      passScore: 60,
+      status: 'PENDING',
+      completed: false,
+    ),
+    'eliminated': false,
+    'eliminatedStage': '',
+    'passedCount': 4,
+    'totalStages': 5,
+    'currentScore': 89,
+    'currentPassScore': 60,
+    'currentStatus': 'PASSED',
+    'currentStageName': 'AI技术面试',
+  },
+};
+
+class _PassScoreSource extends JobDetailDataSource {
   int saves = 0;
   List<Map<String, Object?>> saved = [];
 
@@ -99,7 +217,7 @@ class _WeightSource extends JobDetailDataSource {
         'name': 'AI 初筛',
         'category': 'ai',
         'categoryLabel': 'AI 评分',
-        'weight': 30,
+        'passScore': 30,
         'stageId': null,
       },
       {
@@ -107,7 +225,7 @@ class _WeightSource extends JobDetailDataSource {
         'name': '在线笔试（一）',
         'category': 'exam',
         'categoryLabel': '笔试',
-        'weight': 10,
+        'passScore': 60,
         'stageId': 11,
       },
       {
@@ -115,7 +233,7 @@ class _WeightSource extends JobDetailDataSource {
         'name': '在线笔试（二）',
         'category': 'exam',
         'categoryLabel': '笔试',
-        'weight': 10,
+        'passScore': 60,
         'stageId': 12,
       },
       {
@@ -123,7 +241,7 @@ class _WeightSource extends JobDetailDataSource {
         'name': 'AI技术面试',
         'category': 'interview',
         'categoryLabel': '面试',
-        'weight': 20,
+        'passScore': 60,
         'stageId': 13,
       },
       {
@@ -131,7 +249,7 @@ class _WeightSource extends JobDetailDataSource {
         'name': 'HR综合面试',
         'category': 'interview',
         'categoryLabel': '面试',
-        'weight': 30,
+        'passScore': 60,
         'stageId': 14,
       },
     ],
@@ -165,17 +283,18 @@ class _MissingTableSource extends JobDetailDataSource {
 }
 
 void main() {
-  test('多轮阶段综合分模型保留完成进度与分类次数', () {
-    final score = JobCompositeScore.fromCandidate(_scoreResult());
-    expect(score.finalScore, 85.1);
-    expect(score.progressLabel, '4/5 项');
-    expect(score.formulaLabel, '59.6 ÷ 70% = 85.1');
-    expect(score.categories[1].countLabel, '2次');
-    expect(score.categories[2].countLabel, '1/2次');
-    expect(score.breakdown.last.completed, isFalse);
+  test('阶段通过模型保留多轮次数、当前阶段分和独立通过分', () {
+    final progress = JobStageProgress.fromCandidate(_progressResult());
+    expect(progress.currentScore, 89);
+    expect(progress.currentPassScore, 60);
+    expect(progress.progressLabel, '4/5 阶段通过');
+    expect(progress.categories[1].countLabel, '2次');
+    expect(progress.categories[2].countLabel, '1/2次');
+    expect(progress.rows.last.pending, isTrue);
+    expect(progress.eliminated, isFalse);
   });
 
-  testWidgets('求职者卡片展示综合分、多轮次数与成绩明细', (tester) async {
+  testWidgets('求职者卡片展示当前阶段得分、通过状态与阶段构成', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -186,7 +305,7 @@ void main() {
         home: JobDetailPage(
           job: const {'posId': 1},
           initialTab: 1,
-          source: DetailFakeSource(scoreResult: [_scoreResult()]),
+          source: DetailFakeSource(scoreResult: [_progressResult()]),
         ),
       ),
     );
@@ -196,11 +315,11 @@ void main() {
 
     final card = find.byKey(const ValueKey('job-candidate-11'));
     expect(
-      find.descendant(of: card, matching: find.text('85.1')),
-      findsOneWidget,
+      find.descendant(of: card, matching: find.text('89')),
+      findsWidgets,
     );
     expect(
-      find.descendant(of: card, matching: find.text('4/5 项')),
+      find.descendant(of: card, matching: find.text('4/5 阶段通过')),
       findsOneWidget,
     );
     expect(
@@ -218,15 +337,14 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('job-score-panel-11')));
     await tester.pumpAndSettle();
-    expect(find.text('成绩构成'), findsWidgets);
-    expect(find.text('59.6 ÷ 70% = 85.1'), findsOneWidget);
+    expect(find.text('阶段通过情况'), findsWidgets);
+    expect(find.text('每个阶段满分 100 分，达到通过分进入下一阶段，未达到自动淘汰。'), findsOneWidget);
     expect(find.text('HR综合面试'), findsWidgets);
-    expect(find.text('待完成'), findsOneWidget);
     await tester.tap(find.byKey(const Key('score-breakdown-ok')));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('多阶段成绩卡在320dp双倍字号下不溢出', (tester) async {
+  testWidgets('阶段成绩卡在320dp双倍字号下不溢出', (tester) async {
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -242,7 +360,7 @@ void main() {
         home: JobDetailPage(
           job: const {'posId': 1},
           initialTab: 1,
-          source: DetailFakeSource(scoreResult: [_scoreResult()]),
+          source: DetailFakeSource(scoreResult: [_progressResult()]),
         ),
       ),
     );
@@ -253,12 +371,12 @@ void main() {
     expect(find.byKey(const ValueKey('job-score-panel-11')), findsOneWidget);
   });
 
-  testWidgets('权重页按阶段分组，合计不为100时禁止保存', (tester) async {
+  testWidgets('通过分页按阶段分组，各项独立可保存', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final source = _WeightSource();
+    final source = _PassScoreSource();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -266,39 +384,41 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('合计 100%'), findsOneWidget);
-    expect(find.text('2 个阶段'), findsWidgets);
+    expect(find.text('通过分设置'), findsOneWidget);
+    expect(find.text('各阶段独立通过分'), findsOneWidget);
+    expect(find.text('当前流程共 5 个判定项'), findsOneWidget);
     expect(find.text('AI 初筛'), findsOneWidget);
     expect(find.text('HR综合面试'), findsOneWidget);
+    expect(find.text('60 分'), findsWidgets);
 
     tester
         .widget<Slider>(
           find.byKey(const ValueKey('score-weight-slider-stage:14')),
         )
-        .onChanged!(10);
+        .onChanged!(80);
     await tester.pump();
-    expect(find.text('合计 80%'), findsOneWidget);
+    expect(find.text('80 分'), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('score-weight-save')))
           .onPressed,
-      isNull,
+      isNotNull,
     );
 
     await tester.tap(find.byKey(const Key('score-weight-default')));
     await tester.pump();
-    expect(find.text('合计 100%'), findsOneWidget);
+    expect(find.text('60 分'), findsWidgets);
     await tester.tap(find.byKey(const Key('score-weight-save')));
     await tester.pumpAndSettle();
     expect(source.saves, 1);
     expect(source.saved.length, 5);
     expect(
-      source.saved.firstWhere((item) => item['key'] == 'stage:14')['weight'],
-      30,
+      source.saved.firstWhere((item) => item['key'] == 'stage:14')['passScore'],
+      60,
     );
   });
 
-  testWidgets('旧后端缺少权重接口时给出可执行的版本提示', (tester) async {
+  testWidgets('旧后端缺少通过分接口时给出可执行的版本提示', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -306,8 +426,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('权重加载失败'), findsOneWidget);
-    expect(find.text('服务器尚未部署综合分权重接口，请先更新后端'), findsOneWidget);
+    expect(find.text('通过分加载失败'), findsOneWidget);
+    expect(find.text('服务器尚未部署阶段通过分接口，请先更新后端'), findsOneWidget);
     expect(find.textContaining('No static resource'), findsNothing);
   });
 
@@ -319,7 +439,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('数据库尚未执行综合分权重迁移，请先执行迁移脚本'), findsOneWidget);
+    expect(find.text('数据库尚未执行阶段通过分配置迁移，请先执行迁移脚本'), findsOneWidget);
     expect(find.textContaining("doesn't exist"), findsNothing);
   });
 }

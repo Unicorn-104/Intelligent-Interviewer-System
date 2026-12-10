@@ -6,8 +6,8 @@ import '../models/job_score_models.dart';
 Future<void> showJobScoreBreakdownSheet(
   BuildContext context, {
   required String candidateName,
-  required JobCompositeScore score,
-  VoidCallback? onAdjustWeight,
+  required JobStageProgress progress,
+  VoidCallback? onAdjustPassScore,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
@@ -17,24 +17,24 @@ Future<void> showJobScoreBreakdownSheet(
   ),
   builder: (context) => FractionallySizedBox(
     heightFactor: .84,
-    child: _ScoreBreakdownSheet(
+    child: _StageProgressSheet(
       candidateName: candidateName,
-      score: score,
-      onAdjustWeight: onAdjustWeight,
+      progress: progress,
+      onAdjustPassScore: onAdjustPassScore,
     ),
   ),
 );
 
-class _ScoreBreakdownSheet extends StatelessWidget {
-  const _ScoreBreakdownSheet({
+class _StageProgressSheet extends StatelessWidget {
+  const _StageProgressSheet({
     required this.candidateName,
-    required this.score,
-    this.onAdjustWeight,
+    required this.progress,
+    this.onAdjustPassScore,
   });
 
   final String candidateName;
-  final JobCompositeScore score;
-  final VoidCallback? onAdjustWeight;
+  final JobStageProgress progress;
+  final VoidCallback? onAdjustPassScore;
 
   Color _color(String category) => switch (category) {
     'ai' => AppColors.interactive,
@@ -49,15 +49,6 @@ class _ScoreBreakdownSheet extends StatelessWidget {
     'interview' => Icons.forum_outlined,
     _ => Icons.build_outlined,
   };
-
-  String _categoryOf(JobScoreBreakdownItem item) => item.key == 'ai'
-      ? 'ai'
-      : switch (item.categoryLabel) {
-          '笔试' => 'exam',
-          '面试' => 'interview',
-          '实操' => 'practice',
-          _ => 'stage',
-        };
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -78,13 +69,13 @@ class _ScoreBreakdownSheet extends StatelessWidget {
           child: Row(
             children: [
               const Text(
-                '成绩构成',
+                '阶段通过情况',
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
               ),
               const Spacer(),
               Flexible(
                 child: Text(
-                  '$candidateName · ${score.completedParts}/${score.totalParts} 项已完成',
+                  '$candidateName · ${progress.progressLabel}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -107,7 +98,7 @@ class _ScoreBreakdownSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                score.finalScore?.toStringAsFixed(1) ?? '—',
+                progress.currentScore?.toStringAsFixed(1) ?? '—',
                 style: const TextStyle(
                   fontSize: 37,
                   height: 1,
@@ -116,18 +107,18 @@ class _ScoreBreakdownSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 3),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
-                  '综合分',
-                  style: TextStyle(
+                  '${progress.currentStageName} · 通过分 ${progress.currentPassScore?.toStringAsFixed(0) ?? '—'}',
+                  style: const TextStyle(
                     fontSize: 13,
                     color: AppColors.textSecondary,
                   ),
                 ),
               ),
               const SizedBox(width: 10),
-              if (score.completedWeight > 0 && score.completedWeight < 99.9)
+              if (progress.eliminated)
                 Container(
                   margin: const EdgeInsets.only(bottom: 2),
                   padding: const EdgeInsets.symmetric(
@@ -135,14 +126,14 @@ class _ScoreBreakdownSheet extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
+                    color: const Color(0xFFFEE2E2),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '按 ${score.completedWeight.toStringAsFixed(0)}% 权重折算',
+                    progress.eliminationLabel,
                     style: const TextStyle(
                       fontSize: 11.5,
-                      color: AppColors.interactive,
+                      color: Color(0xFFDC2626),
                     ),
                   ),
                 ),
@@ -169,7 +160,7 @@ class _ScoreBreakdownSheet extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: Text(
-                  '权重',
+                  '通过分',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -180,7 +171,7 @@ class _ScoreBreakdownSheet extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: Text(
-                  '加权',
+                  '结果',
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     fontSize: 12,
@@ -196,8 +187,8 @@ class _ScoreBreakdownSheet extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             children: [
-              for (final item in score.breakdown) _row(item, _categoryOf(item)),
-              if (score.breakdown.isEmpty)
+              for (final item in progress.rows) _row(item),
+              if (progress.rows.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 28),
                   child: Text(
@@ -209,7 +200,7 @@ class _ScoreBreakdownSheet extends StatelessWidget {
             ],
           ),
         ),
-        _formula(),
+        _notice(),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
           child: Row(
@@ -219,13 +210,13 @@ class _ScoreBreakdownSheet extends StatelessWidget {
                   height: 46,
                   child: OutlinedButton(
                     key: const Key('score-breakdown-adjust'),
-                    onPressed: onAdjustWeight == null
+                    onPressed: onAdjustPassScore == null
                         ? null
                         : () {
                             Navigator.of(context).pop();
-                            onAdjustWeight!();
+                            onAdjustPassScore!();
                           },
-                    child: const Text('调整权重'),
+                    child: const Text('调整通过分'),
                   ),
                 ),
               ),
@@ -247,8 +238,13 @@ class _ScoreBreakdownSheet extends StatelessWidget {
     ),
   );
 
-  Widget _row(JobScoreBreakdownItem item, String category) {
-    final color = _color(category);
+  Widget _row(JobStageScoreRow item) {
+    final color = _color(item.category);
+    final resultColor = item.failed
+        ? const Color(0xFFDC2626)
+        : item.passed
+        ? AppColors.success
+        : AppColors.textMuted;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 11),
       decoration: BoxDecoration(
@@ -269,7 +265,7 @@ class _ScoreBreakdownSheet extends StatelessWidget {
               borderRadius: BorderRadius.circular(7),
             ),
             child: Icon(
-              _icon(category),
+              _icon(item.category),
               size: 16,
               color: item.completed ? color : AppColors.textMuted,
             ),
@@ -290,7 +286,7 @@ class _ScoreBreakdownSheet extends StatelessWidget {
           Expanded(
             flex: 2,
             child: Text(
-              item.completed ? item.score?.toStringAsFixed(0) ?? '—' : '待完成',
+              item.scoreLabel,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: item.completed ? 16 : 12,
@@ -302,25 +298,23 @@ class _ScoreBreakdownSheet extends StatelessWidget {
           Expanded(
             flex: 2,
             child: Text(
-              '${item.weight.toStringAsFixed(0)}%',
+              '${item.passScore.toStringAsFixed(0)} 分',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 14,
-                color: item.completed
-                    ? AppColors.textSecondary
-                    : AppColors.textMuted,
+                color: AppColors.textSecondary,
               ),
             ),
           ),
           Expanded(
             flex: 2,
             child: Text(
-              item.completed ? item.weighted?.toStringAsFixed(1) ?? '—' : '—',
+              item.statusLabel,
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: item.completed ? AppColors.ink : AppColors.textMuted,
+                color: resultColor,
               ),
             ),
           ),
@@ -329,34 +323,23 @@ class _ScoreBreakdownSheet extends StatelessWidget {
     );
   }
 
-  Widget _formula() => Container(
+  Widget _notice() => Container(
     margin: const EdgeInsets.symmetric(horizontal: 20),
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(
       color: AppColors.primarySoft.withValues(alpha: .55),
       borderRadius: BorderRadius.circular(12),
     ),
-    child: Column(
+    child: const Column(
       children: [
         Text(
-          '已计入权重 ${score.completedWeight.toStringAsFixed(0)}%，加权分 ${score.weightedScore.toStringAsFixed(1)}',
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          '每个阶段满分 100 分，达到通过分进入下一阶段，未达到自动淘汰。',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
-        if (score.formulaLabel.isNotEmpty) ...[
-          const SizedBox(height: 3),
-          Text(
-            score.formulaLabel,
-            key: const Key('score-breakdown-formula'),
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: AppColors.interactive,
-            ),
-          ),
-        ],
-        const SizedBox(height: 2),
-        const Text(
-          '未完成阶段不按 0 分计算，完成后自动更新',
+        SizedBox(height: 2),
+        Text(
+          'AI 初筛、笔试、面试各自独立判定，不再加权折算。',
           style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
         ),
       ],

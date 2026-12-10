@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.enterprise.service.JobStageDecisionService;
 import com.ruoyi.system.config.InterviewReportProperties;
 import com.ruoyi.system.domain.ModelProvider;
 import com.ruoyi.system.mapper.InterviewReportMapper;
@@ -101,6 +102,9 @@ public class InterviewReportGenerator
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JobStageDecisionService stageDecisionService;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -236,7 +240,31 @@ public class InterviewReportGenerator
             // 唯一键冲突说明另一个线程已写入同一场次的评估行，仍视为成功
             reportMapper.markReportSuccess(sessionId);
         }
+        applyStageDecision(source, parsed);
         log.info("面试报告生成成功，sessionId={}", sessionId);
+    }
+
+    /** 报告落库后按岗位面试通过分自动判定；失败只记录日志，不回滚已生成的报告。 */
+    private void applyStageDecision(Map<String, Object> source, Map<String, Object> parsed)
+    {
+        if (source == null || parsed == null) return;
+        Long candidateId = asLong(source.get("candidateId"));
+        Long positionId = asLong(source.get("positionId"));
+        Long stageId = asLong(source.get("stageId"));
+        Long appointmentId = asLong(source.get("appointmentId"));
+        Double overallScore = asDouble(parsed.get("overallScore"));
+        if (candidateId == null || positionId == null || stageId == null || overallScore == null) return;
+        try
+        {
+            stageDecisionService.applyInterviewResult(candidateId, positionId, stageId,
+                    source.get("stageName") == null ? null : String.valueOf(source.get("stageName")),
+                    asInt(source.get("stageType")), appointmentId, overallScore, null);
+        }
+        catch (RuntimeException error)
+        {
+            log.warn("面试报告已生成，但阶段通过分判定失败，sessionId={}，stageId={}",
+                    source.get("sessionId"), stageId, error);
+        }
     }
 
     private String extractFacts(String text, ModelProvider provider) throws Exception
@@ -641,6 +669,19 @@ public class InterviewReportGenerator
     private static Long asLong(Object value)
     {
         return value == null ? null : Long.valueOf(String.valueOf(value));
+    }
+
+    private static Double asDouble(Object value)
+    {
+        if (value == null) return null;
+        try
+        {
+            return Double.valueOf(String.valueOf(value));
+        }
+        catch (NumberFormatException ignored)
+        {
+            return null;
+        }
     }
 
     /** 业务失败码，贯通生成流程而不泄露上游异常文本 */

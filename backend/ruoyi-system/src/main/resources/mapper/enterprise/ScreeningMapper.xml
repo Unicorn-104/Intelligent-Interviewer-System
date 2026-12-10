@@ -110,6 +110,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select distinct t.tal_id as resultId, t.tal_matched_score as totalScore, t.tal_status as status,
                a.app_id as applicationId,
                a.app_status as applicationStatus,
+               a.end_reason as endReason,
+               a.end_remark as endRemark,
                u.nick_name as name, u.phonenumber as phone,
                (select group_concat(skl_name separator ',')
                 from t_res_skill s where s.skl_resume_id = t.tal_resume_id) as skills,
@@ -153,7 +155,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectPositionScoreStages" resultType="java.util.LinkedHashMap">
         select psg.psg_id as stageId, psg.psg_name as name, psg.psg_type as type,
-               psg.psg_sort_order as sortOrder
+               psg.psg_sort_order as sortOrder, psg.psg_pass_threshold as passThreshold
         from t_pos p
         join t_process_stage psg on psg.psg_template_id = p.pos_process_template_id
         where p.pos_id = #{positionId}

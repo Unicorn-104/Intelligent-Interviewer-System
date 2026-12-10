@@ -18,7 +18,7 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.enterprise.mapper.EnterpriseJdMapper;
-import com.ruoyi.enterprise.util.JobScoreWeightSupport;
+import com.ruoyi.enterprise.util.JobPassScoreSupport;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.EnterpriseJobMapper;
 import com.ruoyi.system.service.IEnterpriseJobService;
@@ -646,8 +646,8 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         Map<String, Object> stored = jobMapper.selectScoreWeightConfig(posId);
         String storedJson = stored == null || stored.get("configJson") == null
                 ? null : String.valueOf(stored.get("configJson"));
-        List<JobScoreWeightSupport.Item> items = JobScoreWeightSupport.resolveItems(stages, storedJson);
-        return scoreWeightResult(items, !JobScoreWeightSupport.parseStored(storedJson).isEmpty());
+        List<JobPassScoreSupport.Item> items = JobPassScoreSupport.resolveItems(stages, storedJson);
+        return scoreWeightResult(items, !JobPassScoreSupport.parseStored(storedJson).isEmpty());
     }
 
     @Override
@@ -660,22 +660,22 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             throw new ServiceException("岗位不存在或无权访问");
         }
         List<Map<String, Object>> stages = jobMapper.selectJobStages(posId);
-        List<JobScoreWeightSupport.Item> current = JobScoreWeightSupport.defaultItems(stages);
+        List<JobPassScoreSupport.Item> current = JobPassScoreSupport.defaultItems(stages);
         Object rawItems = body == null ? null : body.get("items");
         List<?> submitted = rawItems instanceof List<?> list ? list : null;
-        List<JobScoreWeightSupport.Item> saved = JobScoreWeightSupport.applySubmittedWeights(current, submitted);
-        jobMapper.upsertScoreWeightConfig(posId, JobScoreWeightSupport.toJson(saved), userId);
+        List<JobPassScoreSupport.Item> saved = JobPassScoreSupport.applySubmittedPassScores(current, submitted);
+        jobMapper.upsertScoreWeightConfig(posId, JobPassScoreSupport.toJson(saved), userId);
         return scoreWeightResult(saved, true);
     }
 
-    private Map<String, Object> scoreWeightResult(List<JobScoreWeightSupport.Item> items, boolean configured)
+    private Map<String, Object> scoreWeightResult(List<JobPassScoreSupport.Item> items, boolean configured)
     {
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (JobScoreWeightSupport.Item item : items) rows.add(item.toMap());
+        for (JobPassScoreSupport.Item item : items) rows.add(item.toMap());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("items", rows);
         result.put("stageCount", Math.max(0, rows.size() - 1));
-        result.put("totalWeight", JobScoreWeightSupport.totalWeight(items));
+        result.put("maxScore", JobPassScoreSupport.MAX_SCORE);
         result.put("configured", configured);
         return result;
     }

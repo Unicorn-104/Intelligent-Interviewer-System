@@ -1,178 +1,252 @@
 import 'job_detail_view_data.dart';
 
-/// 成绩构成中的单个分类（AI 评分 / 笔试 / 面试 / 实操）。
-class JobScoreCategory {
-  const JobScoreCategory({
+/// 单个阶段的得分、通过分与通过状态。
+class JobStageScoreRow {
+  const JobStageScoreRow({
+    required this.key,
+    required this.name,
+    required this.category,
+    required this.categoryLabel,
+    this.stageId,
+    this.type = 0,
+    this.score,
+    this.passScore = 0,
+    this.completed = false,
+    this.passed = false,
+    this.status = 'PENDING',
+  });
+
+  factory JobStageScoreRow.fromJson(Map<String, dynamic> json) =>
+      JobStageScoreRow(
+        key: '${json['key'] ?? ''}',
+        name: jobValue(json['name'], fallback: '评分阶段'),
+        category: '${json['category'] ?? ''}',
+        categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
+        stageId: jobPositiveId(json['stageId']),
+        type: int.tryParse('${json['type'] ?? 0}') ?? 0,
+        score: jobScore(json['score']),
+        passScore: jobScore(json['passScore']) ?? 0,
+        completed: json['completed'] == true || json['score'] != null,
+        passed: json['passed'] == true,
+        status: '${json['status'] ?? 'PENDING'}',
+      );
+
+  final String key;
+  final String name;
+  final String category;
+  final String categoryLabel;
+  final int? stageId;
+  final int type;
+  final num? score;
+  final num passScore;
+  final bool completed;
+  final bool passed;
+  final String status;
+
+  bool get failed => status == 'FAILED';
+  bool get pending => score == null;
+
+  String get statusLabel => switch (status) {
+    'PASSED' => '已通过',
+    'FAILED' => '未通过',
+    _ => '待进行',
+  };
+
+  String get scoreLabel =>
+      score == null ? '待评分' : score!.toStringAsFixed(score == score!.roundToDouble() ? 0 : 1);
+}
+
+/// 同一类阶段（AI/笔试/面试/实操）的聚合，score 取最近一次已出分记录。
+class JobStageCategory {
+  const JobStageCategory({
     required this.category,
     required this.label,
     this.score,
+    this.passScore = 0,
     this.completed = 0,
     this.total = 0,
+    this.passed = false,
   });
 
-  factory JobScoreCategory.fromJson(Map<String, dynamic> json) =>
-      JobScoreCategory(
+  factory JobStageCategory.fromJson(Map<String, dynamic> json) =>
+      JobStageCategory(
         category: '${json['category'] ?? ''}',
-        label: jobValue(json['label'], fallback: '成绩'),
+        label: jobValue(json['label'], fallback: '阶段'),
         score: jobScore(json['score']),
+        passScore: jobScore(json['passScore']) ?? 0,
         completed: int.tryParse('${json['completed'] ?? 0}') ?? 0,
         total: int.tryParse('${json['total'] ?? 0}') ?? 0,
+        passed: json['passed'] == true,
       );
 
   final String category;
   final String label;
   final num? score;
+  final num passScore;
   final int completed;
   final int total;
+  final bool passed;
 
-  bool get pending => completed == 0;
+  bool get pending => score == null;
   bool get multiRound => total > 1;
+
   String get countLabel {
     if (!multiRound) return pending ? '待完成' : '';
     if (pending) return '0/$total次待完成';
     if (completed >= total) return '$total次';
     return '$completed/$total次';
   }
+
+  String get statusLabel => pending
+      ? '待评分'
+      : passed
+      ? '已通过'
+      : '未通过';
 }
 
-/// 单个流程阶段的成绩与权重。
-class JobScoreBreakdownItem {
-  const JobScoreBreakdownItem({
-    required this.key,
-    required this.name,
-    required this.categoryLabel,
-    required this.weight,
-    required this.completed,
-    this.score,
-    this.weighted,
-  });
-
-  factory JobScoreBreakdownItem.fromJson(Map<String, dynamic> json) =>
-      JobScoreBreakdownItem(
-        key: '${json['key'] ?? ''}',
-        name: jobValue(json['name'], fallback: '评分阶段'),
-        categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
-        weight: jobScore(json['weight']) ?? 0,
-        completed: json['completed'] == true,
-        score: jobScore(json['score']),
-        weighted: jobScore(json['weighted']),
-      );
-
-  final String key;
-  final String name;
-  final String categoryLabel;
-  final num weight;
-  final bool completed;
-  final num? score;
-  final num? weighted;
-}
-
-/// 综合分与构成，未完成阶段按已完成权重重新归一。
-class JobCompositeScore {
-  const JobCompositeScore({
-    required this.finalScore,
-    required this.completedParts,
-    required this.totalParts,
-    required this.completedWeight,
-    required this.weightedScore,
+/// 岗位阶段通过进度：每阶段独立对照通过分，不再计算综合加权分。
+class JobStageProgress {
+  const JobStageProgress({
+    required this.ai,
+    required this.stages,
+    required this.rows,
     required this.categories,
-    required this.breakdown,
+    required this.latest,
+    required this.active,
+    required this.eliminated,
+    required this.eliminatedStage,
+    required this.passedCount,
+    required this.totalStages,
+    required this.currentScore,
+    required this.currentPassScore,
+    required this.currentStatus,
+    required this.currentStageName,
   });
 
-  factory JobCompositeScore.fromCandidate(Map<String, dynamic> candidate) {
-    final aiScore = jobScore(candidate['aiScore']);
-    final rawSummary = candidate['scoreSummary'];
-    final rawBreakdown = candidate['scoreBreakdown'];
-    var categories = rawSummary is List
-        ? rawSummary
-              .whereType<Map>()
-              .map(
-                (row) =>
-                    JobScoreCategory.fromJson(Map<String, dynamic>.from(row)),
-              )
-              .toList(growable: false)
-        : const <JobScoreCategory>[];
-    // 旧后端/仅 AI 初筛：至少展示 AI 一项，避免成绩构成整块消失
-    if (categories.isEmpty && aiScore != null) {
-      categories = [
-        JobScoreCategory(
-          category: 'ai',
-          label: 'AI 评分',
-          score: aiScore,
-          completed: 1,
-          total: 1,
+  factory JobStageProgress.fromCandidate(Map<String, dynamic> candidate) {
+    final raw = candidate['scoreProgress'];
+    if (raw is Map) {
+      final json = Map<String, dynamic>.from(raw);
+      final rows = _rows(json['rows']);
+      final stages = _rows(json['stages']);
+      final aiJson = json['ai'] is Map
+          ? Map<String, dynamic>.from(json['ai'] as Map)
+          : null;
+      return JobStageProgress(
+        ai: aiJson == null ? null : JobStageScoreRow.fromJson(aiJson),
+        stages: stages,
+        rows: rows,
+        categories: _categories(json['categories']),
+        latest: _row(json['latest']),
+        active: _row(json['active']),
+        eliminated: json['eliminated'] == true,
+        eliminatedStage: jobValue(json['eliminatedStage'], fallback: ''),
+        passedCount: int.tryParse('${json['passedCount'] ?? 0}') ?? 0,
+        totalStages: int.tryParse('${json['totalStages'] ?? 0}') ?? rows.length,
+        currentScore: jobScore(json['currentScore']),
+        currentPassScore: jobScore(json['currentPassScore']),
+        currentStatus: '${json['currentStatus'] ?? 'PENDING'}',
+        currentStageName: jobValue(
+          json['currentStageName'],
+          fallback: 'AI初筛',
         ),
-      ];
+      );
     }
-    final breakdown = rawBreakdown is List
-        ? rawBreakdown
-              .whereType<Map>()
-              .map(
-                (row) => JobScoreBreakdownItem.fromJson(
-                  Map<String, dynamic>.from(row),
-                ),
-              )
-              .toList(growable: false)
-        : const <JobScoreBreakdownItem>[];
-    final resolvedBreakdown = breakdown.isEmpty && aiScore != null
-        ? [
-            JobScoreBreakdownItem(
-              key: 'ai',
-              name: 'AI 初筛',
-              categoryLabel: 'AI评分',
-              weight: 100,
-              completed: true,
-              score: aiScore,
-              weighted: aiScore,
-            ),
-          ]
-        : breakdown;
-    final total = int.tryParse('${candidate['scoreTotalParts'] ?? 0}') ?? 0;
-    final completed =
-        int.tryParse('${candidate['scoreCompletedParts'] ?? 0}') ?? 0;
-    final finalScore =
-        jobScore(candidate['finalScore']) ??
-        (resolvedBreakdown.length == 1 ? aiScore : null);
-    final completedWeight =
-        jobScore(candidate['completedWeight']) ??
-        (resolvedBreakdown.isNotEmpty ? 100 : 0);
-    final weightedScore =
-        jobScore(candidate['weightedScore']) ??
-        (resolvedBreakdown.length == 1 ? aiScore ?? 0 : 0);
-    return JobCompositeScore(
-      finalScore: finalScore,
-      completedParts: total > 0
-          ? completed
-          : categories.fold(0, (sum, row) => sum + row.completed),
-      totalParts: total > 0 ? total : categories.length,
-      completedWeight: completedWeight,
-      weightedScore: weightedScore,
-      categories: categories,
-      breakdown: resolvedBreakdown,
+    // 旧后端仅返回 AI 分时保留最基本的通过信息，避免卡片整块消失
+    final aiScore = jobScore(candidate['aiScore']);
+    final pass = jobScore(candidate['threshold']) ?? 30;
+    final ai = JobStageScoreRow(
+      key: 'ai',
+      name: 'AI初筛',
+      category: 'ai',
+      categoryLabel: 'AI评分',
+      score: aiScore,
+      passScore: pass,
+      completed: aiScore != null,
+      passed: aiScore != null && aiScore >= pass,
+      status: aiScore == null
+          ? 'PENDING'
+          : aiScore >= pass
+          ? 'PASSED'
+          : 'FAILED',
+    );
+    return JobStageProgress(
+      ai: ai,
+      stages: const [],
+      rows: [ai],
+      categories: [
+        JobStageCategory(
+          category: 'ai',
+          label: 'AI评分',
+          score: aiScore,
+          passScore: pass,
+          completed: aiScore == null ? 0 : 1,
+          total: 1,
+          passed: ai.passed,
+        ),
+      ],
+      latest: aiScore == null ? null : ai,
+      active: aiScore == null ? ai : null,
+      eliminated: aiScore != null && aiScore < pass,
+      eliminatedStage: aiScore != null && aiScore < pass ? 'AI初筛' : '',
+      passedCount: ai.passed ? 1 : 0,
+      totalStages: 1,
+      currentScore: aiScore,
+      currentPassScore: pass,
+      currentStatus: ai.status,
+      currentStageName: 'AI初筛',
     );
   }
 
-  final num? finalScore;
-  final int completedParts;
-  final int totalParts;
-  final num completedWeight;
-  final num weightedScore;
-  final List<JobScoreCategory> categories;
-  final List<JobScoreBreakdownItem> breakdown;
+  final JobStageScoreRow? ai;
+  final List<JobStageScoreRow> stages;
+  final List<JobStageScoreRow> rows;
+  final List<JobStageCategory> categories;
+  final JobStageScoreRow? latest;
+  final JobStageScoreRow? active;
+  final bool eliminated;
+  final String eliminatedStage;
+  final int passedCount;
+  final int totalStages;
+  final num? currentScore;
+  final num? currentPassScore;
+  final String currentStatus;
+  final String currentStageName;
 
-  bool get hasData => finalScore != null || breakdown.isNotEmpty;
-  bool get complete => totalParts > 0 && completedParts >= totalParts;
+  bool get hasData => rows.isNotEmpty;
+  bool get hasScore => currentScore != null;
+
   String get progressLabel =>
-      totalParts == 0 ? '待配置流程' : '$completedParts/$totalParts 项';
-  String get formulaLabel {
-    if (weightedScore <= 0) return '';
-    if (completedWeight <= 0) return '';
-    if (completedWeight >= 99.9) return '';
-    return '${_trim(weightedScore)} ÷ ${_trim(completedWeight)}% = ${_trim(finalScore ?? 0)}';
+      totalStages == 0 ? '待配置流程' : '$passedCount/$totalStages 阶段通过';
+
+  String get resultLabel => switch (currentStatus) {
+    'PASSED' => '已通过',
+    'FAILED' => '未通过',
+    _ => '待评分',
+  };
+
+  String get eliminationLabel {
+    if (!eliminated) return '';
+    return eliminatedStage.isEmpty ? '已淘汰' : '$eliminatedStage未通过';
   }
 
-  String _trim(num value) {
-    final text = value.toStringAsFixed(1);
-    return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
+  static List<JobStageScoreRow> _rows(Object? raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((row) => JobStageScoreRow.fromJson(Map<String, dynamic>.from(row)))
+        .toList(growable: false);
   }
+
+  static List<JobStageCategory> _categories(Object? raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((row) => JobStageCategory.fromJson(Map<String, dynamic>.from(row)))
+        .toList(growable: false);
+  }
+
+  static JobStageScoreRow? _row(Object? raw) => raw is Map
+      ? JobStageScoreRow.fromJson(Map<String, dynamic>.from(raw))
+      : null;
 }

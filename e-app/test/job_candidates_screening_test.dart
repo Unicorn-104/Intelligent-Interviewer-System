@@ -166,8 +166,8 @@ void main() {
     expect(find.text('#1'), findsNothing);
     expect(tester.getSize(ring).width, 64);
     expect(
-      find.descendant(of: card, matching: find.text('综合分')),
-      findsOneWidget,
+      find.descendant(of: card, matching: find.text('AI评分')),
+      findsWidgets,
     );
     expect(
       find.descendant(of: card, matching: find.byIcon(Icons.edit_outlined)),

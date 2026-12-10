@@ -287,7 +287,7 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  '综合分',
+                  '阶段得分',
                   style: TextStyle(
                     color: AppColors.ink,
                     fontWeight: FontWeight.w700,
@@ -324,7 +324,7 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
           key: const Key('job-score-weight'),
           onPressed: _openWeights,
           icon: const Icon(Icons.tune, size: 17),
-          label: const Text('权重'),
+          label: const Text('通过分'),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             side: BorderSide(
@@ -358,7 +358,7 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [sort, const SizedBox(width: 8), weight]),
+          Wrap(spacing: 8, runSpacing: 8, children: [sort, weight]),
           const SizedBox(height: 8),
           screen,
         ],
@@ -411,7 +411,8 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
     final filtered = ranked.where(_matches).toList()..sort(_compareScore);
     final hasScores = filtered.any(
       (row) =>
-          row.candidate['finalScore'] != null ||
+          row.candidate['scoreProgress'] != null ||
+          row.candidate['currentScore'] != null ||
           row.resultScore != null ||
           row.examScoreRate != null,
     );
@@ -683,20 +684,50 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
   }
 
   Widget _scoring() {
-    final composite = JobCompositeScore.fromCandidate(widget.candidate);
-    final value = composite.finalScore ?? widget.score;
-    final label = composite.finalScore != null
-        ? '综合分'
-        : widget.examScoreRate != null
-        ? '笔试分'
-        : 'AI评分';
-    return _CompositeRing(score: value, label: label);
+    final progress = JobStageProgress.fromCandidate(widget.candidate);
+    final value = progress.currentScore ?? widget.score;
+    final label = progress.latest?.categoryLabel ??
+        (widget.examScoreRate != null ? '笔试分' : 'AI评分');
+    final status = progress.currentStatus;
+    final statusColor = status == 'FAILED'
+        ? const Color(0xFFDC2626)
+        : status == 'PASSED'
+        ? AppColors.success
+        : AppColors.textMuted;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _CompositeRing(
+          score: value,
+          label: label,
+          passScore: progress.currentPassScore,
+        ),
+        const SizedBox(height: 3),
+        Container(
+          key: ValueKey('job-stage-status-$_id'),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: .08),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            progress.eliminated ? '已淘汰' : progress.resultLabel,
+            style: TextStyle(
+              fontSize: 9.5,
+              height: 1.15,
+              color: statusColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _scorePanel() {
-    final composite = JobCompositeScore.fromCandidate(widget.candidate);
-    if (!composite.hasData) return const SizedBox.shrink();
-    final categories = composite.categories;
+    final progress = JobStageProgress.fromCandidate(widget.candidate);
+    if (!progress.hasData) return const SizedBox.shrink();
+    final categories = progress.categories;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Material(
@@ -708,8 +739,8 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
           onTap: () => showJobScoreBreakdownSheet(
             context,
             candidateName: jobValue(widget.candidate['name'], fallback: '候选人'),
-            score: composite,
-            onAdjustWeight: widget.onAdjustWeight,
+            progress: progress,
+            onAdjustPassScore: widget.onAdjustWeight,
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(11, 9, 7, 9),
@@ -719,7 +750,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                 Row(
                   children: [
                     const Text(
-                      '成绩构成',
+                      '阶段通过情况',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -729,13 +760,17 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        composite.progressLabel,
+                        progress.eliminationLabel.isNotEmpty
+                            ? progress.eliminationLabel
+                            : progress.progressLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.textSecondary,
+                          color: progress.eliminated
+                              ? const Color(0xFFDC2626)
+                              : AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -748,7 +783,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                 ),
                 const SizedBox(height: 1),
                 const Text(
-                  '已按阶段权重折算',
+                  '各阶段独立判定，达到通过分进入下一阶段',
                   style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 7),
@@ -759,7 +794,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                       if (i > 0)
                         Container(
                           width: .6,
-                          height: 38,
+                          height: 42,
                           margin: const EdgeInsets.symmetric(horizontal: 8),
                           color: AppColors.hairline,
                         ),
@@ -775,7 +810,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     );
   }
 
-  Widget _categoryBlock(JobScoreCategory category) {
+  Widget _categoryBlock(JobStageCategory category) {
     final color = switch (category.category) {
       'ai' => AppColors.interactive,
       'exam' => const Color(0xFF14B8A6),
@@ -783,6 +818,11 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
       _ => const Color(0xFF8B5CF6),
     };
     final count = category.countLabel;
+    final statusColor = category.pending
+        ? AppColors.textMuted
+        : category.passed
+        ? AppColors.success
+        : const Color(0xFFDC2626);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -846,17 +886,26 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                 ),
             ],
           ),
+        const SizedBox(height: 1),
+        Text(
+          category.pending
+              ? '通过分 ${category.passScore.toStringAsFixed(0)}'
+              : '${category.passed ? '已通过' : '未通过'} · ${category.passScore.toStringAsFixed(0)} 分',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 9.5, color: statusColor),
+        ),
       ],
     );
   }
 
   Widget _stageTrack() {
-    final composite = JobCompositeScore.fromCandidate(widget.candidate);
-    // AI 初筛不是招聘流程节点，轨道只展示真实流程阶段
-    final stages = composite.breakdown
-        .where((item) => item.key != 'ai')
-        .toList(growable: false);
+    final progress = JobStageProgress.fromCandidate(widget.candidate);
+    final stages = progress.stages;
     if (stages.length < 2) return const SizedBox.shrink();
+    final first = stages.first;
+    final firstPassed = first.passed;
+    final last = stages.last;
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 9, 0, 0),
       child: Row(
@@ -877,8 +926,12 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                       child: Container(
                         width: 9,
                         height: 9,
-                        decoration: const BoxDecoration(
-                          color: AppColors.interactive,
+                        decoration: BoxDecoration(
+                          color: first.failed
+                              ? const Color(0xFFDC2626)
+                              : firstPassed
+                              ? AppColors.success
+                              : AppColors.interactive,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -889,7 +942,11 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                         width: 9,
                         height: 9,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDCE3EF),
+                          color: last.failed
+                              ? const Color(0xFFDC2626)
+                              : last.passed
+                              ? AppColors.success
+                              : const Color(0xFFDCE3EF),
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 1.5),
                         ),
@@ -905,21 +962,25 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                         stages.first.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: AppColors.interactive,
+                          color: firstPassed
+                              ? AppColors.success
+                              : AppColors.interactive,
                         ),
                       ),
                     ),
                     Expanded(
                       child: Text(
-                        stages.last.name,
+                        last.name,
                         maxLines: 1,
                         textAlign: TextAlign.right,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: AppColors.textSecondary,
+                          color: last.failed
+                              ? const Color(0xFFDC2626)
+                              : AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -1113,14 +1174,17 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
 }
 
 class _CompositeRing extends StatelessWidget {
-  const _CompositeRing({required this.score, required this.label});
+  const _CompositeRing({required this.score, required this.label, this.passScore});
   final num? score;
   final String label;
+  final num? passScore;
 
   @override
   Widget build(BuildContext context) {
     final color = score == null
         ? AppColors.textMuted
+        : passScore != null
+        ? (score! >= passScore! ? AppColors.success : const Color(0xFFDC2626))
         : score! >= 85
         ? AppColors.success
         : score! >= 70

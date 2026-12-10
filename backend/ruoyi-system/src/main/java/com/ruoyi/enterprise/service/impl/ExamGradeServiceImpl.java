@@ -24,6 +24,7 @@ import com.ruoyi.enterprise.mapper.ApplicationStatusMapper;
 import com.ruoyi.enterprise.mapper.ExamGradeMapper;
 import com.ruoyi.enterprise.service.IExamGradeService;
 import com.ruoyi.enterprise.service.IInterviewScheduleService;
+import com.ruoyi.enterprise.service.JobStageDecisionService;
 import com.ruoyi.enterprise.service.ProcessStageInstanceService;
 import com.ruoyi.enterprise.service.TalStatusService;
 import com.ruoyi.system.mapper.DashboardMapper;
@@ -67,6 +68,9 @@ public class ExamGradeServiceImpl implements IExamGradeService
 
     @Autowired
     private ProcessStageInstanceService processStageInstanceService;
+
+    @Autowired
+    private JobStageDecisionService stageDecisionService;
 
     @Autowired
     private ExamReportGenerator examReportGenerator;
@@ -260,7 +264,10 @@ public class ExamGradeServiceImpl implements IExamGradeService
             }
         }
         BigDecimal total = objective.add(subjective).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal threshold = asDecimal(ctx.get("passThreshold"));
+        // 通过分优先取岗位阶段配置（百分制），按试卷满分换算为绝对分；未配置时沿用试卷阈值
+        BigDecimal threshold = stageDecisionService.examPassThreshold(
+                asLong(ctx.get("positionId")), asLong(ctx.get("stageId")),
+                asDecimal(ctx.get("paperTotalScore")), asDecimal(ctx.get("passThreshold")));
         int passStatus;
         int recordStatus;
         if (subjectiveCount > 0 && !finalize)
@@ -274,11 +281,11 @@ public class ExamGradeServiceImpl implements IExamGradeService
             passStatus = pass ? 1 : 0;
             recordStatus = 4;
         }
-        // 已是终判（erc_status=4）时再次判分只更新成绩，不重复流转候选人/投递状态，防止状态被反复翻转
-        boolean firstFinalize = finalize && asInt(ctx.get("status"), 4) != 4;
+        // 以数据库原状态判断是否首次终判：交卷自动终判与主观题终判都只流转一次
+        boolean firstFinalize = passStatus != 2 && asInt(ctx.get("status"), 4) != 4;
         gradeMapper.updateRecordScored(recordId, total, passStatus, recordStatus);
-        // 笔试终判：只写本轮节点结果（通过/未通过），不再推进 t_app_record.app_status；
-        // 未通过/缺考不自动淘汰投递，HR 可继续安排补考/新一轮或主动终止。
+        // 笔试终判：写入本轮节点结果，并按岗位笔试通过分推进或淘汰投递；
+        // 人才库状态仍由 buildComment 的首次终判流转维护，重判不重复推进。
         if (passStatus != 2 && ctx.get("positionId") != null)
         {
             int nodeResult = passStatus == 1 ? ProcessStageInstance.RESULT_PASS : ProcessStageInstance.RESULT_FAIL;
@@ -286,6 +293,18 @@ public class ExamGradeServiceImpl implements IExamGradeService
                     + " / 阈值 " + (threshold == null ? "-" : threshold.stripTrailingZeros().toPlainString());
             completeExamNode(recordId, asLong(ctx.get("talId")), asLong(ctx.get("positionId")),
                     asLong(ctx.get("stageId")), nodeResult, note, operatorUserId);
+            // 首次终判才按阶段通过分收口投递状态；重判只更新成绩，避免状态反复
+            if (firstFinalize)
+            {
+                BigDecimal paperTotal = asDecimal(ctx.get("paperTotalScore"));
+                Double scoreRate = paperTotal != null && paperTotal.compareTo(BigDecimal.ZERO) > 0
+                        ? total.multiply(BigDecimal.valueOf(100))
+                                .divide(paperTotal, 2, RoundingMode.HALF_UP).doubleValue()
+                        : null;
+                stageDecisionService.applyExamResult(asLong(ctx.get("talId")),
+                        asLong(ctx.get("positionId")), asLong(ctx.get("stageId")),
+                        scoreRate, passStatus == 1, operatorUserId);
+            }
         }
 
         String comment = buildComment(ctx, commentOverride, objective, subjective,

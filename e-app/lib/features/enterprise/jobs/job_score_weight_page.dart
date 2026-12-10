@@ -6,7 +6,7 @@ import '../../../../widgets/page_states.dart';
 import 'data/job_detail_data_source.dart';
 import 'models/job_detail_view_data.dart';
 
-/// 综合分权重：AI 初筛与招聘流程中的每次笔试/面试/实操分别配置。
+/// 阶段通过分：AI 初筛与招聘流程中的每次笔试/面试/实操分别配置。
 class JobScoreWeightPage extends StatefulWidget {
   const JobScoreWeightPage({
     super.key,
@@ -21,24 +21,28 @@ class JobScoreWeightPage extends StatefulWidget {
   State<JobScoreWeightPage> createState() => _JobScoreWeightPageState();
 }
 
-class _WeightDraft {
-  _WeightDraft({
+class _PassDraft {
+  _PassDraft({
     required this.key,
     required this.name,
     required this.category,
     required this.categoryLabel,
     required this.type,
-    required this.weight,
+    required this.passScore,
     required this.stageId,
   });
 
-  factory _WeightDraft.fromJson(Map<String, dynamic> json) => _WeightDraft(
+  factory _PassDraft.fromJson(Map<String, dynamic> json) => _PassDraft(
     key: jobValue(json['key'], fallback: ''),
     name: jobValue(json['name'], fallback: '评分阶段'),
     category: jobValue(json['category'], fallback: 'stage'),
     categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
     type: int.tryParse('${json['type'] ?? 0}') ?? 0,
-    weight: jobScore(json['weight'])?.round() ?? 0,
+    passScore: (jobScore(json['passScore']) ??
+            jobScore(json['weight']) ??
+            60)
+        .round()
+        .clamp(0, 100),
     stageId: jobPositiveId(json['stageId']),
   );
 
@@ -48,21 +52,18 @@ class _WeightDraft {
   final String categoryLabel;
   final int type;
   final int? stageId;
-  int weight;
+  int passScore;
 }
 
 class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
-  List<_WeightDraft> _items = const [];
+  List<_PassDraft> _items = const [];
   Map<String, int> _defaults = const {};
   bool _loading = true;
   bool _saving = false;
   String? _error;
 
-  int get _total => _items.fold(0, (sum, item) => sum + item.weight);
   bool get _valid =>
-      _items.isNotEmpty &&
-      _items.every((item) => item.weight >= 0 && item.weight <= 100) &&
-      _total == 100;
+      _items.isNotEmpty && _items.every((item) => item.passScore >= 0 && item.passScore <= 100);
 
   @override
   void initState() {
@@ -80,23 +81,23 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
       final rows = (data['items'] as List?) ?? const [];
       final items = rows
           .whereType<Map>()
-          .map((row) => _WeightDraft.fromJson(Map<String, dynamic>.from(row)))
+          .map((row) => _PassDraft.fromJson(Map<String, dynamic>.from(row)))
           .toList(growable: false);
       if (!mounted) return;
       setState(() {
         _items = items;
-        _defaults = {for (final item in items) item.key: item.weight};
+        _defaults = {for (final item in items) item.key: item.passScore};
       });
     } catch (error) {
       if (!mounted) return;
       final raw = jobDetailError(error);
       setState(
         () => _error = raw.contains('No static resource') || raw.contains('404')
-            ? '服务器尚未部署综合分权重接口，请先更新后端'
+            ? '服务器尚未部署阶段通过分接口，请先更新后端'
             : raw.contains('t_pos_score_weight') ||
                   raw.contains("doesn't exist") ||
                   raw.contains('Unknown table')
-            ? '数据库尚未执行综合分权重迁移，请先执行迁移脚本'
+            ? '数据库尚未执行阶段通过分配置迁移，请先执行迁移脚本'
             : raw,
       );
     } finally {
@@ -107,7 +108,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
   void _restoreDefaults() {
     setState(() {
       for (final item in _items) {
-        item.weight = _defaults[item.key] ?? item.weight;
+        item.passScore = _defaults[item.key] ?? item.passScore;
       }
     });
   }
@@ -117,7 +118,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
     setState(() => _saving = true);
     try {
       await widget.source.saveScoreWeights(widget.positionId, [
-        for (final item in _items) {'key': item.key, 'weight': item.weight},
+        for (final item in _items) {'key': item.key, 'passScore': item.passScore},
       ]);
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -148,7 +149,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.canvas,
     appBar: ModulePageAppBar(
-      title: '综合分权重',
+      title: '通过分设置',
       backKey: const Key('score-weight-back'),
       actions: [
         TextButton(
@@ -168,7 +169,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
     if (_error != null) {
       return PageMessage(
         icon: Icons.cloud_off_outlined,
-        title: '权重加载失败',
+        title: '通过分加载失败',
         message: _error!,
         actionLabel: '重试',
         onAction: _load,
@@ -183,7 +184,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
         onAction: _load,
       );
     }
-    final groups = <String, List<_WeightDraft>>{};
+    final groups = <String, List<_PassDraft>>{};
     for (final item in _items) {
       groups.putIfAbsent(item.category, () => []).add(item);
     }
@@ -221,12 +222,12 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '按阶段分配权重',
+                '各阶段独立通过分',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
-                '当前流程共 ${_items.length} 个评分项',
+                '当前流程共 ${_items.length} 个判定项',
                 style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13,
@@ -236,16 +237,15 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
           ),
         ),
         Container(
-          key: const Key('score-weight-total'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: _total == 100 ? const Color(0xFF16A34A) : AppColors.warning,
+            color: AppColors.primarySoft,
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Text(
-            '合计 $_total%',
-            style: const TextStyle(
-              color: Colors.white,
+          child: const Text(
+            '满分 100',
+            style: TextStyle(
+              color: AppColors.interactive,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -255,9 +255,8 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
     ),
   );
 
-  Widget _groupCard(String category, List<_WeightDraft> items) {
+  Widget _groupCard(String category, List<_PassDraft> items) {
     final subtitle = items.length;
-    final total = items.fold(0, (sum, item) => sum + item.weight);
     final color = _categoryColor(category);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
@@ -295,24 +294,16 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
                   ),
                 ),
               ],
-              const Spacer(),
-              Text(
-                '小计 $total%',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12.5,
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 6),
-          for (final item in items) _weightRow(item, color),
+          for (final item in items) _passRow(item, color),
         ],
       ),
     );
   }
 
-  Widget _weightRow(_WeightDraft item, Color color) => Padding(
+  Widget _passRow(_PassDraft item, Color color) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Column(
       children: [
@@ -330,7 +321,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
               ),
             ),
             Text(
-              '${item.weight}%',
+              '${item.passScore} 分',
               key: ValueKey('score-weight-value-${item.key}'),
               style: const TextStyle(
                 fontSize: 19,
@@ -354,12 +345,12 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
           ),
           child: Slider(
             key: ValueKey('score-weight-slider-${item.key}'),
-            value: item.weight.toDouble(),
+            value: item.passScore.toDouble(),
             min: 0,
             max: 100,
-            divisions: 20,
-            label: '${item.weight}%',
-            onChanged: (value) => setState(() => item.weight = value.round()),
+            divisions: 100,
+            label: '${item.passScore} 分',
+            onChanged: (value) => setState(() => item.passScore = value.round()),
           ),
         ),
       ],
@@ -380,7 +371,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
         SizedBox(width: 8),
         Expanded(
           child: Text(
-            '新增或删除阶段时，权重会按原比例自动重新分配；未完成阶段不按 0 分计算，只按已完成阶段权重折算。',
+            '每项满分 100 分，各项独立判定、互不加权。达到通过分进入下一阶段，未达到自动淘汰；面试以 AI 面试报告的总体分作为本轮得分。',
             style: TextStyle(
               height: 1.45,
               fontSize: 12.5,
@@ -409,7 +400,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
                   color: Colors.white,
                 ),
               )
-            : Text(_total == 100 ? '保存设置' : '合计需为 100%（当前 $_total%）'),
+            : const Text('保存通过分'),
       ),
     ),
   );

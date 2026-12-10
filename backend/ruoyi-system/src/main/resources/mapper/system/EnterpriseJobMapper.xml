@@ -166,7 +166,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectJobStages" resultType="java.util.LinkedHashMap">
-        select s.psg_id as stageId, s.psg_name as name, s.psg_type as type, s.psg_sort_order as sortOrder
+        select s.psg_id as stageId, s.psg_name as name, s.psg_type as type,
+               s.psg_sort_order as sortOrder, s.psg_pass_threshold as passThreshold
         from t_pos p
         join t_process_stage s on s.psg_template_id = p.pos_process_template_id
         where p.pos_id = #{posId}
