@@ -636,6 +636,8 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
         : _number(score);
     final showMax =
         maxScore != null && (score != null || state == _FlowNodeState.current);
+    final scoreTextScaler = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: 1.1);
     final tooltip = [
       node.name,
       _scoreStateLabel(state),
@@ -716,35 +718,30 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                               color: color,
                             ),
                           )
-                        : Stack(
-                            alignment: Alignment.center,
-                            clipBehavior: Clip.none,
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 1),
-                                child: Text(
-                                  scoreText,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    height: 1,
-                                    fontWeight: FontWeight.w700,
-                                    color: color,
-                                  ),
+                              Text(
+                                scoreText,
+                                maxLines: 1,
+                                textScaler: scoreTextScaler,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  height: 1,
+                                  fontWeight: FontWeight.w700,
+                                  color: color,
                                 ),
                               ),
                               if (showMax)
-                                Positioned(
-                                  right: 5,
-                                  bottom: 4,
-                                  child: Text(
-                                    '/${_number(maxScore)}',
-                                    style: TextStyle(
-                                      fontSize: 7.4,
-                                      height: 1,
-                                      fontWeight: FontWeight.w600,
-                                      color: color,
-                                    ),
+                                Text(
+                                  '/${_number(maxScore)}',
+                                  maxLines: 1,
+                                  textScaler: scoreTextScaler,
+                                  style: const TextStyle(
+                                    fontSize: 7.4,
+                                    height: 1.05,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textMuted,
                                   ),
                                 ),
                             ],

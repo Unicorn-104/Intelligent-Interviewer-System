@@ -434,6 +434,14 @@ void main() {
     expect(find.text('—'), findsOneWidget);
     expect(find.text('/100'), findsOneWidget);
     expect(find.text('/51'), findsOneWidget);
+    final scoreCenter = tester.getCenter(find.text('34'));
+    final maxCenter = tester.getCenter(find.text('/100'));
+    expect(maxCenter.dy, greaterThan(scoreCenter.dy));
+    expect((maxCenter.dx - scoreCenter.dx).abs(), lessThan(.5));
+    expect(
+      tester.widget<Text>(find.text('/100')).style?.color,
+      AppColors.textMuted,
+    );
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     expect(
       ((tester
