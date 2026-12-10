@@ -89,6 +89,9 @@ public interface TalentPoolMapper
     public int countOwnedApplicationByCompany(@Param("companyId") Long companyId,
             @Param("applicationId") Long applicationId);
 
+    /** 投递维度详情头部：候选人、岗位、流程实例、模板与最新 Offer 状态（校验企业归属） */
+    public Map<String, Object> selectApplicationProcessHeader(@Param("companyId") Long companyId,
+            @Param("applicationId") Long applicationId);
     /** 教育经历列表（UC-02 解析字段） */
     public List<Map<String, Object>> selectEducation(@Param("resumeId") Long resumeId);
 

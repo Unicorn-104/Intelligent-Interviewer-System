@@ -90,6 +90,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where s.ses_id = #{sessionId}
     </select>
 
+    <!-- 预约阶段：终审节点按阶段归位，阶段为空的历史预约仍按 refId 幂等 -->
+    <select id="selectAppointmentStage" resultType="java.util.LinkedHashMap">
+        select a.apt_stage_id as stageId,
+               a.apt_stage_name as stageName,
+               a.apt_stage_type as stageType
+        from t_sch_appointment a
+        where a.apt_id = #{appointmentId}
+    </select>
+
     <update id="updateHrStatus">
         update t_int_evaluation
         set evl_hr_status = #{hrStatus}, evl_hr_recommendation = #{hrRecommendation},

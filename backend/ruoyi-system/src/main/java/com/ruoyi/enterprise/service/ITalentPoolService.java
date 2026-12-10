@@ -83,6 +83,12 @@ public interface ITalentPoolService
     public List<Map<String, Object>> listApplicationPositions(Long userId);
 
     /**
+     * 投递维度阶段通过详情：复用 JobStageDecisionService 的判定结果，
+     * 返回 progress（淘汰/通过数/当前阶段）、逐项 rows 与流程节点历史。
+     */
+    public Map<String, Object> getApplicationProcess(Long userId, Long applicationId);
+
+    /**
      * 批量更新投递状态：逐条经 ApplicationStatusService 状态机校验与记录，
      * 目标为未录用(5)时按 endReason 记录终止原因（HR 批量操作默认 HR_REJECTED）。
      */

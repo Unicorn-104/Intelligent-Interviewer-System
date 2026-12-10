@@ -201,6 +201,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where rn = 1
     </select>
 
+    <!-- 候选人在该岗位下的最新 AI 综合分：调整后总分优先，无分析记录返回 null -->
+    <select id="selectLatestAiScore" resultType="java.lang.Double">
+        select cast(coalesce(json_extract(x.asr_report, '$.adjustedTotalScore'),
+                             json_extract(x.asr_report, '$.totalScore')) as decimal(6,1))
+        from t_ai_candidate_analysis x
+        where x.asr_position_id = #{positionId}
+          and x.asr_candidate_id = #{candidateId}
+        order by x.asr_created_at desc, x.asr_updated_at desc, x.asr_id desc
+        limit 1
+    </select>
+
     <select id="selectGreetingByCandidate" resultType="java.util.LinkedHashMap">
         select cast(g.grt_match_points as char) as matchPoints, g.grt_content as content,
                g.grt_status as status, g.grt_sent_at as sentAt

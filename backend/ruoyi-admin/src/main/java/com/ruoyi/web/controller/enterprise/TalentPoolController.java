@@ -87,6 +87,15 @@ public class TalentPoolController extends BaseController
     }
 
     /**
+     * 投递维度阶段通过详情：progress / items 复用 JobStageDecisionService 判定口径（与 App 端一致）
+     */
+    @GetMapping("/applications/{applicationId}/process")
+    public AjaxResult applicationProcess(@PathVariable("applicationId") Long applicationId)
+    {
+        return success(talentPoolService.getApplicationProcess(getUserId(), applicationId));
+    }
+
+    /**
      * 批量更新投递状态（按投递维度，不再影响同一候选人的其他岗位）
      */
     @PutMapping("/applications/status")

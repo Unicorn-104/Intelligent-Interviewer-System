@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CalendarSync, Sparkles, Clock3, UserRound, ChevronLeft, ChevronRight, CalendarClock, X, Link2, FileText } from '@/views/enterprise/components/icons'
+import { Sparkles, Clock3, UserRound, ChevronLeft, ChevronRight, CalendarClock, X, Link2, FileText } from '@/views/enterprise/components/icons'
 import MiniAvatar from '@/views/enterprise/components/MiniAvatar.vue'
 import CalendarGrid from '@/views/enterprise/components/CalendarGrid.vue'
 import BaseModal from '@/views/enterprise/components/BaseModal.vue'
@@ -432,7 +432,7 @@ onMounted(() => { load(); refreshPendingReschedule() })
 
 <template>
   <div class="page interviews-page">
-    <div class="page-heading"><div><h1>面试安排中心</h1><p>{{ weekLabel }} · 本周共 {{ blocks.length }} 场面试</p></div><div class="head-actions"><button class="btn" @click="openRescheduleReview">改期审批<span v-if="pendingRescheduleCount" class="count-badge">{{ pendingRescheduleCount }}</span></button><button class="btn"><span class="calendar-logos"><b>O</b><b>飞</b><b>钉</b></span><CalendarSync :size="16"/>同步日历</button></div></div>
+    <div class="page-heading"><div><h1>面试安排中心</h1><p>{{ weekLabel }} · 本周共 {{ blocks.length }} 场面试</p></div><div class="head-actions"><button class="btn" @click="openRescheduleReview">改期审批<span v-if="pendingRescheduleCount" class="count-badge">{{ pendingRescheduleCount }}</span></button></div></div>
     <div class="schedule-layout">
       <!-- 左侧候选人面板 320px -->
       <aside class="card recommend-card">
@@ -626,8 +626,6 @@ onMounted(() => { load(); refreshPendingReschedule() })
 
 <style scoped>
 .interviews-page{display:flex;flex-direction:column;height:calc(100vh - 64px);overflow:hidden}
-.calendar-logos{display:flex;gap:3px}
-.calendar-logos b{width:17px;height:17px;color:white;background:#1472de;border-radius:4px;display:grid;place-items:center;font-size:8px}
 .schedule-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:15px;flex:1;min-height:0}
 .recommend-card,.calendar-card{height:100%}
 .recommend-card{padding:16px;display:flex;flex-direction:column;overflow:hidden;min-height:0}

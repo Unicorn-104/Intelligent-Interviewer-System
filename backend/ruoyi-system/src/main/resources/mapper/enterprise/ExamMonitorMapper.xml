@@ -153,6 +153,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                        when r.erc_status in (2, 4) then 'finished'
                        when r.erc_status = 3 then 'finished'
                        when r.erc_status = 1 then 'ongoing'
+                       when r.erc_status is null and now() &gt;= s.esd_start_at and now() &lt; s.esd_end_at then 'ongoing'
                        when r.erc_status = 0 and now() &gt;= s.esd_start_at then 'ongoing'
                        when now() &lt; s.esd_start_at then 'pending'
                        else 'finished'

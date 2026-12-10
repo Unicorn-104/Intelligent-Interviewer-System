@@ -56,6 +56,10 @@ public interface ScreeningMapper
     /** 本岗位每个候选人、每个面试阶段的最新一次已结束综合评分。 */
     public List<Map<String, Object>> selectStageInterviewScores(@Param("positionId") Long positionId);
 
+    /** 候选人在该岗位下的最新 AI 综合分（优先取调整后总分），无分析记录返回 null。 */
+    public Double selectLatestAiScore(@Param("positionId") Long positionId,
+            @Param("candidateId") Long candidateId);
+
     /** 候选人在本企业岗位下的最新招呼语记录（grt_match_points + grt_content），按企业隔离 */
     public Map<String, Object> selectGreetingByCandidate(@Param("companyId") Long companyId,
             @Param("talId") Long talId);
