@@ -357,6 +357,9 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
     builder: (context, constraints) {
       // 终态（已录用/未录用）：普通推进操作（安排面试等）不可再用。
       final terminal = ApplicationStatus.isTerminal(widget.appStatusCode);
+      final status = ApplicationStatus.byCode(widget.appStatusCode);
+      final rejected = status == ApplicationStatus.notHired;
+      final hired = status == ApplicationStatus.hired;
       final greeting = OutlinedButton.icon(
         key: ValueKey('${widget.keyPrefix}-greeting'),
         onPressed: _openChat,
@@ -376,7 +379,7 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
       final invitation = DecoratedBox(
         key: ValueKey('${widget.keyPrefix}-invite-group'),
         decoration: BoxDecoration(
-          color: _enabled
+          color: _enabled && !terminal
               ? AppColors.interactive
               : AppColors.interactive.withValues(alpha: .4),
           // 圆角与次按钮统一为 6
@@ -412,14 +415,26 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
                   ),
                 ),
                 icon: Icon(
-                  widget.examStage
+                  hired
+                      ? Icons.check_circle_outline
+                      : rejected
+                      ? Icons.block
+                      : widget.examStage
                       ? Icons.assignment_outlined
                       : Icons.event_available_outlined,
                   size: 18,
                 ),
                 label: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(widget.examStage ? '发送笔试' : '邀请面试'),
+                  child: Text(
+                    hired
+                        ? '已录用'
+                        : rejected
+                        ? '已淘汰'
+                        : widget.examStage
+                        ? '发送笔试'
+                        : '邀请面试',
+                  ),
                 ),
               ),
             ),

@@ -37,7 +37,7 @@ Map<String, dynamic> _stage({
   'status': status,
 };
 
-Map<String, dynamic> _progressResult() => {
+Map<String, dynamic> _progressResult({bool eliminated = false}) => {
   'resultId': 11,
   'aiScore': 82,
   'scoreProgress': {
@@ -194,8 +194,8 @@ Map<String, dynamic> _progressResult() => {
       status: 'PENDING',
       completed: false,
     ),
-    'eliminated': false,
-    'eliminatedStage': '',
+    'eliminated': eliminated,
+    'eliminatedStage': eliminated ? 'AI技术面试' : '',
     'passedCount': 4,
     'totalStages': 5,
     'currentScore': 89,
@@ -342,6 +342,36 @@ void main() {
     expect(find.text('HR综合面试'), findsWidgets);
     await tester.tap(find.byKey(const Key('score-breakdown-ok')));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('已淘汰候选人主按钮置灰并显示已淘汰', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: JobDetailPage(
+          job: const {'posId': 1},
+          initialTab: 1,
+          source: DetailFakeSource(
+            scoreResult: [_progressResult(eliminated: true)],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('job-candidate-11-invite'));
+    expect(button, findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(
+      find.descendant(of: button, matching: find.text('已淘汰')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('阶段成绩卡在320dp双倍字号下不溢出', (tester) async {

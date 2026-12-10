@@ -633,11 +633,12 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
   );
 
   Widget _identity() {
-    final status = jobValue(widget.candidate['statusLabel'], fallback: '状态未提供');
+    final eliminated = _stageEliminated;
+    final status = eliminated
+        ? '已淘汰'
+        : jobValue(widget.candidate['statusLabel'], fallback: '状态未提供');
     final stage = jobValue(widget.candidate['currentStage'], fallback: '');
-    final (_, statusColor) = TalentStatusBadge.visualFor(
-      widget.candidate['statusCode'],
-    );
+    final (_, statusColor) = TalentStatusBadge.visualFor(_effectiveStatusCode);
     return LayoutBuilder(
       builder: (context, constraints) => Wrap(
         spacing: 6,
@@ -899,107 +900,6 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     );
   }
 
-  Widget _stageTrack() {
-    final progress = JobStageProgress.fromCandidate(widget.candidate);
-    final stages = progress.stages;
-    if (stages.length < 2) return const SizedBox.shrink();
-    final first = stages.first;
-    final firstPassed = first.passed;
-    final last = stages.last;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 9, 0, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              children: [
-                Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    Container(
-                      height: 2,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      color: const Color(0xFFDCE3EF),
-                    ),
-                    Positioned(
-                      left: 0,
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: first.failed
-                              ? const Color(0xFFDC2626)
-                              : firstPassed
-                              ? AppColors.success
-                              : AppColors.interactive,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: last.failed
-                              ? const Color(0xFFDC2626)
-                              : last.passed
-                              ? AppColors.success
-                              : const Color(0xFFDCE3EF),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        stages.first.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: firstPassed
-                              ? AppColors.success
-                              : AppColors.interactive,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        last.name,
-                        maxLines: 1,
-                        textAlign: TextAlign.right,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: last.failed
-                              ? const Color(0xFFDC2626)
-                              : AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 2),
-          const Icon(
-            Icons.keyboard_arrow_down,
-            size: 18,
-            color: AppColors.textSecondary,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _examReportLine() {
     final recordId = jobPositiveId(widget.candidate['examRecordId']);
     if (recordId == null) return const SizedBox.shrink();
@@ -1077,6 +977,13 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     return widget.examStageId != null && currentStageId == widget.examStageId;
   }
 
+  /// 阶段通过分已判定淘汰时，即使历史投递状态尚未回写，也按未录用展示并禁用推进操作。
+  bool get _stageEliminated =>
+      JobStageProgress.fromCandidate(widget.candidate).eliminated;
+
+  Object? get _effectiveStatusCode =>
+      _stageEliminated ? 5 : widget.candidate['statusCode'];
+
   @override
   Widget build(BuildContext context) => Card(
     clipBehavior: Clip.antiAlias,
@@ -1114,7 +1021,6 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                   ],
                 ),
                 _scorePanel(),
-                _stageTrack(),
                 const SizedBox(height: 6),
                 TalentCandidateActions(
                   keyPrefix: 'job-candidate-$_id',
@@ -1124,7 +1030,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                   peerId: jobPositiveId(widget.candidate['userId']),
                   name: jobValue(widget.candidate['name'], fallback: '姓名未填写'),
                   source: widget.actionsSource,
-                  appStatusCode: widget.candidate['statusCode'],
+                  appStatusCode: _effectiveStatusCode,
                   beforeInvite: widget.beforeInvite,
                   examStage: _isExamStage,
                   examRecordId: jobPositiveId(widget.candidate['examRecordId']),
