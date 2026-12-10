@@ -26,7 +26,7 @@
 3. 面板按 AI / 笔试 / 面试 / 实操汇总；多轮显示 `2次`、`1/2次`，未开始显示 `待完成`；通过项显示百分比。
 4. 点击面板打开半屏明细：逐阶段显示得分、通过比例、已通过/未通过，底部说明笔试按试卷总分折算。
 5. 工具栏「通过分」进入设置页：按分类分组，每项 1–100% 独立滑杆，各项不要求合计 100；支持恢复默认。
-6. 阶段编辑弹窗：通过比例使用「右侧百分比输入 + 滑块」，实时显示 `通过分 = 试卷总分 × N%` 或 `通过分 = 阶段满分 × N%`；不再显示三个流程开关。
+6. 阶段编辑弹窗：字段名为「合格分数线 (%)」，必填星号为红色；通过比例使用「右侧百分比输入 + 滑块」，阶段卡片摘要显示「合格分数线 N%」。已删除笔试说明条和底部公式/流程说明两段注释，弹窗更紧凑。
 7. 旧后端返回 404 时提示「服务器尚未部署阶段通过分接口」；数据库缺表时提示「数据库尚未执行阶段通过分配置迁移」。
 
 ## 后端
@@ -56,7 +56,7 @@
 - 后端：`mvn -q -pl ruoyi-system -am "-Dtest=JobPassScoreSupportTest,JobStageDecisionServiceTest,EnterpriseJobWorkflowInstanceTest" "-Dsurefire.failIfNoSpecifiedTests=false" test` 通过；面试排期、笔试终判回归通过。
 - Flutter：`job_publish_workflow_test.dart`、`job_exam_invite_page_test.dart`、`job_composite_score_test.dart`、`job_candidates_screening_test.dart` 共 46 项通过；`talent_interview_invite_sheet_test.dart` 26 项通过。
 - 静态检查：本轮修改的 Dart 文件 `flutter analyze` 无 error/warning。
-- 构建：后端 JAR 148,472,568 bytes，SHA-256 `A6A2EF3DCB26391189E5E7E2D9528942E3AA6028D92A7787BBBF7141715D8C8C`（2026-12-10 17:53）；Release APK 114,217,727 bytes（108.9MB，18:08），SHA-256 `AD805902E2115B8CBE9FB35C65F37796250D4A71E67B25B1C71E373024E18720`，已安装 `emulator-5554`，根目录交付包同步更新。
+- 构建：后端 JAR 148,472,568 bytes，SHA-256 `A6A2EF3DCB26391189E5E7E2D9528942E3AA6028D92A7787BBBF7141715D8C8C`（2026-12-10 17:53）；Release APK 114,217,727 bytes（108.9MB，18:34），SHA-256 `FDDC58C37F1ADA14162B15973D6038EF00E7E783E2A59274D42B3FD3CED7241F`，已安装 `emulator-5554`，根目录交付包同步更新。
 - 实机（2026-12-10，旧后端）：高级 Java 开发岗位阶段弹窗只显示百分比输入与滑块，三个流程开关已移除；拖动从 70% 到 38% 时输入框与公式同步更新，取消后未写真实数据；通过分页显示 AI 30%、笔试 70%、面试 70%，候选人卡片显示「已通过 · 30%」「未通过 · 70%」。
 - 待新后端部署后验证：保存阶段时数据库强制 `psg_is_required=1`、跳过配置失效、1–100 通过比例校验，以及历史可选笔试阶段不能再绕过后进入面试。
 - 面试自动判定依赖 `t_int_session.ses_appointment_id -> t_sch_appointment.apt_stage_id`；无预约或阶段为空的历史会话只保留 AI 报告，不自动淘汰。

@@ -150,9 +150,6 @@ class JobPublishStageEditor extends StatelessWidget {
 
   Widget _thresholdCard(BuildContext context) {
     final value = _thresholdValue;
-    final formula = stage.type == 1
-        ? '通过分 = 试卷总分 × $value%'
-        : '通过分 = 阶段满分 × $value%';
     return Container(
       key: ValueKey('job-publish-stage-threshold-card-${stage.id}'),
       padding: const EdgeInsets.fromLTRB(12, 8, 10, 10),
@@ -165,10 +162,21 @@ class JobPublishStageEditor extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text(
-                  '通过比例 *',
-                  style: TextStyle(
+              Expanded(
+                child: Text.rich(
+                  key: ValueKey(
+                    'job-publish-stage-threshold-label-${stage.id}',
+                  ),
+                  TextSpan(
+                    text: '合格分数线 (%)',
+                    children: [
+                      const TextSpan(
+                        text: ' *',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: AppColors.bodySoft,
@@ -236,24 +244,6 @@ class JobPublishStageEditor extends StatelessWidget {
               divisions: 99,
               label: '$value%',
               onChanged: enabled ? (next) => _setThreshold(next.round()) : null,
-            ),
-          ),
-          Text(
-            formula,
-            key: ValueKey('job-publish-stage-threshold-formula-${stage.id}'),
-            style: const TextStyle(
-              fontSize: 11.5,
-              height: 1.35,
-              color: AppColors.textMuted,
-            ),
-          ),
-          const SizedBox(height: 2),
-          const Text(
-            '所有阶段按顺序必做，达到通过分进入下一阶段，未达到自动淘汰。',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.35,
-              color: AppColors.textSecondary,
             ),
           ),
         ],
@@ -375,38 +365,6 @@ class JobPublishStageEditor extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 10),
-      if (stage.type == 1) ...[
-        Container(
-          key: ValueKey('job-publish-stage-exam-threshold-note-${stage.id}'),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppColors.interactiveSoft,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.info_outline_rounded,
-                color: AppColors.interactive,
-                size: 18,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '笔试时长由所选试卷决定，无需在此设置；通过比例按试卷总分折算。',
-                  style: TextStyle(
-                    color: AppColors.bodySoft,
-                    fontSize: 12,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
       if (stage.type != 1) ...[
         TextFormField(
           key: ValueKey('job-publish-stage-duration-${stage.id}'),
@@ -742,7 +700,7 @@ class JobPublishStageCard extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  '通过比例 ${stage.threshold.text.trim()}%',
+                  '合格分数线 ${stage.threshold.text.trim()}%',
                   style: const TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 13,
@@ -798,7 +756,7 @@ class JobPublishWorkflowPreview extends StatelessWidget {
               [
                 jobPublishStageTypes[stage.type],
                 if (stage.type != 1) '${stage.duration.text.trim()}分钟',
-                '通过比例 ${stage.threshold.text.trim()}%',
+                '合格分数线 ${stage.threshold.text.trim()}%',
               ].join(' · '),
               style: const TextStyle(
                 color: AppColors.textSecondary,

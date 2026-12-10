@@ -144,7 +144,7 @@ void main() {
     await tapKey(tester, 'job-publish-stage-cancel');
   });
 
-  testWidgets('在线笔试不编排时长，通过比例用滑块和百分比输入', (tester) async {
+  testWidgets('在线笔试不编排时长，合格分数线用滑块和百分比输入', (tester) async {
     await mountWorkflow(tester);
     await tapKey(tester, 'job-publish-add-stage');
     await chooseType(tester, 0, '在线笔试');
@@ -152,14 +152,25 @@ void main() {
     expect(find.byKey(const Key('job-publish-stage-duration-0')), findsNothing);
     expect(
       find.byKey(const Key('job-publish-stage-exam-threshold-note-0')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('通过比例 *'), findsOneWidget);
+    expect(find.text('合格分数线 (%) *'), findsOneWidget);
+    final label = tester.widget<Text>(
+      find.byKey(const Key('job-publish-stage-threshold-label-0')),
+    );
+    expect(
+      ((label.textSpan as TextSpan).children!.single.style!).color,
+      AppColors.error,
+    );
     expect(
       find.byKey(const Key('job-publish-stage-threshold-slider-0')),
       findsOneWidget,
     );
-    expect(find.text('通过分 = 试卷总分 × 70%'), findsOneWidget);
+    expect(
+      find.byKey(const Key('job-publish-stage-threshold-formula-0')),
+      findsNothing,
+    );
+    expect(find.textContaining('所有阶段按顺序必做'), findsNothing);
 
     await enter(tester, 'job-publish-stage-threshold-0', '101');
     await saveStage(tester);
@@ -167,7 +178,7 @@ void main() {
 
     await enter(tester, 'job-publish-stage-threshold-0', '80');
     await saveStage(tester);
-    expect(find.text('通过比例 80%'), findsOneWidget);
+    expect(find.text('合格分数线 80%'), findsOneWidget);
 
     await tapKey(tester, 'job-publish-stage-edit-0');
     expect(find.byKey(const Key('job-publish-stage-duration-0')), findsNothing);
