@@ -32,6 +32,7 @@ class TalentWorkflowProgress extends StatefulWidget {
     this.revision = 0,
     this.aiScore,
     this.stageScores = const <int, TalentStageScore>{},
+    this.onOpenAiReport,
   });
   final int? candidateId;
   final TalentDetailDataSource source;
@@ -47,6 +48,9 @@ class TalentWorkflowProgress extends StatefulWidget {
 
   /// 真实流程阶段得分，key 为 stageId；为空时回退旧版小圆点样式。
   final Map<int, TalentStageScore> stageScores;
+
+  /// AI 初筛节点有评分时打开独立评分报告；为空时 AI 节点不可点击。
+  final VoidCallback? onOpenAiReport;
 
   @override
   State<TalentWorkflowProgress> createState() => _TalentWorkflowProgressState();
@@ -628,7 +632,9 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
     final score = node.score?.score;
     final maxScore = node.score?.scoreMax;
     final opening = stage != null && _openingStageId == stage.id;
-    final canOpen = stage != null && state != _FlowNodeState.future;
+    final canOpen = stage != null
+        ? state != _FlowNodeState.future
+        : node.isAi && score != null && widget.onOpenAiReport != null;
     final scoreText = score == null
         ? state == _FlowNodeState.current
               ? '待'
@@ -649,7 +655,15 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
       width: width,
       child: InkWell(
         key: ValueKey('talent-flow-stage-$keyId'),
-        onTap: canOpen && !_openingStage ? () => _openStage(stage) : null,
+        onTap: canOpen && !_openingStage
+            ? () {
+                if (node.isAi) {
+                  widget.onOpenAiReport?.call();
+                  return;
+                }
+                _openStage(stage!);
+              }
+            : null,
         borderRadius: BorderRadius.circular(6),
         child: Column(
           children: [

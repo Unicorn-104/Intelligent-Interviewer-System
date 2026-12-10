@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../../widgets/page_states.dart';
 import '../../../../widgets/skeleton_list.dart';
+import '../../talent/talent_ai_report_page.dart';
 import '../../talent/widgets/talent_status_badge.dart';
 import '../../talent/widgets/talent_candidate_actions.dart';
 import '../../talent/widgets/talent_workflow_progress.dart';
@@ -879,6 +880,23 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
   Object? get _effectiveStatusCode =>
       _stageEliminated ? 5 : widget.candidate['statusCode'];
 
+  void _openAiReport() {
+    final id = _id;
+    if (id == null) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => TalentAiReportPage(
+          talent: {
+            'talentId': id,
+            'name': jobValue(widget.candidate['name'], fallback: '候选人'),
+          },
+          jobContext: widget.job,
+          source: widget.actionsSource,
+        ),
+      ),
+    );
+  }
+
   TalentStageScore? _workflowAiScore(JobStageProgress progress) {
     final ai = progress.ai;
     if (ai == null) return null;
@@ -974,6 +992,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                   stageScores: _workflowStageScores(
                     JobStageProgress.fromCandidate(widget.candidate),
                   ),
+                  onOpenAiReport: _openAiReport,
                   job: TalentJobContext(
                     positionId: widget.job.positionId,
                     title: widget.job.title,

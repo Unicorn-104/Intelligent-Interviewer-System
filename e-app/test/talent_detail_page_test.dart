@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:enterprise_recruiter/features/enterprise/talent/talent_detail_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/models/talent_detail_view_data.dart';
-import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_match_analysis_section.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_recommendation_section.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_resume_section.dart';
 import 'package:enterprise_recruiter/features/enterprise/talent/widgets/talent_status_badge.dart';
@@ -122,11 +121,10 @@ void main() {
     expect(find.text('缺失：项目结束时间'), findsOneWidget);
     expect(source.matchCalls, 0);
     expect(source.invites, isEmpty);
-    await scrollTalentTo(tester, find.text('综合匹配度'));
-    expect(find.text('91.0'), findsOneWidget);
-    expect(find.text('合成测试岗位'), findsOneWidget);
+    expect(find.byKey(const Key('talent-ai-analysis-card')), findsNothing);
+    expect(find.text('综合匹配度'), findsNothing);
   });
-  testWidgets('简历失败独立重试，基本资料和报告不被清空', (tester) async {
+  testWidgets('简历失败独立重试，基本资料不受影响', (tester) async {
     final source = TalentFakeSource()..resumeFails = true;
     await pumpTalentWidget(
       tester,
@@ -148,12 +146,10 @@ void main() {
     expect(find.text('完整度 82%'), findsOneWidget);
     expect(source.resumeCalls, 2);
     expect(source.detailCalls, 1);
-    await scrollTalentTo(tester, find.byType(TalentRecommendationSection));
-    expect(find.text('推荐理由'), findsOneWidget);
-    expect(find.textContaining('合成推荐理由：具备Dart项目经验'), findsOneWidget);
+    expect(find.byKey(const Key('talent-ai-analysis-card')), findsNothing);
     expect(source.reportCalls, 0);
   });
-  testWidgets('岗位分析失败不冒用历史评分，重试仅加载岗位分析', (tester) async {
+  testWidgets('AI评分报告已迁出详情，岗位分析失败只提示阶段刷新失败', (tester) async {
     final source = TalentFakeSource()
       ..matchFails = true
       ..resume = {};
@@ -166,41 +162,12 @@ void main() {
       ),
     );
     expect(find.text('88 分'), findsNothing);
-    final match = find.byType(TalentMatchAnalysisSection);
-    final retry = find.descendant(of: match, matching: find.text('重试'));
-    await scrollTalentTo(tester, retry);
-    source.matchFails = false;
-    await tester.tap(retry);
-    await tester.pumpAndSettle();
-    expect(source.matchCalls, 2);
-    expect(source.detailCalls, 1);
-    expect(
-      find.byKey(const ValueKey('radar-score-skillMatch')),
-      findsOneWidget,
-    );
-    expect(find.text('75.0'), findsOneWidget);
-    expect(find.text('未提供相关材料的维度按0分计入综合分'), findsOneWidget);
-  });
-  testWidgets('无必备技能时不展示服务返回的零分，无报告显示空态', (tester) async {
-    final source = TalentFakeSource()
-      ..resume = {}
-      ..report = null
-      ..match = const TalentMatchData(
-        requiredSkills: [],
-        result: {'skillMatch': 0},
-      );
-    await pumpTalentWidget(
-      tester,
-      TalentDetailPage(
-        talent: const {'talentId': 11},
-        source: source,
-        jobContext: talentTestJob,
-      ),
-    );
-    expect(find.text('尚未分析，请在求职者列表点击AI辅助筛选'), findsOneWidget);
-    expect(find.text('技能重合度：0%'), findsNothing);
-    await scrollTalentTo(tester, find.byType(TalentRecommendationSection));
-    expect(find.text('暂无推荐理由'), findsOneWidget);
+    expect(find.text('岗位阶段刷新失败，当前显示进入页面时的阶段'), findsOneWidget);
+    expect(find.byKey(const Key('talent-ai-analysis-card')), findsNothing);
+    expect(find.text('AI分析结果'), findsNothing);
+    expect(find.text('推荐理由'), findsNothing);
+    expect(source.matchCalls, 1);
+    expect(source.reportCalls, 0);
     expect(source.invites, isEmpty);
   });
   testWidgets('简历加载中独立显示，退出后迟到响应不更新已销毁页面', (tester) async {
@@ -258,6 +225,7 @@ void main() {
     state.data = {'source': 'llm', 'recommendation': '实际推荐理由'};
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
         home: Scaffold(
           body: TalentRecommendationSection(state: state, onRetry: () {}),
         ),

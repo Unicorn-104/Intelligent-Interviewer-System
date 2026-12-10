@@ -39,6 +39,7 @@ class TalentCandidateActions extends StatefulWidget {
     this.chatPageBuilder,
     this.aiScore,
     this.stageScores = const <int, TalentStageScore>{},
+    this.onOpenAiReport,
   });
 
   final int? candidateId;
@@ -67,6 +68,9 @@ class TalentCandidateActions extends StatefulWidget {
   /// 岗位候选人卡片传入的阶段分数；为空时流程轨道保持旧版小圆点。
   final TalentStageScore? aiScore;
   final Map<int, TalentStageScore> stageScores;
+
+  /// AI 初筛节点的独立评分报告入口。
+  final VoidCallback? onOpenAiReport;
 
   @override
   State<TalentCandidateActions> createState() => _TalentCandidateActionsState();
@@ -354,6 +358,7 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
         revision: widget.workflowRevision + _workflowRevision,
         aiScore: widget.aiScore,
         stageScores: widget.stageScores,
+        onOpenAiReport: widget.onOpenAiReport,
       ),
       // 紧凑化：时间轴与按钮间距 8→6
       const SizedBox(height: 6),

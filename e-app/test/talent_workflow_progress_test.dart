@@ -69,6 +69,7 @@ Future<void> mount(
   TalentJobContext? context = job,
   TalentStageScore? aiScore,
   Map<int, TalentStageScore> stageScores = const {},
+  VoidCallback? onOpenAiReport,
 }) async {
   tester.view.physicalSize = Size(width, 700);
   tester.view.devicePixelRatio = 1;
@@ -94,6 +95,7 @@ Future<void> mount(
             revision: revision,
             aiScore: aiScore,
             stageScores: stageScores,
+            onOpenAiReport: onOpenAiReport,
           ),
         ),
       ),
@@ -477,6 +479,26 @@ void main() {
     );
     expect(find.byKey(const ValueKey('talent-flow-line-1')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AI初筛节点有评分时可点击打开独立报告', (tester) async {
+    var opened = 0;
+    await mount(
+      tester,
+      ProgressSource()..count = 1,
+      aiScore: const TalentStageScore(
+        score: 34,
+        scoreMax: 100,
+        status: 'PASSED',
+      ),
+      stageScores: const {
+        1: TalentStageScore(scoreMax: 100, status: 'PENDING'),
+      },
+      onOpenAiReport: () => opened++,
+    );
+    await tester.tap(find.byKey(const ValueKey('talent-flow-stage-ai')));
+    await tester.pump();
+    expect(opened, 1);
   });
 
   testWidgets('当前待进行阶段为蓝色，后续阶段灰色锁定', (tester) async {
