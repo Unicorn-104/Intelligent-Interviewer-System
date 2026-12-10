@@ -870,8 +870,9 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         sb.append("\"interviewer\":").append(jsonStr(str(s.get("interviewer"))));
         sb.append(",\"target\":").append(jsonStr(str(s.get("target"))));
         sb.append(",\"mode\":").append(jsonStr(str(s.get("mode"))));
-        sb.append(",\"skip\":").append(bool(s.get("skip")));
-        sb.append(",\"terminate\":").append(bool(s.get("terminate")));
+        // 阶段规则固定为“未通过即终止流程”，不再由前端配置 skip/terminate。
+        sb.append(",\"skip\":true");
+        sb.append(",\"terminate\":true");
         sb.append("}");
         return sb.toString();
     }
@@ -890,12 +891,6 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         {
             return String.valueOf(def);
         }
-    }
-
-    private String bool(Object v)
-    {
-        boolean b = Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
-        return b ? "true" : "false";
     }
 
     private String str(Object v)
