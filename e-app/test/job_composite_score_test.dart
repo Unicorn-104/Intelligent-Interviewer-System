@@ -40,6 +40,9 @@ Map<String, dynamic> _stage({
 Map<String, dynamic> _progressResult({bool eliminated = false}) => {
   'resultId': 11,
   'aiScore': 82,
+  'examRecordId': 88,
+  'examScore': 88,
+  'examPaperScore': 100,
   'scoreProgress': {
     'ai': _stage(
       key: 'ai',
@@ -315,6 +318,17 @@ void main() {
 
     final card = find.byKey(const ValueKey('job-candidate-11'));
     expect(find.descendant(of: card, matching: find.text('89')), findsWidgets);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('job-candidate-exam-score-11')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('查看评分报告')),
+      findsNothing,
+    );
     expect(
       find.descendant(of: card, matching: find.text('4/5 阶段通过')),
       findsNothing,

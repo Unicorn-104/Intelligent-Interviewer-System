@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../../widgets/page_states.dart';
 import '../../../../widgets/skeleton_list.dart';
-import '../../exam/exam_report_page.dart';
 import '../../talent/widgets/talent_status_badge.dart';
 import '../../talent/widgets/talent_candidate_actions.dart';
 import '../../talent/widgets/talent_filter_icon.dart';
@@ -863,7 +862,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     );
   }
 
-  Widget _examReportLine() {
+  Widget _examScoreLine() {
     final recordId = jobPositiveId(widget.candidate['examRecordId']);
     if (recordId == null) return const SizedBox.shrink();
     final rawScore = widget.candidate['examScore'];
@@ -872,61 +871,29 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
         ? '已交卷'
         : '${jobValue(rawScore, fallback: '—')}${paperScore == null ? '' : ' / $paperScore'} 分';
     return Padding(
+      key: ValueKey('job-candidate-exam-score-$_id'),
       padding: const EdgeInsets.only(top: 4),
-      child: InkWell(
-        key: ValueKey('job-candidate-exam-report-$_id'),
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ExamReportPage(
-              recordId: recordId,
-              candidateName: jobValue(
-                widget.candidate['name'],
-                fallback: '候选人',
+      child: Row(
+        children: [
+          const Icon(
+            Icons.fact_check_outlined,
+            size: 14,
+            color: AppColors.textMuted,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              '笔试 $scoreText',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.35,
+                color: AppColors.textSecondary,
               ),
             ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.fact_check_outlined,
-                size: 14,
-                color: AppColors.interactive,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '笔试 $scoreText',
-                        style: const TextStyle(color: AppColors.textSecondary),
-                      ),
-                      const TextSpan(
-                        text: ' · 查看评分报告',
-                        style: TextStyle(
-                          color: AppColors.interactive,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, height: 1.35),
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right,
-                size: 14,
-                color: AppColors.interactive,
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -975,7 +942,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                           _identity(),
                           const SizedBox(height: 4),
                           _educationLine(),
-                          _examReportLine(),
+                          _examScoreLine(),
                         ],
                       ),
                     ),
