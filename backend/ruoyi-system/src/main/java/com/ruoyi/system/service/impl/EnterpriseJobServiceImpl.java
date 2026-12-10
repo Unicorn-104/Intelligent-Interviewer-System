@@ -763,7 +763,8 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             {
                 throw new ServiceException("阶段名称不能超过100个字符", ErrorCode.BAD_REQUEST);
             }
-            int required = Boolean.TRUE.equals(s.get("required")) || "true".equals(String.valueOf(s.get("required"))) ? 1 : 0;
+            // 所有阶段按顺序必做，不再接受客户端传入的可跳过配置。
+            int required = 1;
             int threshold;
             try
             {
@@ -771,12 +772,11 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             }
             catch (NumberFormatException e)
             {
-                throw new ServiceException("阶段通过阈值无效", ErrorCode.BAD_REQUEST);
+                throw new ServiceException("阶段通过比例无效", ErrorCode.BAD_REQUEST);
             }
-            int minimumThreshold = type == 1 ? 1 : 0;
-            if (threshold < minimumThreshold || threshold > 100)
+            if (threshold < 1 || threshold > 100)
             {
-                throw new ServiceException("阶段通过阈值必须在有效范围内", ErrorCode.BAD_REQUEST);
+                throw new ServiceException("阶段通过比例必须在1至100之间", ErrorCode.BAD_REQUEST);
             }
             jobMapper.insertStage(templateId, name, type, order++, required, threshold, buildStageConfig(s));
         }
@@ -870,8 +870,8 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         sb.append("\"interviewer\":").append(jsonStr(str(s.get("interviewer"))));
         sb.append(",\"target\":").append(jsonStr(str(s.get("target"))));
         sb.append(",\"mode\":").append(jsonStr(str(s.get("mode"))));
-        sb.append(",\"skip\":").append(bool(s.get("skip")));
-        sb.append(",\"terminate\":").append(bool(s.get("terminate")));
+        sb.append(",\"skip\":false");
+        sb.append(",\"terminate\":true");
         sb.append("}");
         return sb.toString();
     }
@@ -890,12 +890,6 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         {
             return String.valueOf(def);
         }
-    }
-
-    private String bool(Object v)
-    {
-        boolean b = Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
-        return b ? "true" : "false";
     }
 
     private String str(Object v)

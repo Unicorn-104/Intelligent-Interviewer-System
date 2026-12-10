@@ -182,6 +182,16 @@ public class EnterpriseJobWorkflowInstanceTest
                 Long.class, positionId);
         assertNotNull(bound);
         assertEquals(result.get("templateId"), bound);
+        // 客户端即使传入 required=false，也必须落库为必做；跳过/终止配置固定。
+        assertEquals(2, jdbc.queryForObject(
+                "select count(*) from t_process_stage s join t_process_template t on t.ptl_id = s.psg_template_id " +
+                "where t.ptl_position_id = ? and s.psg_is_required = 1", Integer.class, positionId));
+        String configJson = jdbc.queryForObject(
+                "select s.psg_interviewer_config_json from t_process_stage s join t_process_template t " +
+                "on t.ptl_id = s.psg_template_id where t.ptl_position_id = ? order by s.psg_sort_order limit 1",
+                String.class, positionId);
+        assertTrue(configJson.contains("\"skip\":false"));
+        assertTrue(configJson.contains("\"terminate\":true"));
     }
 
     @Test

@@ -47,31 +47,14 @@ void main() {
     expect(source.workflowCalls, 2);
   });
 
-  testWidgets('最后一个阶段删除不发请求，规则选项紧凑且互斥规则保留', (tester) async {
+  testWidgets('阶段弹窗不再提供跳过选项，最后一个阶段仍不可删除', (tester) async {
     final source = DetailFakeSource();
     await pumpDetail(tester, source);
     await tester.tap(find.byKey(const Key('job-workflow-node-0')));
     await tester.pumpAndSettle();
     for (final label in ['必选阶段', '允许跳过', '未通过可终止流程']) {
-      final tile = find.ancestor(
-        of: find.text(label),
-        matching: find.byType(CheckboxListTile),
-      );
-      expect(tester.getSize(tile).height, lessThanOrEqualTo(40));
+      expect(find.text(label), findsNothing);
     }
-    await tester.tap(find.text('允许跳过'));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<CheckboxListTile>(
-            find.ancestor(
-              of: find.text('必选阶段'),
-              matching: find.byType(CheckboxListTile),
-            ),
-          )
-          .value,
-      isFalse,
-    );
     final remove = find.byKey(const Key('job-publish-stage-delete'));
     await tester.ensureVisible(remove);
     await tester.tap(remove);

@@ -261,9 +261,8 @@ class _TalentInterviewInviteSheetState
             stageType: talentId(row['type']),
             duration: configured ? parsed : 0,
             durationConfigured: configured,
-            requiredFlag:
-                row['required'] == true || '${row['required']}' == '1',
-            skip: row['skip'] == true || '${row['skip']}' == '1',
+            requiredFlag: true,
+            skip: false,
           ),
         );
       }
@@ -633,7 +632,9 @@ class _TalentInterviewInviteSheetState
       Navigator.pop(context, _changed);
       return;
     }
-    if (_stages.any((stage) => stage.stageType != 1 && !stage.durationConfigured)) {
+    if (_stages.any(
+      (stage) => stage.stageType != 1 && !stage.durationConfigured,
+    )) {
       setState(() => _submitError = '部分阶段未配置面试时长，请先在岗位详情完善招聘流程');
       return;
     }
@@ -886,8 +887,11 @@ class _TalentInterviewInviteSheetState
       _stages.any((item) => item.stageType != 1) &&
       _busy != true &&
       !_hasPendingConflict &&
-      _stages.where((item) => item.stageType != 1).every((item) => item.durationConfigured) &&
-      _stages.where((item) => item.stageType != 1)
+      _stages
+          .where((item) => item.stageType != 1)
+          .every((item) => item.durationConfigured) &&
+      _stages
+          .where((item) => item.stageType != 1)
           .every((item) => item.appointment != null || item.ready);
 
   bool get _canSaveArranged {
@@ -1061,12 +1065,10 @@ class _TalentInterviewInviteSheetState
       ],
       if (_stages.isNotEmpty) ...[
         _stageList(),
-        if (_currentIsExam)
-          ...[
-            const SizedBox(height: 14),
-            _examReadOnlyCard(),
-          ]
-        else ...[
+        if (_currentIsExam) ...[
+          const SizedBox(height: 14),
+          _examReadOnlyCard(),
+        ] else ...[
           const SizedBox(height: 14),
           _weekStrip(),
           const SizedBox(height: 14),

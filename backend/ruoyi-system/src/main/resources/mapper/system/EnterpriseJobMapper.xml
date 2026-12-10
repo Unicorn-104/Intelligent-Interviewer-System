@@ -201,7 +201,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectStagesByTemplate" resultType="java.util.LinkedHashMap">
         select psg_id as "stageId", psg_name as name, psg_type as type, psg_sort_order as "sortOrder",
-               psg_is_required as required, psg_pass_threshold as threshold,
+               1 as required, psg_pass_threshold as threshold,
                psg_interviewer_config_json as "configJson"
         from t_process_stage
         where psg_template_id = #{templateId}

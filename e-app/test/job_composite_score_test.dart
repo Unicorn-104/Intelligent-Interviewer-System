@@ -314,10 +314,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final card = find.byKey(const ValueKey('job-candidate-11'));
-    expect(
-      find.descendant(of: card, matching: find.text('89')),
-      findsWidgets,
-    );
+    expect(find.descendant(of: card, matching: find.text('89')), findsWidgets);
     expect(
       find.descendant(of: card, matching: find.text('4/5 阶段通过')),
       findsOneWidget,
@@ -338,7 +335,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('job-score-panel-11')));
     await tester.pumpAndSettle();
     expect(find.text('阶段通过情况'), findsWidgets);
-    expect(find.text('每个阶段满分 100 分，达到通过分进入下一阶段，未达到自动淘汰。'), findsOneWidget);
+    expect(
+      find.text('这里展示的是通过比例；笔试通过分按试卷总分 × 比例折算，达到后进入下一阶段，未达到自动淘汰。'),
+      findsOneWidget,
+    );
     expect(find.text('HR综合面试'), findsWidgets);
     await tester.tap(find.byKey(const Key('score-breakdown-ok')));
     await tester.pumpAndSettle();
@@ -415,11 +415,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('通过分设置'), findsOneWidget);
-    expect(find.text('各阶段独立通过分'), findsOneWidget);
-    expect(find.text('当前流程共 5 个判定项'), findsOneWidget);
+    expect(find.text('各阶段独立通过比例'), findsOneWidget);
+    expect(find.text('当前流程共 5 个判定项，均按百分比判定'), findsOneWidget);
     expect(find.text('AI 初筛'), findsOneWidget);
     expect(find.text('HR综合面试'), findsOneWidget);
-    expect(find.text('60 分'), findsWidgets);
+    expect(find.text('60%'), findsWidgets);
 
     tester
         .widget<Slider>(
@@ -427,7 +427,7 @@ void main() {
         )
         .onChanged!(80);
     await tester.pump();
-    expect(find.text('80 分'), findsOneWidget);
+    expect(find.text('80%'), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('score-weight-save')))
@@ -437,7 +437,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('score-weight-default')));
     await tester.pump();
-    expect(find.text('60 分'), findsWidgets);
+    expect(find.text('60%'), findsWidgets);
     await tester.tap(find.byKey(const Key('score-weight-save')));
     await tester.pumpAndSettle();
     expect(source.saves, 1);

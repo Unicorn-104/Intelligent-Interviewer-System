@@ -687,7 +687,8 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
   Widget _scoring() {
     final progress = JobStageProgress.fromCandidate(widget.candidate);
     final value = progress.currentScore ?? widget.score;
-    final label = progress.latest?.categoryLabel ??
+    final label =
+        progress.latest?.categoryLabel ??
         (widget.examScoreRate != null ? '笔试分' : 'AI评分');
     final status = progress.currentStatus;
     final statusColor = status == 'FAILED'
@@ -784,7 +785,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                 ),
                 const SizedBox(height: 1),
                 const Text(
-                  '各阶段独立判定，达到通过分进入下一阶段',
+                  '各阶段独立判定，达到通过比例进入下一阶段',
                   style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 7),
@@ -890,8 +891,8 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
         const SizedBox(height: 1),
         Text(
           category.pending
-              ? '通过分 ${category.passScore.toStringAsFixed(0)}'
-              : '${category.passed ? '已通过' : '未通过'} · ${category.passScore.toStringAsFixed(0)} 分',
+              ? '通过比例 ${category.passScore.toStringAsFixed(0)}%'
+              : '${category.passed ? '已通过' : '未通过'} · ${category.passScore.toStringAsFixed(0)}%',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 9.5, color: statusColor),
@@ -1080,7 +1081,11 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
 }
 
 class _CompositeRing extends StatelessWidget {
-  const _CompositeRing({required this.score, required this.label, this.passScore});
+  const _CompositeRing({
+    required this.score,
+    required this.label,
+    this.passScore,
+  });
   final num? score;
   final String label;
   final num? passScore;

@@ -40,9 +40,9 @@ class JobPublishStageDraft {
   final duration = TextEditingController(text: '45');
   final threshold = TextEditingController(text: '70');
   int type = 3;
-  bool required = false;
-  bool skip = true;
-  bool terminate = false;
+  bool required = true;
+  bool skip = false;
+  bool terminate = true;
 
   Map<String, Object?> toJson() => {
     'name': name.text.trim(),
@@ -51,9 +51,10 @@ class JobPublishStageDraft {
     if (type != 1) 'duration': int.tryParse(duration.text) ?? 45,
     'threshold': int.tryParse(threshold.text) ?? 70,
     'interviewer': '待指定',
-    'required': required,
-    'skip': skip,
-    'terminate': terminate,
+    // 所有阶段按顺序必做：不允许跳过，未通过即淘汰。
+    'required': true,
+    'skip': false,
+    'terminate': true,
   };
 
   void dispose() {
@@ -133,6 +134,132 @@ class JobPublishStageEditor extends StatelessWidget {
     onPressed: onPressed,
     icon: Icon(icon, size: 18, color: AppColors.interactive),
   );
+
+  int get _thresholdValue =>
+      (int.tryParse(stage.threshold.text.trim()) ?? 70).clamp(1, 100);
+
+  void _setThreshold(int value) {
+    final text = value.clamp(1, 100).toString();
+    stage.threshold.value = stage.threshold.value.copyWith(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+      composing: TextRange.empty,
+    );
+    onChanged();
+  }
+
+  Widget _thresholdCard(BuildContext context) {
+    final value = _thresholdValue;
+    final formula = stage.type == 1
+        ? '通过分 = 试卷总分 × $value%'
+        : '通过分 = 阶段满分 × $value%';
+    return Container(
+      key: ValueKey('job-publish-stage-threshold-card-${stage.id}'),
+      padding: const EdgeInsets.fromLTRB(12, 8, 10, 10),
+      decoration: BoxDecoration(
+        color: AppColors.fieldBackground,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '通过比例 *',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.bodySoft,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 88,
+                child: TextFormField(
+                  key: ValueKey('job-publish-stage-threshold-${stage.id}'),
+                  controller: stage.threshold,
+                  enabled: enabled,
+                  textAlign: TextAlign.right,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  maxLength: 3,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    counterText: '',
+                    contentPadding: EdgeInsets.symmetric(vertical: 6),
+                    suffixText: '%',
+                    suffixStyle: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                  onChanged: (_) => onChanged(),
+                  validator: (raw) {
+                    final percent = int.tryParse(raw?.trim() ?? '');
+                    return percent == null || percent < 1 || percent > 100
+                        ? '请输入1至100的百分比'
+                        : null;
+                  },
+                ),
+              ),
+            ],
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 6,
+              activeTrackColor: AppColors.interactive,
+              inactiveTrackColor: const Color(0xFFE1E8F4),
+              thumbColor: Colors.white,
+              overlayColor: AppColors.interactive.withValues(alpha: .12),
+              thumbShape: const RoundSliderThumbShape(
+                enabledThumbRadius: 10,
+                elevation: 2,
+              ),
+            ),
+            child: Slider(
+              key: ValueKey('job-publish-stage-threshold-slider-${stage.id}'),
+              value: value.toDouble(),
+              min: 1,
+              max: 100,
+              divisions: 99,
+              label: '$value%',
+              onChanged: enabled ? (next) => _setThreshold(next.round()) : null,
+            ),
+          ),
+          Text(
+            formula,
+            key: ValueKey('job-publish-stage-threshold-formula-${stage.id}'),
+            style: const TextStyle(
+              fontSize: 11.5,
+              height: 1.35,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 2),
+          const Text(
+            '所有阶段按顺序必做，达到通过分进入下一阶段，未达到自动淘汰。',
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.35,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -267,7 +394,7 @@ class JobPublishStageEditor extends StatelessWidget {
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '笔试时长由所选试卷决定，无需在此设置；通过阈值按试卷总分百分比计算。',
+                  '笔试时长由所选试卷决定，无需在此设置；通过比例按试卷总分折算。',
                   style: TextStyle(
                     color: AppColors.bodySoft,
                     fontSize: 12,
@@ -280,170 +407,49 @@ class JobPublishStageEditor extends StatelessWidget {
         ),
         const SizedBox(height: 8),
       ],
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final duration = TextFormField(
-            key: ValueKey('job-publish-stage-duration-${stage.id}'),
-            controller: stage.duration,
-            enabled: enabled,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(
-              labelText: '时长（分钟）*',
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-              suffixIcon: _stepper(
-                field: 'duration',
-                controller: stage.duration,
-                min: 1,
-                max: 1440,
-              ),
-              filled: true,
-              fillColor: AppColors.fieldBackground,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(
-                  color: AppColors.interactive,
-                  width: 1.5,
-                ),
-              ),
+      if (stage.type != 1) ...[
+        TextFormField(
+          key: ValueKey('job-publish-stage-duration-${stage.id}'),
+          controller: stage.duration,
+          enabled: enabled,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: '时长（分钟）*',
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
             ),
-            validator: (value) => _integer(value, 1, 1440),
-          );
-          final threshold = TextFormField(
-            key: ValueKey('job-publish-stage-threshold-${stage.id}'),
-            controller: stage.threshold,
-            enabled: enabled,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(
-              labelText: stage.type == 1 ? '通过阈值（%）' : '通过阈值（0–100）',
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-              helperText: stage.type == 1
-                  ? '按试卷总分折算，如满分 100 时 70% 即 70 分'
-                  : null,
-              helperMaxLines: 2,
-              suffixIcon: _stepper(
-                field: 'threshold',
-                controller: stage.threshold,
-                min: stage.type == 1 ? 1 : 0,
-                max: 100,
-              ),
-              filled: true,
-              fillColor: AppColors.fieldBackground,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(
-                  color: AppColors.interactive,
-                  width: 1.5,
-                ),
-              ),
+            suffixIcon: _stepper(
+              field: 'duration',
+              controller: stage.duration,
+              min: 1,
+              max: 1440,
             ),
-            validator: (value) => stage.type == 1
-                ? _integer(value, 1, 100, message: '请输入1至100的百分比')
-                : _integer(value, 0, 100),
-          );
-          if (stage.type == 1) {
-            return threshold;
-          }
-          if (constraints.maxWidth < 360 ||
-              MediaQuery.textScalerOf(context).scale(1) > 1.3) {
-            return Column(
-              children: [duration, const SizedBox(height: 12), threshold],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: duration),
-              const SizedBox(width: 12),
-              Expanded(child: threshold),
-            ],
-          );
-        },
-      ),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          Expanded(
-            child: CheckboxListTile(
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              activeColor: AppColors.interactive,
-              title: const Text('必选阶段', style: TextStyle(fontSize: 14)),
-              value: stage.required,
-              onChanged: enabled
-                  ? (value) {
-                      stage.required = value ?? false;
-                      if (stage.required) stage.skip = false;
-                      onChanged();
-                    }
-                  : null,
+            filled: true,
+            fillColor: AppColors.fieldBackground,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(
+                color: AppColors.interactive,
+                width: 1.5,
+              ),
             ),
           ),
-          Expanded(
-            child: CheckboxListTile(
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              activeColor: AppColors.interactive,
-              title: const Text('允许跳过', style: TextStyle(fontSize: 14)),
-              value: stage.skip,
-              onChanged: enabled
-                  ? (value) {
-                      stage.skip = value ?? false;
-                      if (stage.skip) stage.required = false;
-                      onChanged();
-                    }
-                  : null,
-            ),
-          ),
-        ],
-      ),
-      CheckboxListTile(
-        dense: true,
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        activeColor: AppColors.interactive,
-        title: const Text('未通过可终止流程', style: TextStyle(fontSize: 14)),
-        value: stage.terminate,
-        onChanged: enabled
-            ? (value) {
-                stage.terminate = value ?? false;
-                onChanged();
-              }
-            : null,
-      ),
+          validator: (value) => _integer(value, 1, 1440),
+        ),
+        const SizedBox(height: 12),
+      ],
+      _thresholdCard(context),
     ],
   );
 }
@@ -736,7 +742,7 @@ class JobPublishStageCard extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  '通过阈值 ${stage.threshold.text.trim()}${stage.type == 1 ? '%' : ''}',
+                  '通过比例 ${stage.threshold.text.trim()}%',
                   style: const TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 13,
@@ -744,20 +750,6 @@ class JobPublishStageCard extends StatelessWidget {
                 ),
               ],
             ),
-            if (stage.required || stage.skip || stage.terminate) ...[
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (stage.required) '必选阶段',
-                  if (stage.skip) '允许跳过',
-                  if (stage.terminate) '未通过可终止流程',
-                ].join(' · '),
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
             ?bottomActions,
           ],
         ),
@@ -806,21 +798,12 @@ class JobPublishWorkflowPreview extends StatelessWidget {
               [
                 jobPublishStageTypes[stage.type],
                 if (stage.type != 1) '${stage.duration.text.trim()}分钟',
-                '通过阈值 ${stage.threshold.text.trim()}${stage.type == 1 ? '%' : ''}',
+                '通过比例 ${stage.threshold.text.trim()}%',
               ].join(' · '),
               style: const TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 13,
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              [
-                if (stage.required) '必选阶段',
-                if (stage.skip) '允许跳过',
-                if (stage.terminate) '未通过可终止流程',
-              ].join(' · '),
-              style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
             ),
           ],
         ],
