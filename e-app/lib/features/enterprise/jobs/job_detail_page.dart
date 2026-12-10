@@ -900,6 +900,7 @@ class _JobDetailPageState extends State<JobDetailPage>
             child: JobCandidatesTab(
               detail: _detail,
               scores: _scores,
+              scoreSource: widget.source,
               loadResume: widget.source.loadCandidateResume,
               actionsSource: widget.source.candidateActionsSource,
               workflowRevision: _workflow.request,

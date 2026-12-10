@@ -10,6 +10,7 @@ import '../../core/network/api_exception.dart';
 import '../../core/network/session_expiry_controller.dart';
 import '../../theme/app_theme.dart';
 import 'login/enterprise_login_visuals.dart';
+import 'login/legal_documents.dart';
 import 'register/enterprise_register_page.dart';
 
 /// 使用企业端原有的令牌存储键；已有业务 API 会从同一位置读取令牌。
@@ -49,8 +50,9 @@ class _LoginPageState extends State<LoginPage> {
   bool _sessionExpired = false;
   bool _obscurePassword = true;
   String? _error;
-  bool _smsMode = false;
+  bool _emailMode = false;
   bool _agreed = false;
+  bool _agreementRequired = false;
   bool _captchaLoading = true;
   bool _captchaEnabled = false;
   int _captchaRequest = 0;
@@ -190,10 +192,15 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _login() async {
-    if (_busy || _smsMode || _captchaLoading || _captchaError != null) {
+    if (_busy || _emailMode || _captchaLoading || _captchaError != null) {
       return;
     }
     if (!_formKey.currentState!.validate()) return;
+    if (!_agreed) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _agreementRequired = true);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -315,264 +322,287 @@ class _LoginPageState extends State<LoginPage> {
         ),
       );
     }
-    return EnterpriseLoginLayout(
-      title: '欢迎回来',
-      subtitle: '登录后开启高效招聘与人才管理',
-      footer: const _RegistrationPrompt(),
-      child: EnterpriseLoginSurface(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: AppColors.loginSky.withValues(alpha: .38),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    for (final sms in [true, false])
-                      Expanded(
-                        child: Semantics(
-                          selected: _smsMode == sms,
-                          child: TextButton(
-                            key: ValueKey(
-                              sms ? 'login-mode-sms' : 'login-mode-password',
-                            ),
-                            onPressed: _busy
-                                ? null
-                                : () {
-                                    FocusScope.of(context).unfocus();
-                                    setState(() => _smsMode = sms);
-                                  },
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              foregroundColor: _smsMode == sms
-                                  ? AppColors.loginInk
-                                  : AppColors.textMuted,
-                              backgroundColor: _smsMode == sms
-                                  ? AppColors.canvas
-                                  : Colors.transparent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                            ),
-                            child: Text(
-                              sms ? '验证码登录' : '密码登录',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: _smsMode == sms
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              if (_smsMode)
-                const _SmsLoginPreview()
-              else
-                Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: EnterpriseLoginLayout(
+        title: '欢迎回来',
+        subtitle: '登录后开启高效招聘与人才管理',
+        footer: const _RegistrationPrompt(),
+        child: EnterpriseLoginSurface(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: AppColors.loginSky.withValues(alpha: .38),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
                     children: [
-                      TextFormField(
-                        key: const ValueKey('enterprise-login-username'),
-                        controller: _username,
-                        enabled: !_busy,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.username],
-                        decoration: _loginInputDecoration(
-                          label: '企业账号',
-                          icon: Icons.person_outline_rounded,
-                        ),
-                        validator: (text) => text == null || text.trim().isEmpty
-                            ? '请输入企业账号'
-                            : null,
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        key: const ValueKey('enterprise-login-password'),
-                        controller: _password,
-                        enabled: !_busy,
-                        obscureText: _obscurePassword,
-                        textInputAction: _captchaEnabled
-                            ? TextInputAction.next
-                            : TextInputAction.done,
-                        onFieldSubmitted: (_) {
-                          if (!_captchaEnabled) unawaited(_login());
-                        },
-                        autofillHints: const [AutofillHints.password],
-                        decoration:
-                            _loginInputDecoration(
-                              label: '密码',
-                              icon: Icons.lock_outline_rounded,
-                            ).copyWith(
-                              suffixIcon: IconButton(
-                                tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                                onPressed: _busy
-                                    ? null
-                                    : () => setState(
-                                        () => _obscurePassword =
-                                            !_obscurePassword,
-                                      ),
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  color: AppColors.textMuted,
-                                  size: 22,
+                      for (final emailMode in [true, false])
+                        Expanded(
+                          child: Semantics(
+                            selected: _emailMode == emailMode,
+                            child: TextButton(
+                              key: ValueKey(
+                                emailMode
+                                    ? 'login-mode-email'
+                                    : 'login-mode-password',
+                              ),
+                              onPressed: _busy
+                                  ? null
+                                  : () {
+                                      FocusScope.of(context).unfocus();
+                                      setState(() => _emailMode = emailMode);
+                                    },
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                foregroundColor: _emailMode == emailMode
+                                    ? AppColors.loginInk
+                                    : AppColors.textMuted,
+                                backgroundColor: _emailMode == emailMode
+                                    ? AppColors.canvas
+                                    : Colors.transparent,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                              ),
+                              child: Text(
+                                emailMode ? '邮箱登录' : '密码登录',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: _emailMode == emailMode
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                 ),
                               ),
                             ),
-                        validator: (text) =>
-                            text == null || text.isEmpty ? '请输入密码' : null,
-                      ),
-                      if (_captchaEnabled &&
-                          !_captchaLoading &&
-                          _captchaError == null) ...[
-                        const SizedBox(height: 16),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final compact =
-                                constraints.maxWidth < 260 ||
-                                MediaQuery.textScalerOf(context).scale(1) > 1.3;
-                            final input = TextFormField(
-                              key: const ValueKey('enterprise-login-captcha'),
-                              controller: _captcha,
-                              enabled: !_busy,
-                              textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) => _login(),
-                              decoration: _loginInputDecoration(
-                                label: '图形验证码',
-                                icon: Icons.verified_user_outlined,
-                              ),
-                              validator: (text) =>
-                                  text == null || text.trim().isEmpty
-                                  ? '请输入图形验证码'
-                                  : null,
-                            );
-                            final image = Semantics(
-                              button: true,
-                              label: '刷新图形验证码',
-                              child: Tooltip(
-                                message: '点击刷新图形验证码',
-                                child: Material(
-                                  color: AppColors.canvas,
-                                  shape: RoundedRectangleBorder(
-                                    side: const BorderSide(
-                                      color: AppColors.loginBorder,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    key: const ValueKey(
-                                      'enterprise-login-captcha-refresh',
-                                    ),
-                                    onTap: _busy ? null : _loadCaptcha,
-                                    child: SizedBox(
-                                      width: 116,
-                                      height: 56,
-                                      child: Image.memory(
-                                        _captchaBytes!,
-                                        fit: BoxFit.contain,
-                                        excludeFromSemantics: true,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                            if (compact) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  input,
-                                  const SizedBox(height: 8),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: image,
-                                  ),
-                                ],
-                              );
-                            }
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: input),
-                                const SizedBox(width: 12),
-                                image,
-                              ],
-                            );
-                          },
-                        ),
-                      ],
-                      if (_captchaLoading) ...[
-                        const SizedBox(height: 16),
-                        const LinearProgressIndicator(),
-                        const SizedBox(height: 8),
-                        const Text(
-                          '正在加载登录验证…',
-                          style: TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 12,
                           ),
                         ),
-                      ],
-                      if (_captchaError != null) ...[
-                        const SizedBox(height: 16),
-                        _LoginError(message: _captchaError!),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            key: const ValueKey(
-                              'enterprise-login-captcha-retry',
-                            ),
-                            onPressed: _loadCaptcha,
-                            icon: const Icon(Icons.refresh, size: 18),
-                            label: const Text('重新加载验证码'),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      _LoginAgreement(
-                        agreed: _agreed,
-                        onChanged: _busy
-                            ? null
-                            : (value) => setState(() => _agreed = value),
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 16),
-                        _LoginError(message: _error!),
-                      ],
-                      const SizedBox(height: 8),
-                      EnterpriseLoginButton(
-                        buttonKey: const ValueKey('enterprise-login-submit'),
-                        onPressed:
-                            _busy || _captchaLoading || _captchaError != null
-                            ? null
-                            : _login,
-                        child: _busy
-                            ? const SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('登录'),
-                      ),
                     ],
                   ),
                 ),
-            ],
+                const SizedBox(height: 24),
+                if (_emailMode)
+                  const _EmailLoginPreview()
+                else
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          key: const ValueKey('enterprise-login-username'),
+                          controller: _username,
+                          enabled: !_busy,
+                          onTapOutside: (_) =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const [AutofillHints.username],
+                          decoration: _loginInputDecoration(
+                            label: '企业账号',
+                            icon: Icons.person_outline_rounded,
+                          ),
+                          validator: (text) =>
+                              text == null || text.trim().isEmpty
+                              ? '请输入企业账号'
+                              : null,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          key: const ValueKey('enterprise-login-password'),
+                          controller: _password,
+                          enabled: !_busy,
+                          onTapOutside: (_) =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
+                          obscureText: _obscurePassword,
+                          textInputAction: _captchaEnabled
+                              ? TextInputAction.next
+                              : TextInputAction.done,
+                          onFieldSubmitted: (_) {
+                            if (!_captchaEnabled) unawaited(_login());
+                          },
+                          autofillHints: const [AutofillHints.password],
+                          decoration:
+                              _loginInputDecoration(
+                                label: '密码',
+                                icon: Icons.lock_outline_rounded,
+                              ).copyWith(
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(
+                                          () => _obscurePassword =
+                                              !_obscurePassword,
+                                        ),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    color: AppColors.textMuted,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                          validator: (text) =>
+                              text == null || text.isEmpty ? '请输入密码' : null,
+                        ),
+                        if (_captchaEnabled &&
+                            !_captchaLoading &&
+                            _captchaError == null) ...[
+                          const SizedBox(height: 16),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final compact =
+                                  constraints.maxWidth < 260 ||
+                                  MediaQuery.textScalerOf(context).scale(1) >
+                                      1.3;
+                              final input = TextFormField(
+                                key: const ValueKey('enterprise-login-captcha'),
+                                controller: _captcha,
+                                enabled: !_busy,
+                                onTapOutside: (_) => FocusManager
+                                    .instance
+                                    .primaryFocus
+                                    ?.unfocus(),
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _login(),
+                                decoration: _loginInputDecoration(
+                                  label: '图形验证码',
+                                  icon: Icons.verified_user_outlined,
+                                ),
+                                validator: (text) =>
+                                    text == null || text.trim().isEmpty
+                                    ? '请输入图形验证码'
+                                    : null,
+                              );
+                              final image = Semantics(
+                                button: true,
+                                label: '刷新图形验证码',
+                                child: Tooltip(
+                                  message: '点击刷新图形验证码',
+                                  child: Material(
+                                    color: AppColors.canvas,
+                                    shape: RoundedRectangleBorder(
+                                      side: const BorderSide(
+                                        color: AppColors.loginBorder,
+                                      ),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      key: const ValueKey(
+                                        'enterprise-login-captcha-refresh',
+                                      ),
+                                      onTap: _busy ? null : _loadCaptcha,
+                                      child: SizedBox(
+                                        width: 116,
+                                        height: 56,
+                                        child: Image.memory(
+                                          _captchaBytes!,
+                                          fit: BoxFit.contain,
+                                          excludeFromSemantics: true,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                              if (compact) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    input,
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: image,
+                                    ),
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: input),
+                                  const SizedBox(width: 12),
+                                  image,
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                        if (_captchaLoading) ...[
+                          const SizedBox(height: 16),
+                          const LinearProgressIndicator(),
+                          const SizedBox(height: 8),
+                          const Text(
+                            '正在加载登录验证…',
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                        if (_captchaError != null) ...[
+                          const SizedBox(height: 16),
+                          _LoginError(message: _captchaError!),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              key: const ValueKey(
+                                'enterprise-login-captcha-retry',
+                              ),
+                              onPressed: _loadCaptcha,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: const Text('重新加载验证码'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                _LoginAgreement(
+                  agreed: _agreed,
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() {
+                          _agreed = value;
+                          _agreementRequired = false;
+                        }),
+                ),
+                if (_agreementRequired) ...[
+                  const SizedBox(height: 8),
+                  const _LoginError(message: '请先阅读并同意《用户协议》和《隐私政策》'),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  _LoginError(message: _error!),
+                ],
+                const SizedBox(height: 8),
+                EnterpriseLoginButton(
+                  buttonKey: const ValueKey('enterprise-login-submit'),
+                  onPressed: _emailMode
+                      ? null
+                      : (_busy || _captchaLoading || _captchaError != null
+                            ? null
+                            : _login),
+                  child: _busy
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('登录'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -655,16 +685,82 @@ class _LoginAgreement extends StatelessWidget {
   final bool agreed;
   final ValueChanged<bool>? onChanged;
 
-  void _open(BuildContext context, String title) {
+  void _open(BuildContext context, LegalDocument document) {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
-        content: const Text('协议内容功能开发中，当前仅展示界面。'),
+        key: ValueKey('login-legal-${document.title}'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              document.title,
+              style: const TextStyle(
+                color: AppColors.loginInk,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '更新日期：${document.updatedAt}',
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  document.introduction,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13.5,
+                    height: 1.65,
+                  ),
+                ),
+                for (final section in document.sections) ...[
+                  const SizedBox(height: 18),
+                  Text(
+                    section.heading,
+                    style: const TextStyle(
+                      color: AppColors.loginInk,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final paragraph in section.paragraphs)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        paragraph,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                          height: 1.7,
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
         actions: [
           TextButton(
+            key: const ValueKey('legal-document-close'),
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('知道了'),
+            child: const Text('我知道了'),
           ),
         ],
       ),
@@ -690,7 +786,7 @@ class _LoginAgreement extends StatelessWidget {
             ),
             TextButton(
               key: const ValueKey('enterprise-login-user-agreement'),
-              onPressed: () => _open(context, '用户协议'),
+              onPressed: () => _open(context, userAgreement),
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 32),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -707,7 +803,7 @@ class _LoginAgreement extends StatelessWidget {
             ),
             TextButton(
               key: const ValueKey('enterprise-login-privacy'),
-              onPressed: () => _open(context, '隐私政策'),
+              onPressed: () => _open(context, privacyPolicy),
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 32),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -725,30 +821,33 @@ class _LoginAgreement extends StatelessWidget {
   );
 }
 
-class _SmsLoginPreview extends StatelessWidget {
-  const _SmsLoginPreview();
+class _EmailLoginPreview extends StatelessWidget {
+  const _EmailLoginPreview();
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       TextField(
-        key: const ValueKey('enterprise-login-phone'),
-        keyboardType: TextInputType.phone,
+        key: const ValueKey('enterprise-login-email'),
+        keyboardType: TextInputType.emailAddress,
+        autofillHints: const [AutofillHints.email],
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         textInputAction: TextInputAction.next,
         decoration: _loginInputDecoration(
-          label: '手机号',
-          icon: Icons.phone_iphone,
-        ).copyWith(prefixText: '+86 '),
+          label: '邮箱',
+          icon: Icons.mail_outline_rounded,
+        ),
       ),
       const SizedBox(height: 16),
       TextField(
-        key: const ValueKey('enterprise-login-sms-code'),
+        key: const ValueKey('enterprise-login-email-code'),
         keyboardType: TextInputType.number,
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         decoration:
             _loginInputDecoration(
-              label: '短信验证码',
-              icon: Icons.sms_outlined,
+              label: '邮箱验证码',
+              icon: Icons.pin_outlined,
             ).copyWith(
               suffixIconConstraints: const BoxConstraints(
                 minWidth: 100,
@@ -758,15 +857,9 @@ class _SmsLoginPreview extends StatelessWidget {
               suffixIcon: Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: TextButton(
-                  key: const ValueKey('enterprise-login-sms-send'),
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      duration: Duration(milliseconds: 1500),
-                      content: Text('短信验证码登录功能开发中'),
-                    ),
-                  ),
+                  key: const ValueKey('enterprise-login-email-send'),
+                  onPressed: null,
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.interactive,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     textStyle: Theme.of(context).textTheme.labelLarge
                         ?.copyWith(fontSize: 13),
@@ -778,37 +871,6 @@ class _SmsLoginPreview extends StatelessWidget {
                 ),
               ),
             ),
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.interactiveSoft,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.info_outline, color: AppColors.interactive, size: 20),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '短信验证码登录功能开发中，请使用密码登录。',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13,
-                  height: 1.5,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 24),
-      const EnterpriseLoginButton(
-        buttonKey: ValueKey('enterprise-login-sms-submit'),
-        onPressed: null,
-        child: Text('登录'),
       ),
     ],
   );

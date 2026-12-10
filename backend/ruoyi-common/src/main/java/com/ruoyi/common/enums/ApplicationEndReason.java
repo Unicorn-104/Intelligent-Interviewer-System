@@ -25,7 +25,10 @@ public enum ApplicationEndReason
     /** HR 取消已发放的 Offer */
     OFFER_CANCELLED("HR 取消已发放的 Offer"),
 
-    /** 历史数据：旧版 AI 初筛淘汰，仅用于迁移标记，新业务不得再执行 AI 自动淘汰 */
+    /** 任一招聘阶段未达到岗位配置的通过分，系统自动淘汰 */
+    STAGE_THRESHOLD_REJECTED("未达到阶段通过分"),
+
+    /** 历史数据：旧版 AI 初筛淘汰，仅用于迁移标记 */
     LEGACY_SCREENING_REJECTED("历史 AI 初筛淘汰");
 
     private final String label;

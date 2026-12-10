@@ -2,7 +2,6 @@ package com.ruoyi.enterprise.service.impl;
 
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +15,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.alibaba.fastjson2.JSON;
 import com.ruoyi.common.enums.ApplicationEndReason;
 import com.ruoyi.common.exception.ServiceException;
@@ -27,6 +30,8 @@ import com.ruoyi.enterprise.service.ApplicationStatusService;
 import com.ruoyi.enterprise.service.EnterpriseResumeStorage;
 import com.ruoyi.enterprise.service.IScreeningService;
 import com.ruoyi.enterprise.service.TalStatusService;
+import com.ruoyi.enterprise.service.JobStageDecisionService;
+import com.ruoyi.enterprise.util.JobPassScoreSupport;
 import com.ruoyi.enterprise.ai.completion.screening.ScreeningAiEvaluator;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.service.app.pdf.ResumePdfParser;
@@ -35,7 +40,8 @@ import com.ruoyi.system.service.app.pdf.ResumePdfParser;
 @Service
 public class ScreeningServiceImpl implements IScreeningService
 {
-    /** 初筛通过线：AI 六维加权总分达到该值即可进入初筛通过 */
+    private static final Logger log = LoggerFactory.getLogger(ScreeningServiceImpl.class);
+    /** AI 初筛兼容通过线；实际判定使用岗位配置的 AI 通过分 */
     public static final double PASS_THRESHOLD = 60.0;
 
     @Autowired private ScreeningMapper screeningMapper;
@@ -47,6 +53,7 @@ public class ScreeningServiceImpl implements IScreeningService
     @Autowired private ApplicationStatusService applicationStatusService;
     @Autowired private ApplicationStatusMapper applicationStatusMapper;
     @Autowired private EnterpriseResumeStorage enterpriseStorage;
+    @Autowired private JobStageDecisionService stageDecisionService;
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final Semaphore capacity = new Semaphore(2);
 
@@ -192,13 +199,13 @@ public class ScreeningServiceImpl implements IScreeningService
                     row.put("contentHash", candidate.get("contentHash"));
                     row.put("report", JSON.toJSONString(analysis));
                     screeningMapper.saveAnalysis(row);
-                    // AI 初筛完成后只回写适配度评分（app_matched_score），绝不写 app_status；
-                    // 淘汰/推进只能由 HR 决策或合法业务事件经 ApplicationStatusService 触发
+                    // AI 初筛完成后回写适配度评分；投递推进/淘汰由阶段判定服务在事务提交后按岗位 AI 通过分执行
                     Double totalScore = asDouble(analysis.get("totalScore"));
                     if (totalScore != null)
                     {
                         screeningMapper.updateApplicationScore(positionId,
                                 Long.parseLong(candidate.get("talentId").toString()), totalScore, List.of(0, 1));
+                        applyAiDecisionAfterCommit(applicationId, positionId, totalScore);
                     }
                     // Result and progress commit together. No HTTP/model call inside this transaction.
                     String state = nextCompleted == candidates.size() ? "completed" : "processing";
@@ -218,7 +225,7 @@ public class ScreeningServiceImpl implements IScreeningService
         }
         finally
         {
-            // 任务结束（含失败）统一同步一次：把已有 AI 分析结果的评分回写到投递记录（仅评分，不改 app_status）
+            // 任务结束（含失败）统一同步一次：回写已有 AI 分析分数，并按 AI 通过分推进或淘汰投递
             try { syncScreenedApplications(companyId, positionId); }
             catch (RuntimeException ignored) { /* 同步失败不影响已保存的分析结果 */ }
             capacity.release();
@@ -335,6 +342,36 @@ public class ScreeningServiceImpl implements IScreeningService
         return task;
     }
 
+    /** AI 分析提交后再按岗位通过分收口投递状态，避免状态流转失败回滚已保存的分析。 */
+    private void applyAiDecisionAfterCommit(Long appId, Long positionId, Double score)
+    {
+        Runnable apply = () -> {
+            try
+            {
+                stageDecisionService.applyAiResult(appId, positionId, score, null);
+            }
+            catch (RuntimeException error)
+            {
+                log.warn("AI初筛结果已保存，但投递状态收口失败，appId={}", appId, error);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    apply.run();
+                }
+            });
+        }
+        else
+        {
+            apply.run();
+        }
+    }
+
     /** 按已有 AI 分析结果回写投递的适配度评分；只写 app_matched_score，绝不写 app_status。 */
     private int syncScreenedApplications(Long companyId, Long positionId)
     {
@@ -352,6 +389,7 @@ public class ScreeningServiceImpl implements IScreeningService
             }
             screeningMapper.updateApplicationMatchedScore(
                     Long.valueOf(String.valueOf(application.get("applicationId"))), score);
+            applyAiDecisionAfterCommit(appId, positionId, score);
             writtenBack++;
         }
         return writtenBack;
@@ -377,7 +415,7 @@ public class ScreeningServiceImpl implements IScreeningService
         result.put("positions", touchedPositions);
         result.put("message", synced == 0
                 ? "暂无可用 AI 分析结果回写的待分析投递"
-                : "已按 AI 分析结果回写 " + synced + " 条投递的适配度评分（不改动投递状态）");
+                : "已按 AI 分析结果回写 " + synced + " 条投递，并按 AI 通过分推进或淘汰");
         return result;
     }
 
@@ -455,6 +493,13 @@ public class ScreeningServiceImpl implements IScreeningService
         Long companyId = resolveCompanyId(userId);
         requirePosition(companyId, taskId);
         List<Map<String, Object>> candidates = screeningMapper.selectResultsByPosition(taskId);
+        // 每阶段独立通过分：AI + 每次笔试/面试/实操各自判定，不再计算综合加权分
+        List<JobPassScoreSupport.Item> scoreItems = stageDecisionService.items(taskId);
+        Map<Long, Map<Long, Double>> examStageScores =
+                stageScoreIndex(screeningMapper.selectStageExamScores(taskId), "scoreRate");
+        Map<Long, Map<Long, Double>> interviewStageScores =
+                stageScoreIndex(screeningMapper.selectStageInterviewScores(taskId), "score");
+        int aiPassScore = JobPassScoreSupport.aiPassScore(scoreItems);
         // 岗位必备技能整批只查一次，供逐行硬性条件比对
         List<String> requiredSkills = screeningMapper.selectPositionSkills(taskId);
         for (Map<String, Object> candidate : candidates)
@@ -492,11 +537,15 @@ public class ScreeningServiceImpl implements IScreeningService
                 }
                 candidate.putAll(analysis);
             }
+            // AI 分单独留存：HR 人工评分只覆盖 totalScore，不篡改 AI 阶段原始分
+            Double aiScore = analysis == null ? null : asDouble(analysis.get("totalScore"));
+            candidate.put("aiScore", aiScore);
             // 笔试阶段展示系统笔试分数：统一换算为百分制用于圆环与排序，原始分与满分保留给报告
             Double examScore = asDouble(candidate.get("examScore"));
             Double examPaperScore = asDouble(candidate.get("examPaperScore"));
-            candidate.put("examScoreRate", examScore != null && examPaperScore != null && examPaperScore > 0
-                    ? Math.round(examScore / examPaperScore * 1000.0) / 10.0 : null);
+            Double examScoreRate = examScore != null && examPaperScore != null && examPaperScore > 0
+                    ? Math.round(examScore / examPaperScore * 1000.0) / 10.0 : null;
+            candidate.put("examScoreRate", examScoreRate);
             // HR 人工评分独立挂载，不覆盖 AI 六维字段，前端独立展示
             Map<String, Object> manual = readAnalysis(
                     screeningMapper.selectManualAnalysis(companyId, taskId, applicationId, id));
@@ -512,7 +561,22 @@ public class ScreeningServiceImpl implements IScreeningService
                     candidate.put("manual", true);
                 }
             }
-            Double totalScore = asDouble(candidate.get("totalScore"));
+            Integer applicationStatus = candidate.get("applicationStatus") == null ? null
+                    : Integer.valueOf(candidate.get("applicationStatus").toString());
+            Map<String, Object> progress = stageDecisionService.buildProgress(scoreItems,
+                    applicationStatus, aiScore,
+                    examStageScores.getOrDefault(id, Map.of()),
+                    interviewStageScores.getOrDefault(id, Map.of()));
+            candidate.put("scoreProgress", progress);
+            candidate.put("currentScore", progress.get("currentScore"));
+            candidate.put("currentPassScore", progress.get("currentPassScore"));
+            candidate.put("currentStageStatus", progress.get("currentStatus"));
+            candidate.put("suggestedStageName", progress.get("currentStageName"));
+            candidate.put("eliminated", progress.get("eliminated"));
+            candidate.put("eliminatedStage", progress.get("eliminatedStage"));
+            candidate.put("scoreSummary", progress.get("categories"));
+            candidate.put("scoreBreakdown", progress.get("rows"));
+            candidate.put("finalScore", progress.get("currentScore"));
             // 硬过滤技能口径改为该投递快照技能，不再读 t_tal 当前简历
             List<String> snapshotSkills = List.of();
             if (currentSnapshotId != null)
@@ -520,15 +584,37 @@ public class ScreeningServiceImpl implements IScreeningService
                 snapshotSkills = screeningMapper.selectSnapshotSkills(currentSnapshotId);
             }
             List<String> missingSkills = missingSkills(requiredSkills, snapshotSkills);
-            candidate.put("threshold", PASS_THRESHOLD);
-            candidate.put("passed", totalScore != null && totalScore >= PASS_THRESHOLD);
+            candidate.put("threshold", aiPassScore);
+            candidate.put("passed", aiScore != null && aiScore >= aiPassScore);
             candidate.put("requiredSkills", requiredSkills);
             candidate.put("missingSkills", missingSkills);
             candidate.put("hardFilterPassed", requiredSkills.isEmpty() || missingSkills.size() < requiredSkills.size());
         }
-        candidates.sort(Comparator.comparing((Map<String, Object> c) ->
-                c.get("totalScore") instanceof Number n ? n.doubleValue() : -1.0).reversed());
+        candidates.sort((left, right) -> {
+            boolean leftEliminated = Boolean.TRUE.equals(left.get("eliminated"));
+            boolean rightEliminated = Boolean.TRUE.equals(right.get("eliminated"));
+            if (leftEliminated != rightEliminated) return leftEliminated ? 1 : -1;
+            double leftScore = left.get("currentScore") instanceof Number n ? n.doubleValue() : -1.0;
+            double rightScore = right.get("currentScore") instanceof Number n ? n.doubleValue() : -1.0;
+            return Double.compare(rightScore, leftScore);
+        });
         return candidates;
+    }
+
+    /** 将按候选人+阶段查询的成绩行压成 candidateId -> stageId -> 百分制得分。 */
+    private Map<Long, Map<Long, Double>> stageScoreIndex(List<Map<String, Object>> rows, String field)
+    {
+        Map<Long, Map<Long, Double>> result = new LinkedHashMap<>();
+        if (rows == null) return result;
+        for (Map<String, Object> row : rows)
+        {
+            if (row == null || row.get("candidateId") == null || row.get("stageId") == null) continue;
+            Double score = asDouble(row.get(field));
+            if (score == null) continue;
+            result.computeIfAbsent(Long.valueOf(row.get("candidateId").toString()), key -> new LinkedHashMap<>())
+                    .put(Long.valueOf(row.get("stageId").toString()), score);
+        }
+        return result;
     }
 
     /** 必备技能中未被候选人技能覆盖的部分（忽略大小写与首尾空白） */

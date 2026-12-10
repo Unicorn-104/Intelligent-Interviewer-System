@@ -23,7 +23,18 @@ import 'widgets/exam_management_visuals.dart';
 /// 题库归属按 companyId 区分：null=平台题库，否则为本企业题库。
 /// 企业题库题目可编辑/删除，平台题库为共享只读。
 class ExamManagementPage extends StatefulWidget {
-  const ExamManagementPage({super.key});
+  const ExamManagementPage({
+    super.key,
+    this.loadQuestionPage,
+    this.loadPapers,
+    this.loadJobs,
+  });
+
+  /// 测试或预览可注入题库分页加载；生产环境使用真实接口。
+  final Future<ExamQuestionPage> Function(Map<String, Object?> query)?
+  loadQuestionPage;
+  final Future<List<Map<String, dynamic>>> Function()? loadPapers;
+  final Future<List<Map<String, dynamic>>> Function()? loadJobs;
 
   @override
   State<ExamManagementPage> createState() => _ExamManagementPageState();
@@ -81,6 +92,16 @@ class _ExamManagementPageState extends State<ExamManagementPage>
     super.dispose();
   }
 
+  bool _onQuestionScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollEndNotification) {
+      final position = notification.metrics;
+      if (position.pixels >= position.maxScrollExtent - 240) {
+        _loadQuestions(append: true);
+      }
+    }
+    return false;
+  }
+
   void _onAnalysisTaskChanged() {
     if (!mounted) return;
     final finishRevision = _analysisTask.finishRevision;
@@ -119,17 +140,26 @@ class _ExamManagementPageState extends State<ExamManagementPage>
     }
     final pageNum = append ? _questionPage + 1 : 1;
     final requestId = append ? _questionRequestId : ++_questionRequestId;
+    final keyword = _keywordCtrl.text.trim();
     try {
-      final page = await listExamQuestionPage(
-        scope: _scope,
-        type: _type,
-        difficulty: _difficulty,
-        keyword: _keywordCtrl.text.trim().isEmpty
-            ? null
-            : _keywordCtrl.text.trim(),
-        pageNum: pageNum,
-        pageSize: _questionPageSize,
-      );
+      final loader = widget.loadQuestionPage;
+      final page = loader != null
+          ? await loader({
+              'type': _type,
+              'difficulty': _difficulty,
+              'keyword': keyword.isEmpty ? null : keyword,
+              'scope': _scope,
+              'pageNum': pageNum,
+              'pageSize': _questionPageSize,
+            })
+          : await listExamQuestionPage(
+              scope: _scope,
+              type: _type,
+              difficulty: _difficulty,
+              keyword: keyword.isEmpty ? null : keyword,
+              pageNum: pageNum,
+              pageSize: _questionPageSize,
+            );
       if (!mounted || requestId != _questionRequestId) return;
       setState(() {
         _questions = append ? [..._questions, ...page.rows] : page.rows;
@@ -145,7 +175,7 @@ class _ExamManagementPageState extends State<ExamManagementPage>
       if (!mounted || requestId != _questionRequestId) return;
       if (append) {
         setState(() => _loadingMoreQ = false);
-        _toast('加载更多失败，请重试');
+        _toast('加载失败，请重试');
         return;
       }
       if (silent) {
@@ -246,7 +276,9 @@ class _ExamManagementPageState extends State<ExamManagementPage>
       _errorP = null;
     });
     try {
-      final rows = await listExamPapers(positionId: _positionId);
+      final rows = widget.loadPapers != null
+          ? await widget.loadPapers!()
+          : await listExamPapers(positionId: _positionId);
       if (!mounted) return;
       setState(() {
         _papers = rows;
@@ -263,7 +295,9 @@ class _ExamManagementPageState extends State<ExamManagementPage>
 
   Future<void> _loadJobs() async {
     try {
-      final rows = await listExamJobs();
+      final rows = widget.loadJobs != null
+          ? await widget.loadJobs!()
+          : await listExamJobs();
       if (!mounted) return;
       setState(() => _jobs = rows);
     } on ApiException {
@@ -492,9 +526,7 @@ class _ExamManagementPageState extends State<ExamManagementPage>
   int get _missingAnalysisCount => _questionMissingAnalysis;
 
   Widget _buildAnalysisToolbar() {
-    final loaded = _questions.length;
-    final total = _questionTotal > 0 ? _questionTotal : loaded;
-    final hasMore = loaded < total;
+    final total = _questionTotal > 0 ? _questionTotal : _questions.length;
     final missing = _missingAnalysisCount;
     final preparing = _analysisPreparing;
     final analyzing =
@@ -544,17 +576,6 @@ class _ExamManagementPageState extends State<ExamManagementPage>
                   ),
                 ),
                 const TextSpan(text: ' 题'),
-                if (hasMore) ...[
-                  const TextSpan(text: ' · 已加载 '),
-                  TextSpan(
-                    text: '$loaded',
-                    style: const TextStyle(
-                      color: AppColors.interactive,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const TextSpan(text: ' 题'),
-                ],
                 const TextSpan(text: ' · '),
                 if (missing > 0) ...[
                   TextSpan(
@@ -697,59 +718,37 @@ class _ExamManagementPageState extends State<ExamManagementPage>
     return RefreshIndicator(
       color: AppColors.interactive,
       onRefresh: _loadQuestions,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _questions.length + (_hasMoreQ ? 1 : 0),
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          if (index >= _questions.length) {
-            return _loadMoreQuestionsButton();
-          }
-          return _questionCard(_questions[index]);
-        },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onQuestionScrollNotification,
+        child: ListView.separated(
+          key: const ValueKey('exam-question-list'),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: _questions.length + (_loadingMoreQ ? 1 : 0),
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            if (index >= _questions.length) {
+              return _loadMoreQuestionsFooter();
+            }
+            return _questionCard(_questions[index]);
+          },
+        ),
       ),
     );
   }
 
-  Widget _loadMoreQuestionsButton() {
-    return Center(
-      child: OutlinedButton(
-        key: const ValueKey('exam-load-more'),
-        onPressed: _loadingMoreQ ? null : () => _loadQuestions(append: true),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.interactive,
-          backgroundColor: Colors.white,
-          side: const BorderSide(color: Color(0xFFCFE3FF)),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+  Widget _loadMoreQuestionsFooter() {
+    return const Padding(
+      key: ValueKey('exam-loading-more'),
+      padding: EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: AppColors.interactive,
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_loadingMoreQ) ...[
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 1.8,
-                  color: AppColors.interactive,
-                ),
-              ),
-              const SizedBox(width: 7),
-            ],
-            Text(
-              _loadingMoreQ
-                  ? '加载中…'
-                  : '加载更多 · ${_questions.length}/$_questionTotal',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
         ),
       ),
     );

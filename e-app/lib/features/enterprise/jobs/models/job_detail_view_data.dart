@@ -183,17 +183,36 @@ List<JobRankedCandidate> rankJobCandidates(
         'examPassStatus',
         'examAiStatus',
         'examScoreRate',
+        'aiScore',
+        'scoreProgress',
+        'currentScore',
+        'currentPassScore',
+        'currentStageStatus',
+        'suggestedStageName',
+        'eliminated',
+        'eliminatedStage',
+        'scoreSummary',
+        'scoreBreakdown',
+        'endReason',
+        'endRemark',
       ]) {
         if (result[key] != null) mergedCandidate[key] = result[key];
       }
+      if (mergedCandidate['aiScore'] == null && resultScore != null) {
+        mergedCandidate['aiScore'] = resultScore;
+      }
     }
-    // 笔试阶段优先展示系统笔试分数（百分制），不再显示「暂无评分数据」；
-    // 非笔试阶段仍使用原有 AI 初筛结果/岗位匹配分。
+    // 当前阶段得分优先；淘汰候选人继续保留分数，仅排在未淘汰者之后。
+    final progress = mergedCandidate['scoreProgress'];
+    final currentScore =
+        jobScore(mergedCandidate['currentScore']) ??
+        (progress is Map ? jobScore(progress['currentScore']) : null);
     final isExamStage = '${candidate['currentStageType'] ?? ''}' == '1';
     final examScoreRate = isExamStage
         ? jobScore(mergedCandidate['examScoreRate'])
         : null;
     final score =
+        currentScore ??
         examScoreRate ??
         (result != null ? resultScore : jobScore(candidate['matchScore']));
     ranked.add(
@@ -207,8 +226,13 @@ List<JobRankedCandidate> rankJobCandidates(
     );
   }
   ranked.sort((a, b) {
-    final left = a.examScoreRate ?? a.resultScore ?? a.score;
-    final right = b.examScoreRate ?? b.resultScore ?? b.score;
+    final leftEliminated = _candidateEliminated(a.candidate);
+    final rightEliminated = _candidateEliminated(b.candidate);
+    if (leftEliminated != rightEliminated) {
+      return leftEliminated ? 1 : -1;
+    }
+    final left = a.score;
+    final right = b.score;
     if (left == null && right != null) {
       return 1;
     }
@@ -221,6 +245,12 @@ List<JobRankedCandidate> rankJobCandidates(
         : comparison;
   });
   return List.unmodifiable(ranked);
+}
+
+bool _candidateEliminated(Map<String, dynamic> candidate) {
+  if (candidate['eliminated'] == true) return true;
+  final progress = candidate['scoreProgress'];
+  return progress is Map && progress['eliminated'] == true;
 }
 
 /// Reconstructs the existing save API's flat stage fields, preserving config.

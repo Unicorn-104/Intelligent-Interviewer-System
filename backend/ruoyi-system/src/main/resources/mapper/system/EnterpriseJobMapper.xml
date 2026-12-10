@@ -166,12 +166,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectJobStages" resultType="java.util.LinkedHashMap">
-        select s.psg_id as stageId, s.psg_name as name, s.psg_type as type, s.psg_sort_order as sortOrder
+        select s.psg_id as stageId, s.psg_name as name, s.psg_type as type,
+               s.psg_sort_order as sortOrder, s.psg_pass_threshold as passThreshold
         from t_pos p
         join t_process_stage s on s.psg_template_id = p.pos_process_template_id
         where p.pos_id = #{posId}
         order by s.psg_sort_order
     </select>
+
+    <select id="selectScoreWeightConfig" resultType="java.util.LinkedHashMap">
+        select cast(psw_config_json as char) as configJson
+        from t_pos_score_weight
+        where psw_position_id = #{posId}
+        limit 1
+    </select>
+
+    <insert id="upsertScoreWeightConfig">
+        insert into t_pos_score_weight
+            (psw_position_id, psw_config_json, psw_updated_by)
+        values
+            (#{posId}, #{configJson}, #{operatorId})
+        on duplicate key update
+            psw_config_json = values(psw_config_json),
+            psw_updated_by = values(psw_updated_by),
+            psw_updated_at = current_timestamp
+    </insert>
 
     <select id="selectTemplateByPos" resultType="java.util.LinkedHashMap">
         select t.ptl_id as "templateId", t.ptl_name as name, t.ptl_version as version
