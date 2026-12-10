@@ -649,25 +649,12 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: Semantics(
-              button: true,
-              enabled: _id != null,
-              label: _id == null ? '候选人ID缺失，无法查看详情' : '查看$name的详细信息',
-              child: InkWell(
-                key: ValueKey('job-candidate-name-$_id'),
-                onTap: _id == null ? null : _openDetail,
-                borderRadius: BorderRadius.circular(4),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
+            child: Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           _badge(status, statusColor),
@@ -680,32 +667,20 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
 
   Widget _avatar() {
     final name = jobValue(widget.candidate['name'], fallback: '?');
-    return Semantics(
-      button: true,
-      enabled: _id != null,
-      label: _id == null ? '候选人ID缺失，无法查看详情' : '查看$name的详细信息',
-      child: InkResponse(
-        key: ValueKey('job-candidate-avatar-$_id'),
-        onTap: _id == null ? null : _openDetail,
-        radius: 24,
-        containedInkWell: true,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 42,
-          height: 42,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: AppColors.primarySoft,
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            name.characters.first,
-            style: const TextStyle(
-              color: AppColors.interactive,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+    return Container(
+      width: 42,
+      height: 42,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: AppColors.primarySoft,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        name.characters.first,
+        style: const TextStyle(
+          color: AppColors.interactive,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -849,60 +824,64 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     // 轻微柔和阴影：仅 1 级高度，阴影用低透明度深蓝，避免过重
     elevation: 1,
     shadowColor: const Color(0x141A3C6E),
-    child: Padding(
-      // 紧凑化：卡片内边距由 12 收紧到 10
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _avatar(),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _identity(),
-                    const SizedBox(height: 4),
-                    _educationLine(),
-                  ],
+    child: InkWell(
+      key: ValueKey('job-candidate-open-$_id'),
+      onTap: _id == null ? null : _openDetail,
+      child: Padding(
+        // 紧凑化：卡片内边距由 12 收紧到 10
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _avatar(),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _identity(),
+                      const SizedBox(height: 4),
+                      _educationLine(),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
+                _scoring(),
+              ],
+            ),
+            const SizedBox(height: 6),
+            TalentCandidateActions(
+              keyPrefix: 'job-candidate-$_id',
+              workflowRevision: widget.workflowRevision,
+              candidateId: _id,
+              // 求职者真实 userId，用于「打招呼」直接进入聊天页
+              peerId: jobPositiveId(widget.candidate['userId']),
+              name: jobValue(widget.candidate['name'], fallback: '姓名未填写'),
+              source: widget.actionsSource,
+              appStatusCode: _effectiveStatusCode,
+              beforeInvite: widget.beforeInvite,
+              examStage: _isExamStage,
+              examRecordId: jobPositiveId(widget.candidate['examRecordId']),
+              onSendExam: widget.onSendExam,
+              aiScore: _workflowAiScore(
+                JobStageProgress.fromCandidate(widget.candidate),
               ),
-              const SizedBox(width: 8),
-              _scoring(),
-            ],
-          ),
-          const SizedBox(height: 6),
-          TalentCandidateActions(
-            keyPrefix: 'job-candidate-$_id',
-            workflowRevision: widget.workflowRevision,
-            candidateId: _id,
-            // 求职者真实 userId，用于「打招呼」直接进入聊天页
-            peerId: jobPositiveId(widget.candidate['userId']),
-            name: jobValue(widget.candidate['name'], fallback: '姓名未填写'),
-            source: widget.actionsSource,
-            appStatusCode: _effectiveStatusCode,
-            beforeInvite: widget.beforeInvite,
-            examStage: _isExamStage,
-            examRecordId: jobPositiveId(widget.candidate['examRecordId']),
-            onSendExam: widget.onSendExam,
-            aiScore: _workflowAiScore(
-              JobStageProgress.fromCandidate(widget.candidate),
+              stageScores: _workflowStageScores(
+                JobStageProgress.fromCandidate(widget.candidate),
+              ),
+              onOpenAiReport: _openAiReport,
+              job: TalentJobContext(
+                positionId: widget.job.positionId,
+                title: widget.job.title,
+                currentStage: widget.candidate['currentStage']?.toString(),
+                applicationId: jobPositiveId(widget.candidate['applicationId']),
+              ),
             ),
-            stageScores: _workflowStageScores(
-              JobStageProgress.fromCandidate(widget.candidate),
-            ),
-            onOpenAiReport: _openAiReport,
-            job: TalentJobContext(
-              positionId: widget.job.positionId,
-              title: widget.job.title,
-              currentStage: widget.candidate['currentStage']?.toString(),
-              applicationId: jobPositiveId(widget.candidate['applicationId']),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

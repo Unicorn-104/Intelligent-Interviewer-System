@@ -114,12 +114,14 @@ void main() {
     expect(find.text('96.0'), findsOneWidget);
     expect(source.starts, 0);
     expect(source.reads, 1);
-    await tester.tap(find.byKey(const ValueKey('job-candidate-avatar-12')));
+    await tester.tap(
+      find.descendant(of: first, matching: find.text('合成大学 · 硕士')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('合成详情 12'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('job-candidate-name-12')));
+    await tester.tap(find.descendant(of: first, matching: find.text('合成求职者乙')));
     await tester.pumpAndSettle();
     expect(find.text('合成详情 12'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -150,11 +152,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('job-candidate-expand-12')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('job-candidate-avatar-12')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('job-candidate-name-12')), findsOneWidget);
+    expect(find.byKey(const ValueKey('job-candidate-open-12')), findsOneWidget);
+    expect(find.byKey(const ValueKey('job-candidate-avatar-12')), findsNothing);
+    expect(find.byKey(const ValueKey('job-candidate-name-12')), findsNothing);
     expect(
       find.descendant(of: card, matching: find.text('合成大学 · 硕士')),
       findsOneWidget,
