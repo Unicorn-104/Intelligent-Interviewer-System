@@ -114,7 +114,12 @@ void main() {
     expect(find.text('96.0'), findsOneWidget);
     expect(source.starts, 0);
     expect(source.reads, 1);
-    await tester.tap(find.byKey(const ValueKey('job-candidate-expand-12')));
+    await tester.tap(find.byKey(const ValueKey('job-candidate-avatar-12')));
+    await tester.pumpAndSettle();
+    expect(find.text('合成详情 12'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('job-candidate-name-12')));
     await tester.pumpAndSettle();
     expect(find.text('合成详情 12'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -144,18 +149,12 @@ void main() {
       find.descendant(of: card, matching: find.text('技术面试')),
       findsOneWidget,
     );
-    final expand = find.byKey(const ValueKey('job-candidate-expand-12'));
-    final ring = find.descendant(
-      of: card,
-      matching: find.byType(CircularProgressIndicator),
+    expect(find.byKey(const ValueKey('job-candidate-expand-12')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('job-candidate-avatar-12')),
+      findsOneWidget,
     );
-    expect(tester.getTopRight(ring).dx, lessThan(tester.getTopLeft(expand).dx));
-    expect(tester.getSize(expand).width, 44);
-    expect(tester.getSize(expand).height, tester.getSize(card).height);
-    final rail = tester.widget<Material>(
-      find.ancestor(of: expand, matching: find.byType(Material)).first,
-    );
-    expect(rail.color, Colors.white);
+    expect(find.byKey(const ValueKey('job-candidate-name-12')), findsOneWidget);
     expect(
       find.descendant(of: card, matching: find.text('合成大学 · 硕士')),
       findsOneWidget,
@@ -164,6 +163,10 @@ void main() {
     expect(find.text('通用'), findsNothing);
     expect(find.text('调整评分'), findsNothing);
     expect(find.text('#1'), findsNothing);
+    final ring = find.descendant(
+      of: card,
+      matching: find.byType(CircularProgressIndicator),
+    );
     expect(tester.getSize(ring).width, 64);
     expect(
       find.descendant(of: card, matching: find.text('AI评分')),
