@@ -380,6 +380,18 @@ void main() {
       find.descendant(of: button, matching: find.text('已淘汰')),
       findsOneWidget,
     );
+    final card = find.byKey(const ValueKey('job-candidate-11'));
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('job-stage-status-11')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('已淘汰')),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets('阶段成绩卡在320dp双倍字号下不溢出', (tester) async {

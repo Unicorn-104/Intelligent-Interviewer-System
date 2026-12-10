@@ -704,24 +704,26 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
           label: label,
           passScore: progress.currentPassScore,
         ),
-        const SizedBox(height: 3),
-        Container(
-          key: ValueKey('job-stage-status-$_id'),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(
-            color: statusColor.withValues(alpha: .08),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            progress.eliminated ? '已淘汰' : progress.resultLabel,
-            style: TextStyle(
-              fontSize: 9.5,
-              height: 1.15,
-              color: statusColor,
-              fontWeight: FontWeight.w600,
+        if (!progress.eliminated) ...[
+          const SizedBox(height: 3),
+          Container(
+            key: ValueKey('job-stage-status-$_id'),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              progress.resultLabel,
+              style: TextStyle(
+                fontSize: 9.5,
+                height: 1.15,
+                color: statusColor,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
