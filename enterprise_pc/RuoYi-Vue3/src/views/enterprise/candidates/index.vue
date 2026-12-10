@@ -223,7 +223,7 @@ onMounted(() => {
           </span>
           <time>{{ row.updateTime || row.appliedAt || '—' }}</time>
           <div class="ops">
-            <button @click="router.push(`/enterprise/candidates/${row.talentId}/process`)"><ArrowUpRight :size="13" />流程</button>
+            <button @click="router.push(`/enterprise/applications/${row.applicationId}/process`)"><ArrowUpRight :size="13" />流程</button>
             <button @click="openResume(row)"><FileText :size="13" />简历</button>
             <button @click="openChat(row)"><MessageCircle :size="13" />聊天</button>
           </div>
