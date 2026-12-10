@@ -495,8 +495,10 @@ public class ScreeningServiceImpl implements IScreeningService
         List<Map<String, Object>> candidates = screeningMapper.selectResultsByPosition(taskId);
         // 每阶段独立通过分：AI + 每次笔试/面试/实操各自判定，不再计算综合加权分
         List<JobPassScoreSupport.Item> scoreItems = stageDecisionService.items(taskId);
-        Map<Long, Map<Long, Double>> examStageScores =
-                stageScoreIndex(screeningMapper.selectStageExamScores(taskId), "scoreRate");
+        List<Map<String, Object>> examStageRows = screeningMapper.selectStageExamScores(taskId);
+        Map<Long, Map<Long, Double>> examStageScores = stageScoreIndex(examStageRows, "scoreRate");
+        Map<Long, Map<Long, Double>> examRawScores = stageScoreIndex(examStageRows, "score");
+        Map<Long, Map<Long, Double>> examMaxScores = stageScoreIndex(examStageRows, "paperScore");
         Map<Long, Map<Long, Double>> interviewStageScores =
                 stageScoreIndex(screeningMapper.selectStageInterviewScores(taskId), "score");
         int aiPassScore = JobPassScoreSupport.aiPassScore(scoreItems);
@@ -566,7 +568,9 @@ public class ScreeningServiceImpl implements IScreeningService
             Map<String, Object> progress = stageDecisionService.buildProgress(scoreItems,
                     applicationStatus, aiScore,
                     examStageScores.getOrDefault(id, Map.of()),
-                    interviewStageScores.getOrDefault(id, Map.of()));
+                    interviewStageScores.getOrDefault(id, Map.of()),
+                    examRawScores.getOrDefault(id, Map.of()),
+                    examMaxScores.getOrDefault(id, Map.of()));
             candidate.put("scoreProgress", progress);
             candidate.put("currentScore", progress.get("currentScore"));
             candidate.put("currentPassScore", progress.get("currentPassScore"));

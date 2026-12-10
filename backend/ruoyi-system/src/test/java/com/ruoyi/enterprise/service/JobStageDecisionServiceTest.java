@@ -89,4 +89,26 @@ class JobStageDecisionServiceTest
         assertEquals("招聘流程", progress.get("eliminatedStage"));
         assertEquals(1, ((Number) progress.get("passedCount")).intValue());
     }
+
+    @Test
+    void progressKeepsRawExamScoreAndPaperMax()
+    {
+        List<JobPassScoreSupport.Item> items = JobPassScoreSupport.defaultItems(stages());
+        Map<Long, Double> exams = new LinkedHashMap<>();
+        exams.put(11L, 88.0);
+        Map<Long, Double> rawScores = new LinkedHashMap<>();
+        rawScores.put(11L, 44.0);
+        Map<Long, Double> maxScores = new LinkedHashMap<>();
+        maxScores.put(11L, 50.0);
+
+        Map<String, Object> progress = service.buildProgress(items, 1, 82.0, exams, Map.of(),
+                rawScores, maxScores);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) progress.get("rows");
+        assertEquals(88.0, ((Number) rows.get(1).get("score")).doubleValue(), .001);
+        assertEquals(44.0, ((Number) rows.get(1).get("rawScore")).doubleValue(), .001);
+        assertEquals(50.0, ((Number) rows.get(1).get("scoreMax")).doubleValue(), .001);
+        assertEquals(82.0, ((Number) rows.get(0).get("rawScore")).doubleValue(), .001);
+        assertEquals(100.0, ((Number) rows.get(0).get("scoreMax")).doubleValue(), .001);
+    }
 }
