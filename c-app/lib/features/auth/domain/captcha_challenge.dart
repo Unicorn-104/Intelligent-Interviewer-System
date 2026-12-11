@@ -2,11 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 class CaptchaChallenge {
-  const CaptchaChallenge({
-    required this.enabled,
-    this.uuid,
-    this.imageBytes,
-  });
+  const CaptchaChallenge({required this.enabled, this.uuid, this.imageBytes});
 
   final bool enabled;
   final String? uuid;

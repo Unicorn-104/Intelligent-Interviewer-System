@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { parseExamInvitation } from '../src/utils/examInvitation.js'
 import { insertMessageEmoji, isImageMessage, messageAttachmentError, messageAttachmentPath, messageAttachmentUploadName, messageContentCard, messageLinkParts, messagePreview, resolveMessageAttachment, uploadedMessageAttachmentPath } from '../src/utils/agentMessage.js'
 
 const sharedJob = {
@@ -7,6 +8,87 @@ const sharedJob = {
   company: '示例企业', city: '杭州', experience: '1-3年', education: 3,
   salaryMin: 10000, salaryMax: 18000
 }
+
+const callRecord = {
+  kind: 'im_call', callId: 31, mediaType: 2, video: true, status: 'cancelled', duration: 0,
+  startedAt: '2026-12-09 19:41:00', connectedAt: null, endedAt: '2026-12-09 19:41:12'
+}
+
+test('文字格式的 type=5 笔试邀请不被通用 JSON 占位卡遮挡，保留试卷和场次入口', () => {
+  const content = '【笔试邀请·后端笔试】作答时间 2026-12-12 10:00 ~ 11:00，试卷时长 60 分钟。请点击链接进入：https://enterprise.example.invalid/user/exam?scheduleId=12'
+  for (const type of [1, 5, '5', 6]) {
+    assert.equal(messageContentCard({ type, content }), null)
+    const exam = parseExamInvitation(content)
+    assert.equal(exam.paperName, '后端笔试')
+    assert.equal(exam.scheduleId, 12)
+    assert.match(exam.detail, /试卷时长 60 分钟/)
+  }
+  assert.equal(messagePreview(content), '[笔试邀请] 后端笔试')
+  assert.equal(messagePreview(content.replace('https://enterprise.example.invalid/user/exam', '/exam')), '[笔试邀请] 后端笔试')
+})
+
+test('系统文字通知正常显示正文和链接；只有损坏的结构化内容才使用占位', () => {
+  for (const type of [5, '5', 6]) {
+    for (const content of ['请提前准备面试', '请确认安排 https://example.invalid/meeting/26', '【笔试邀请】暂未提供考试链接']) {
+      assert.equal(messageContentCard({ type, content }), null)
+      assert.equal(messagePreview(content), content)
+    }
+    for (const content of ['{broken', '[broken', JSON.stringify('{broken')]) {
+      assert.equal(messageContentCard({ type, content }).kind, 'notice')
+      assert.match(messageContentCard({ type, content }).description, /暂不支持/)
+    }
+  }
+})
+
+test('后端无版本号的 im_call 消息展示通话类型状态与北京时间，不再提示格式不支持', () => {
+  const statuses = { ended: '已结束', cancelled: '已取消', missed: '未接听', rejected: '已拒绝', busy: '忙线未接通', ringing: '呼叫中', active: '通话中' }
+  for (const [status, text] of Object.entries(statuses)) {
+    const card = messageContentCard({ type: 6, content: JSON.stringify({ ...callRecord, status }) })
+    assert.equal(card.kind, 'call')
+    assert.equal(card.title, '视频通话')
+    assert.equal(card.status, text)
+    assert.equal(card.media, 'video')
+    assert.deepEqual(card.fields, [{ label: '呼叫时间', value: '2026-12-09 19:41' }, { label: '结束时间', value: '2026-12-09 19:41' }])
+    assert.equal(card.action, undefined)
+    assert.equal(card.description, undefined)
+    assert.equal(messagePreview(JSON.stringify({ ...callRecord, status })), `[通话] 视频通话 ${text}`)
+  }
+})
+
+test('语音通话兼容字符串数值和双重JSON，已结束通话显示秒、分与小时时长', () => {
+  for (const [duration, text] of [[1, '00:01'], ['65', '01:05'], [3601, '01:00:01'], [21600, '06:00:00']]) {
+    const raw = { ...callRecord, mediaType: '1', video: false, status: 'ended', duration }
+    const card = messageContentCard({ type: '6', content: JSON.stringify(JSON.stringify(raw)) })
+    assert.equal(card.title, '语音通话')
+    assert.equal(card.media, 'audio')
+    assert.deepEqual(card.fields[0], { label: '通话时长', value: text })
+    assert.equal(messagePreview(raw), `[通话] 语音通话 通话时长 ${text}`)
+    assert.equal(messageContentCard({ content: raw }).kind, 'call')
+  }
+  assert.equal(messageContentCard({ content: { kind: 'im_call', video: true } }).title, '视频通话')
+  assert.equal(messageContentCard({ content: { kind: 'im_call', video: false } }).title, '语音通话')
+  assert.equal(messageContentCard({ content: { ...callRecord, mediaType: 1, video: true } }).title, '语音通话')
+})
+
+test('通话字段异常时不伪造时长或已结束状态，不泄露房间、令牌及内部字段', () => {
+  for (const duration of [null, '', true, false, -1, 0, 1.5, 'bad', 'Infinity', 21601, { toString: null }]) {
+    const card = messageContentCard({ content: JSON.stringify({ ...callRecord, status: 'ended', duration }) })
+    assert.equal(card.fields.some(field => field.label === '通话时长'), false)
+    assert.equal(card.status, '已结束')
+  }
+  for (const status of ['cancelled', 'missed', 'rejected', 'busy']) {
+    assert.equal(messageContentCard({ content: { ...callRecord, status, duration: 60 } }).fields.some(field => field.label === '通话时长'), false)
+  }
+  const raw = { kind: 'im_call', mediaType: {}, video: 'true', status: '__proto__', startedAt: {}, endedAt: 'bad-date', room: 'private-room', token: 'private-token', callId: 'internal-id', url: 'javascript:alert(1)' }
+  const card = messageContentCard({ content: raw })
+  assert.equal(card.title, '通话记录')
+  assert.equal(card.status, '状态待确认')
+  assert.deepEqual(card.fields, [])
+  assert.equal(card.footnote, '')
+  assert.equal(card.action, undefined)
+  assert.doesNotMatch(JSON.stringify(card), /private-room|private-token|internal-id|javascript/)
+  assert.doesNotThrow(() => messageContentCard({ content: { ...raw, status: { toString: null } } }))
+})
 
 test('企业与 App 分享的岗位 JSON 渲染为真实字段卡片和本端详情入口', () => {
   const card = messageContentCard({ type: '6', content: JSON.stringify(sharedJob) })

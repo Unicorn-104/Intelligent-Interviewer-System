@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
+import '../domain/auth_email.dart';
 import '../../../widgets/login_visuals.dart';
+import 'auth_agreement_row.dart';
 import 'auth_controller.dart';
+import 'register_screen.dart';
 
-enum _LoginMode { sms, password }
+enum _LoginMode { emailCode, password }
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.controller});
@@ -21,12 +27,23 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _captchaController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _smsCodeController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _emailCodeController = TextEditingController();
 
   _LoginMode _mode = _LoginMode.password;
   bool _obscurePassword = true;
   bool _agreed = false;
+  bool _sendingEmailCode = false;
+  String? _sentTo;
+  DateTime? _resendAfter;
+  Timer? _resendTimer;
+
+  String get _address => _emailController.text.trim().toLowerCase();
+  int get _resendSeconds => _resendAfter == null || _sentTo != _address
+      ? 0
+      : (_resendAfter!.difference(DateTime.now()).inMilliseconds / 1000)
+            .ceil()
+            .clamp(0, 60);
 
   @override
   void initState() {
@@ -40,55 +57,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _usernameController.dispose();
     _passwordController.dispose();
     _captchaController.dispose();
-    _phoneController.dispose();
-    _smsCodeController.dispose();
+    _emailController.dispose();
+    _emailCodeController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final fieldBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Color(0xFFE6EDF8)),
-    );
-    final loginTheme = Theme.of(context).copyWith(
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0xFFFCFDFF),
-        floatingLabelBehavior: FloatingLabelBehavior.never,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 14,
-        ),
-        prefixIconColor: const Color(0xFF112952),
-        suffixIconColor: const Color(0xFF112952),
-        labelStyle: const TextStyle(color: Color(0xFF6B7E9B), fontSize: 14),
-        hintStyle: const TextStyle(color: Color(0xFF8B9AB0), fontSize: 14),
-        border: fieldBorder,
-        enabledBorder: fieldBorder,
-        focusedBorder: fieldBorder.copyWith(
-          borderSide: const BorderSide(
-            color: AppColors.interactive,
-            width: 1.3,
-          ),
-        ),
-        errorBorder: fieldBorder.copyWith(
-          borderSide: const BorderSide(color: AppColors.red),
-        ),
-        focusedErrorBorder: fieldBorder.copyWith(
-          borderSide: const BorderSide(color: AppColors.red, width: 1.3),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: const Color(0xFF0871FF),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-    );
     return Scaffold(
       backgroundColor: Colors.white,
       body: Stack(
@@ -118,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 Expanded(
                   child: Theme(
-                    data: loginTheme,
+                    data: loginFormTheme(context),
                     child: ListenableBuilder(
                       listenable: widget.controller,
                       builder: (context, _) => SingleChildScrollView(
@@ -129,24 +108,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const _BrandHeader(),
+                                const LoginBrandHeader(),
                                 const SizedBox(height: 18),
                                 const LoginWelcomeHero(),
                                 const SizedBox(height: 18),
-                                Container(
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.94),
-                                    borderRadius: BorderRadius.circular(24),
-                                    border: Border.all(color: Colors.white),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x0B7AA8F0),
-                                        blurRadius: 24,
-                                        offset: Offset(0, 8),
-                                      ),
-                                    ],
-                                  ),
+                                LoginFormPanel(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -154,6 +120,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                       _LoginTabs(
                                         mode: _mode,
                                         onChanged: (mode) {
+                                          if (widget.controller.busy ||
+                                              _sendingEmailCode) {
+                                            return;
+                                          }
+                                          if (mode == _LoginMode.emailCode &&
+                                              _emailController.text.isEmpty &&
+                                              validateAuthEmail(
+                                                    _usernameController.text,
+                                                  ) ==
+                                                  null) {
+                                            _emailController.text =
+                                                _usernameController.text.trim();
+                                          }
                                           widget.controller.clearError();
                                           setState(() => _mode = mode);
                                         },
@@ -165,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                         child: _mode == _LoginMode.password
                                             ? _buildPasswordForm()
-                                            : _buildSmsForm(),
+                                            : _buildEmailCodeForm(),
                                       ),
                                     ],
                                   ),
@@ -183,8 +162,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                     ),
                                     TextButton(
-                                      onPressed: () =>
-                                          _showNotReady('注册功能将在下一阶段接入'),
+                                      onPressed: widget.controller.busy
+                                          ? null
+                                          : _openRegistration,
                                       child: const Text('立即注册'),
                                     ),
                                   ],
@@ -205,6 +185,30 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Future<void> _openRegistration() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final account = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => RegisterScreen(controller: widget.controller),
+      ),
+    );
+    if (!mounted || account == null) return;
+
+    widget.controller.clearError();
+    _usernameController.text = account;
+    _emailController.text = account;
+    _emailCodeController.clear();
+    _passwordController.clear();
+    _captchaController.clear();
+    setState(() => _mode = _LoginMode.password);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('注册成功，请使用邮箱和密码登录')));
+    if (widget.controller.autoLoadCaptcha) {
+      await widget.controller.refreshCaptcha();
+    }
+  }
+
   void _backToHome() {
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).popUntil((route) => route.isFirst);
@@ -223,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.username],
             decoration: const InputDecoration(
-              labelText: '手机号 / 登录账号',
+              labelText: '邮箱 / 手机号 / 登录账号',
               hintText: '请输入登录账号',
               prefixIcon: Icon(Icons.person_outline),
             ),
@@ -322,10 +326,10 @@ class _LoginScreenState extends State<LoginScreen> {
             _ErrorBanner(message: widget.controller.errorMessage!),
           ],
           const SizedBox(height: 8),
-          _AgreementRow(
+          AuthAgreementRow(
             agreed: _agreed,
             onChanged: (value) => setState(() => _agreed = value),
-            onOpen: _showPolicy,
+            onOpen: (title) => showAuthPolicy(context, title),
           ),
           const SizedBox(height: 16),
           LoginSubmitButton(
@@ -337,50 +341,148 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildSmsForm() {
-    return Column(
-      key: const ValueKey('sms-form'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _phoneController,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: '手机号',
-            hintText: '请输入手机号',
-            prefixIcon: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              child: Center(widthFactor: 1, child: Text('+86')),
+  Widget _buildEmailCodeForm() {
+    final busy = _sendingEmailCode || widget.controller.busy;
+    return AutofillGroup(
+      key: const ValueKey('email-code-form'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _emailController,
+            enabled: !busy,
+            onChanged: (_) {
+              _emailCodeController.clear();
+              widget.controller.clearError();
+              setState(() {});
+            },
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.email],
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: '邮箱',
+              hintText: '请输入邮箱',
+              prefixIcon: Icon(Icons.mail_outline_rounded),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _smsCodeController,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          decoration: InputDecoration(
-            labelText: '短信验证码',
-            hintText: '请输入 6 位验证码',
-            prefixIcon: const Icon(Icons.sms_outlined),
-            counterText: '',
-            suffixIcon: TextButton(
-              onPressed: () => _showNotReady('后端短信验证码接口尚未接入'),
-              child: const Text('获取验证码'),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _emailCodeController,
+            enabled: !busy,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
+            onSubmitted: (_) => _submitEmailCode(),
+            decoration: InputDecoration(
+              labelText: '请输入 6 位验证码',
+              prefixIcon: const Icon(Icons.verified_user_outlined),
+              suffixIcon: TextButton(
+                onPressed: busy || _resendSeconds > 0 ? null : _sendEmailCode,
+                child: Text(
+                  _sendingEmailCode
+                      ? '发送中'
+                      : _resendSeconds > 0
+                      ? '$_resendSeconds 秒后重发'
+                      : '获取验证码',
+                ),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-        const _InfoBanner(message: '当前后端仅提供账号密码认证。短信验证码登录将在短信服务接入后开放。'),
-        const SizedBox(height: 8),
-        _AgreementRow(
-          agreed: _agreed,
-          onChanged: (value) => setState(() => _agreed = value),
-          onOpen: _showPolicy,
-        ),
-        const SizedBox(height: 16),
-        const LoginSubmitButton(onPressed: null),
-      ],
+          const SizedBox(height: 16),
+          if (widget.controller.errorMessage case final message?) ...[
+            _ErrorBanner(message: message),
+            const SizedBox(height: 12),
+          ],
+          LoginSubmitButton(
+            onPressed: busy ? null : _submitEmailCode,
+            busy: widget.controller.busy,
+            label: '验证',
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton(
+              onPressed: _showEmailCodeHelp,
+              child: const Text('收不到验证码？'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _sendEmailCode() async {
+    if (_sendingEmailCode || widget.controller.busy || _resendSeconds > 0) {
+      return;
+    }
+    final address = _address;
+    if (validateAuthEmail(address) case final error?) {
+      _showNotReady(error);
+      return;
+    }
+    widget.controller.clearError();
+    setState(() => _sendingEmailCode = true);
+    try {
+      await widget.controller.sendLoginEmailCode(address);
+      if (!mounted) return;
+      _resendTimer?.cancel();
+      setState(() {
+        _sentTo = address;
+        _resendAfter = DateTime.now().add(const Duration(seconds: 60));
+        _emailCodeController.clear();
+      });
+      _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (_resendAfter!.isBefore(DateTime.now())) timer.cancel();
+        setState(() {});
+      });
+      _showNotReady('若该邮箱可用于登录，验证码将发送到你的收件箱。');
+    } on ApiException catch (error) {
+      if (mounted) _showNotReady(error.message);
+    } finally {
+      if (mounted) setState(() => _sendingEmailCode = false);
+    }
+  }
+
+  Future<void> _submitEmailCode() async {
+    if (_sendingEmailCode || widget.controller.busy) return;
+    if (validateAuthEmail(_address) case final error?) {
+      _showNotReady(error);
+      return;
+    }
+    if (_emailCodeController.text.length != 6) {
+      _showNotReady('请输入 6 位验证码');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    final success = await widget.controller.signInWithEmailCode(
+      _address,
+      _emailCodeController.text,
+    );
+    if (mounted && success) _finishLogin();
+  }
+
+  void _showEmailCodeHelp() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('收不到验证码？'),
+        content: const Text('请确认邮箱填写正确，并检查垃圾邮件。倒计时结束后可以重新获取验证码，也可以使用密码登录。'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              widget.controller.clearError();
+              setState(() => _mode = _LoginMode.password);
+            },
+            child: const Text('去密码登录'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -398,7 +500,10 @@ class _LoginScreenState extends State<LoginScreen> {
       password: _passwordController.text,
       captchaCode: _captchaController.text,
     );
-    if (!mounted || !success) return;
+    if (mounted && success) _finishLogin();
+  }
+
+  void _finishLogin() {
     TextInput.finishAutofillContext();
     // 游客从首页进入登录页时，登录成功后关闭覆盖层，回到已登录首页。
     if (Navigator.of(context).canPop()) {
@@ -406,90 +511,10 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showPolicy(String title) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 12),
-              const Text('协议正文将在内容审核完成后接入。当前登录仅用于本地开发和接口联调。'),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('我知道了'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   void _showNotReady(String message) {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
-  }
-}
-
-class _BrandHeader extends StatelessWidget {
-  const _BrandHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF08A1FF), Color(0xFF1268FF)],
-            ),
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.interactive.withValues(alpha: 0.22),
-                blurRadius: 12,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: const Icon(Icons.auto_awesome, color: Colors.white, size: 21),
-        ),
-        const SizedBox(width: 12),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '智聘助手',
-              style: TextStyle(
-                color: Color(0xFF102653),
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              'AI 求职服务',
-              style: TextStyle(color: Color(0xFF536B90), fontSize: 11),
-            ),
-          ],
-        ),
-      ],
-    );
   }
 }
 
@@ -512,8 +537,8 @@ class _LoginTabs extends StatelessWidget {
           Expanded(
             child: _LoginTab(
               label: '验证码登录',
-              selected: mode == _LoginMode.sms,
-              onTap: () => onChanged(_LoginMode.sms),
+              selected: mode == _LoginMode.emailCode,
+              onTap: () => onChanged(_LoginMode.emailCode),
             ),
           ),
           Expanded(
@@ -567,66 +592,6 @@ class _LoginTab extends StatelessWidget {
   }
 }
 
-class _AgreementRow extends StatelessWidget {
-  const _AgreementRow({
-    required this.agreed,
-    required this.onChanged,
-    required this.onOpen,
-  });
-
-  final bool agreed;
-  final ValueChanged<bool> onChanged;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        SizedBox(
-          width: 32,
-          height: 40,
-          child: Checkbox(
-            side: const BorderSide(color: Color(0xFF112952), width: 1.3),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(3),
-            ),
-            value: agreed,
-            onChanged: (value) => onChanged(value ?? false),
-          ),
-        ),
-        Expanded(
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('我已阅读并同意', style: Theme.of(context).textTheme.bodySmall),
-              TextButton(
-                onPressed: () => onOpen('用户协议'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('《用户协议》'),
-              ),
-              Text('和', style: Theme.of(context).textTheme.bodySmall),
-              TextButton(
-                onPressed: () => onOpen('隐私政策'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('《隐私政策》'),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({required this.message});
 
@@ -650,40 +615,6 @@ class _ErrorBanner extends StatelessWidget {
             child: Text(
               message,
               style: const TextStyle(color: AppColors.red, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoBanner extends StatelessWidget {
-  const _InfoBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.primarySoft,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.info_outline,
-            color: AppColors.interactive,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(color: AppColors.bodySoft, fontSize: 13),
             ),
           ),
         ],

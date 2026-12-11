@@ -14,12 +14,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.ruoyi.common.annotation.Anonymous;
+import com.ruoyi.common.annotation.RateLimiter;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.domain.model.RegisterBody;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.enums.LimitType;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.framework.config.ServerConfig;
+import com.ruoyi.framework.web.service.RegistrationEmailCodeService;
 import com.ruoyi.framework.web.service.SysRegisterService;
 import com.ruoyi.system.service.IEnterpriseRegisterService;
 import com.ruoyi.system.service.ISysConfigService;
@@ -41,6 +44,9 @@ public class SysRegisterController extends BaseController
     private SysRegisterService registerService;
 
     @Autowired
+    private RegistrationEmailCodeService emailCodeService;
+
+    @Autowired
     private ISysConfigService configService;
 
     @Autowired
@@ -53,10 +59,23 @@ public class SysRegisterController extends BaseController
     private ISysUserService userService;
 
     @Autowired
-    private EmailCodeService emailCodeService;
+    private EmailCodeService enterpriseEmailCodeService;
 
     @Autowired
     private ServerConfig serverConfig;
+
+    @Anonymous
+    @RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+    @PostMapping("/register/email/code")
+    public AjaxResult sendRegistrationEmailCode(@RequestBody RegisterBody request)
+    {
+        if (!"true".equals(configService.selectConfigByKey("sys.account.registerUser")))
+        {
+            return error("当前系统没有开启注册功能！");
+        }
+        emailCodeService.send(request.getEmail());
+        return success();
+    }
 
     @PostMapping("/register")
     public AjaxResult register(@RequestBody RegisterBody user)
@@ -128,7 +147,7 @@ public class SysRegisterController extends BaseController
         {
             return error("该邮箱已被注册");
         }
-        emailCodeService.sendEnterpriseRegistrationCode(email);
+        enterpriseEmailCodeService.sendEnterpriseRegistrationCode(email);
         return success("验证码已发送，请查收邮箱");
     }
 

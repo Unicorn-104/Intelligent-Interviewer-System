@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Anonymous;
+import com.ruoyi.common.annotation.RateLimiter;
+import com.ruoyi.common.enums.LimitType;
 import com.ruoyi.common.constant.Constants;
 import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.core.domain.AjaxResult;
@@ -67,6 +69,30 @@ public class SysLoginController
                 : (loginBody.getAccount() == null ? loginBody.getUsername() : loginBody.getAccount());
         loginService.validateCaptcha(identifier, loginBody.getCode(), loginBody.getUuid());
         return login(loginBody);
+    }
+
+    @Anonymous
+    @RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+    @PostMapping("/candidate/auth/email/code")
+    public AjaxResult sendCandidateLoginEmailCode(@RequestBody CandidateEmailLoginBody body)
+    {
+        loginService.sendCandidateLoginEmailCode(body.email());
+        return AjaxResult.success();
+    }
+
+    @Anonymous
+    @RateLimiter(time = 60, count = 15, limitType = LimitType.IP)
+    @PostMapping("/candidate/auth/email/login")
+    public AjaxResult loginCandidateByEmailCode(@RequestBody CandidateEmailLoginBody body)
+    {
+        String token = loginService.loginCandidateByEmailCode(body.email(), body.emailCode());
+        AjaxResult ajax = AjaxResult.success();
+        ajax.putAll(tokenService.createTokenPair(token));
+        return ajax;
+    }
+
+    public record CandidateEmailLoginBody(String email, String emailCode)
+    {
     }
 
     /**

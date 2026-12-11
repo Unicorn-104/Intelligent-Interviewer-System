@@ -1,5 +1,6 @@
 package com.ruoyi.framework.web.service;
 
+import java.util.Locale;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,7 +61,10 @@ public class SysLoginService
     private SmsCodeService smsCodeService;
 
     @Autowired
-    private EmailCodeService emailCodeService;
+    private RegistrationEmailCodeService emailCodeService;
+
+    @Autowired
+    private EmailCodeService enterpriseEmailCodeService;
 
     @Autowired
     private com.ruoyi.framework.web.service.SysPermissionService permissionService;
@@ -129,9 +133,53 @@ public class SysLoginService
         }
         checkLoginIp(phone);
 
+        return completeCodeLogin(user, phone);
+    }
+
+    public void sendCandidateLoginEmailCode(String email)
+    {
+        String address = RegistrationEmailCodeService.normalizeAddress(email);
+        checkLoginIp(address);
+        if (findEmailCandidate(address) != null)
+        {
+            emailCodeService.sendLoginCode(address);
+        }
+    }
+
+    public String loginCandidateByEmailCode(String email, String code)
+    {
+        String address = RegistrationEmailCodeService.normalizeAddress(email);
+        checkLoginIp(address);
+        emailCodeService.verifyLoginCode(address, code);
+        SysUser user = findEmailCandidate(address);
+        if (user == null)
+        {
+            throw new ServiceException("邮箱验证码已失效，请重新获取");
+        }
+        return completeCodeLogin(user, address);
+    }
+
+    private SysUser findEmailCandidate(String address)
+    {
+        // Only an email used as the login name is eligible. A profile email can be edited separately.
+        SysUser user = userService.selectUserByUserName(address);
+        if (user == null || user.isAdmin() || !Integer.valueOf(1).equals(user.getUserIdentityType())
+                || !address.equalsIgnoreCase(user.getEmail())
+                || !UserStatus.OK.getCode().equals(user.getStatus())
+                || !"0".equals(user.getDelFlag()) || user.getRoles() == null
+                || user.getRoles().stream().noneMatch(role -> "biz_4".equals(role.getRoleKey())
+                        && "0".equals(role.getStatus())))
+        {
+            return null;
+        }
+        return user;
+    }
+
+    private String completeCodeLogin(SysUser user, String identifier)
+    {
         LoginUser loginUser = new LoginUser(user.getUserId(), user.getDeptId(), user,
                 permissionService.getMenuPermission(user));
-        AsyncManager.me().execute(AsyncFactory.recordLogininfor(phone, Constants.LOGIN_SUCCESS,
+        AsyncManager.me().execute(AsyncFactory.recordLogininfor(identifier, Constants.LOGIN_SUCCESS,
                 MessageUtils.message("user.login.success")));
         recordLoginInfo(loginUser.getUserId());
         return tokenService.createToken(loginUser);
@@ -150,7 +198,7 @@ public class SysLoginService
         if (user != null && !UserStatus.DELETED.getCode().equals(user.getDelFlag())
                 && !UserStatus.DISABLE.getCode().equals(user.getStatus()))
         {
-            emailCodeService.sendLoginCode(address);
+            enterpriseEmailCodeService.sendLoginCode(address);
         }
     }
 
@@ -174,7 +222,7 @@ public class SysLoginService
         {
             throw new ServiceException(MessageUtils.message("user.blocked"));
         }
-        emailCodeService.verifyLoginCode(address, code);
+        enterpriseEmailCodeService.verifyLoginCode(address, code);
         return completeCodeLogin(user, address);
     }
 
@@ -197,18 +245,12 @@ public class SysLoginService
         return user;
     }
 
-    private String completeCodeLogin(SysUser user, String identity)
-    {
-        LoginUser loginUser = new LoginUser(user.getUserId(), user.getDeptId(), user,
-                permissionService.getMenuPermission(user));
-        AsyncManager.me().execute(AsyncFactory.recordLogininfor(identity, Constants.LOGIN_SUCCESS,
-                MessageUtils.message("user.login.success")));
-        recordLoginInfo(loginUser.getUserId());
-        return tokenService.createToken(loginUser);
-    }
-
     private String authenticateWithPassword(String username, String password)
     {
+        if (username != null && RegistrationEmailCodeService.isValidAddress(username.toLowerCase(Locale.ROOT)))
+        {
+            username = username.toLowerCase(Locale.ROOT);
+        }
         // 登录前置校验
         loginPreCheck(username, password);
         // 用户验证
@@ -294,8 +336,9 @@ public class SysLoginService
             throw new UserPasswordNotMatchException();
         }
         // 用户名不在指定范围内 错误
-        if (username.length() < UserConstants.USERNAME_MIN_LENGTH
-                || username.length() > UserConstants.USERNAME_MAX_LENGTH)
+        if (!RegistrationEmailCodeService.isValidAddress(username)
+                && (username.length() < UserConstants.USERNAME_MIN_LENGTH
+                || username.length() > UserConstants.USERNAME_MAX_LENGTH))
         {
             AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, MessageUtils.message("user.password.not.match")));
             throw new UserPasswordNotMatchException();

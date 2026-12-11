@@ -43,6 +43,9 @@ public class SysRegisterService
     private SmsCodeService smsCodeService;
 
     @Autowired
+    private RegistrationEmailCodeService emailCodeService;
+
+    @Autowired
     private SysRoleMapper roleMapper;
 
     /**
@@ -56,8 +59,15 @@ public class SysRegisterService
         SysUser sysUser = new SysUser();
 
         boolean accountRegister = "account_password".equalsIgnoreCase(registerBody.getRegisterType());
-        boolean phoneRegister = !accountRegister && StringUtils.isNotEmpty(phone);
-        if (phoneRegister)
+        boolean emailRegister = "email".equalsIgnoreCase(registerBody.getRegisterType());
+        boolean phoneRegister = !emailRegister && !accountRegister && StringUtils.isNotEmpty(phone);
+        if (emailRegister)
+        {
+            username = RegistrationEmailCodeService.normalizeAddress(registerBody.getEmail());
+            sysUser.setUserName(username);
+            sysUser.setEmail(username);
+        }
+        else if (phoneRegister)
         {
             phone = phone.trim();
             smsCodeService.validateCode(phone, "register", registerBody.getSmsCode());
@@ -88,8 +98,8 @@ public class SysRegisterService
         {
             msg = "用户密码不能为空";
         }
-        else if (username.length() < UserConstants.USERNAME_MIN_LENGTH
-                || username.length() > UserConstants.USERNAME_MAX_LENGTH)
+        else if (!emailRegister && (username.length() < UserConstants.USERNAME_MIN_LENGTH
+                || username.length() > UserConstants.USERNAME_MAX_LENGTH))
         {
             msg = "账户长度必须在2到20个字符之间";
         }
@@ -106,13 +116,21 @@ public class SysRegisterService
         {
             msg = "该手机号已注册";
         }
-        else if (!userService.checkUserNameUnique(sysUser))
-        {
-            msg = "保存用户'" + username + "'失败，注册账号已存在";
-        }
         else
         {
-            sysUser.setNickName(username);
+            if (emailRegister)
+            {
+                emailCodeService.verify(username, registerBody.getEmailCode());
+                if (!userService.checkEmailUnique(sysUser))
+                {
+                    return "该邮箱已注册或绑定其他账号";
+                }
+            }
+            if (!userService.checkUserNameUnique(sysUser))
+            {
+                return emailRegister ? "该邮箱已注册" : "保存用户'" + username + "'失败，注册账号已存在";
+            }
+            sysUser.setNickName(emailRegister ? "求职者" : username);
             sysUser.setUserIdentityType(1);
             sysUser.setPwdUpdateDate(DateUtils.getNowDate());
             sysUser.setPassword(SecurityUtils.encryptPassword(password));

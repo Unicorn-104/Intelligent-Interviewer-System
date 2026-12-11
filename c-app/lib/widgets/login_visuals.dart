@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 class LoginPageArtwork extends CustomPainter {
   const LoginPageArtwork();
 
@@ -50,21 +52,26 @@ class LoginPageArtwork extends CustomPainter {
 }
 
 class LoginWelcomeHero extends StatelessWidget {
-  const LoginWelcomeHero({super.key});
+  const LoginWelcomeHero({super.key}) : _registration = false;
+  const LoginWelcomeHero.registration({super.key}) : _registration = true;
+
+  final bool _registration;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: const _LoginHeroPainter(),
+    painter: _registration
+        ? const _RegistrationArtwork()
+        : const _LoginHeroPainter(),
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 22),
+      padding: EdgeInsets.fromLTRB(0, _registration ? 29 : 22, 0, 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CustomPaint(
             painter: const _WelcomeUnderline(),
-            child: const Text(
-              '欢迎回来',
-              style: TextStyle(
+            child: Text(
+              _registration ? '注册账号' : '欢迎回来',
+              style: const TextStyle(
                 color: Color(0xFF091C4A),
                 fontSize: 29,
                 height: 1.4,
@@ -74,9 +81,9 @@ class LoginWelcomeHero extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
-            '登录后开启你的高效求职之旅',
-            style: TextStyle(
+          Text(
+            _registration ? '创建账号，开启你的高效求职之旅' : '登录后开启你的高效求职之旅',
+            style: const TextStyle(
               color: Color(0xFF536B90),
               fontSize: 14,
               height: 1.6,
@@ -86,6 +93,98 @@ class LoginWelcomeHero extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _RegistrationArtwork extends CustomPainter {
+  const _RegistrationArtwork();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width < 310 || size.height > 142) return;
+    canvas.save();
+    canvas.translate(size.width - 120, 5);
+    final platform = Path()
+      ..moveTo(0, 92)
+      ..lineTo(62, 79)
+      ..lineTo(118, 95)
+      ..lineTo(55, 112)
+      ..close();
+    canvas.drawPath(platform, Paint()..color = const Color(0x2475ACFF));
+    canvas.drawPath(
+      platform,
+      Paint()
+        ..color = const Color(0xE6FFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    canvas.save();
+    canvas.translate(15, 14);
+    canvas.rotate(.15);
+    final card = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(0, 0, 76, 54),
+      const Radius.circular(10),
+    );
+    canvas.drawRRect(
+      card.shift(const Offset(8, 4)),
+      Paint()..color = const Color(0x9079A7FF),
+    );
+    canvas.drawShadow(Path()..addRRect(card), const Color(0x62639CF2), 7, true);
+    canvas.drawRRect(
+      card,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFB7D8FF), Color(0xFF4C82ED)],
+        ).createShader(card.outerRect),
+    );
+    final white = Paint()..color = const Color(0xFFF7FAFF);
+    canvas.drawRRect(
+      card,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+    canvas.drawCircle(const Offset(25, 19), 6, white);
+    final shoulders = Path()
+      ..moveTo(13, 39)
+      ..quadraticBezierTo(13, 29, 25, 29)
+      ..quadraticBezierTo(37, 29, 37, 39)
+      ..close();
+    canvas.drawPath(shoulders, white);
+    for (final y in [16.0, 25.0]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(45, y, 17, 3.5),
+          const Radius.circular(2),
+        ),
+        white,
+      );
+    }
+    canvas.drawCircle(const Offset(72, 49), 13, white);
+    final plus = Paint()
+      ..color = const Color(0xFF5297F0)
+      ..strokeWidth = 2.8
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(67, 49), const Offset(77, 49), plus);
+    canvas.drawLine(const Offset(72, 44), const Offset(72, 54), plus);
+    canvas.restore();
+    for (final (x, y, r) in [(105.0, 6.0, 7.0), (113.0, 16.0, 4.5)]) {
+      final star = Path()
+        ..moveTo(x, y - r)
+        ..quadraticBezierTo(x + 1, y - 1, x + r, y)
+        ..quadraticBezierTo(x + 1, y + 1, x, y + r)
+        ..quadraticBezierTo(x - 1, y + 1, x - r, y)
+        ..quadraticBezierTo(x - 1, y - 1, x, y - r)
+        ..close();
+      canvas.drawPath(star, Paint()..color = const Color(0xFF62AFFD));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _RegistrationArtwork oldDelegate) => false;
 }
 
 class _WelcomeUnderline extends CustomPainter {
@@ -215,10 +314,12 @@ class LoginSubmitButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.busy = false,
+    this.label = '登录',
   });
 
   final VoidCallback? onPressed;
   final bool busy;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -267,11 +368,128 @@ class LoginSubmitButton extends StatelessWidget {
                   color: Colors.white,
                 ),
               )
-            : const Text(
-                '登录',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            : Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
       ),
+    );
+  }
+}
+
+class LoginBrandHeader extends StatelessWidget {
+  const LoginBrandHeader({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF08A1FF), Color(0xFF1268FF)],
+            ),
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.interactive.withValues(alpha: 0.22),
+                blurRadius: 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: const Icon(Icons.auto_awesome, color: Colors.white, size: 21),
+        ),
+        const SizedBox(width: 12),
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '智聘助手',
+              style: TextStyle(
+                color: Color(0xFF102653),
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              'AI 求职服务',
+              style: TextStyle(color: Color(0xFF536B90), fontSize: 11),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+ThemeData loginFormTheme(BuildContext context) {
+  final fieldBorder = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: const BorderSide(color: Color(0xFFE6EDF8)),
+  );
+  return Theme.of(context).copyWith(
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: const Color(0xFFFCFDFF),
+      floatingLabelBehavior: FloatingLabelBehavior.never,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      prefixIconColor: const Color(0xFF112952),
+      suffixIconColor: const Color(0xFF112952),
+      labelStyle: const TextStyle(color: Color(0xFF6B7E9B), fontSize: 14),
+      hintStyle: const TextStyle(color: Color(0xFF8B9AB0), fontSize: 14),
+      border: fieldBorder,
+      enabledBorder: fieldBorder,
+      focusedBorder: fieldBorder.copyWith(
+        borderSide: const BorderSide(color: AppColors.interactive, width: 1.3),
+      ),
+      errorBorder: fieldBorder.copyWith(
+        borderSide: const BorderSide(color: AppColors.red),
+      ),
+      focusedErrorBorder: fieldBorder.copyWith(
+        borderSide: const BorderSide(color: AppColors.red, width: 1.3),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: const Color(0xFF0871FF),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    ),
+  );
+}
+
+class LoginFormPanel extends StatelessWidget {
+  const LoginFormPanel({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0B7AA8F0),
+            blurRadius: 24,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+
+      child: child,
     );
   }
 }
