@@ -19,9 +19,11 @@ import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.enterprise.mapper.EnterpriseJdMapper;
 import com.ruoyi.enterprise.util.JobPassScoreSupport;
+import com.ruoyi.enterprise.util.PassScoreDefaultsSupport;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.EnterpriseJobMapper;
 import com.ruoyi.system.service.IEnterpriseJobService;
+import com.ruoyi.system.service.IEnterpriseSettingsService;
 import com.ruoyi.system.mapper.app.AppCompanyMapper;
 
 /**
@@ -45,6 +47,9 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
 
     @Autowired
     private AppCompanyMapper companyMapper;
+
+    @Autowired
+    private IEnterpriseSettingsService settingsService;
 
     @Override
     public Long requireCompanyId(Long userId)
@@ -647,7 +652,8 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         String storedJson = stored == null || stored.get("configJson") == null
                 ? null : String.valueOf(stored.get("configJson"));
         List<JobPassScoreSupport.Item> items = JobPassScoreSupport.resolveItems(stages, storedJson);
-        return scoreWeightResult(items, !JobPassScoreSupport.parseStored(storedJson).isEmpty());
+        return scoreWeightResult(items, !JobPassScoreSupport.parseStored(storedJson).isEmpty(),
+                settingsService.passScoreDefaults(companyId));
     }
 
     @Override
@@ -665,18 +671,32 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         List<?> submitted = rawItems instanceof List<?> list ? list : null;
         List<JobPassScoreSupport.Item> saved = JobPassScoreSupport.applySubmittedPassScores(current, submitted);
         jobMapper.upsertScoreWeightConfig(posId, JobPassScoreSupport.toJson(saved), userId);
-        return scoreWeightResult(saved, true);
+        return scoreWeightResult(saved, true, settingsService.passScoreDefaults(companyId));
     }
 
-    private Map<String, Object> scoreWeightResult(List<JobPassScoreSupport.Item> items, boolean configured)
+    private Map<String, Object> scoreWeightResult(List<JobPassScoreSupport.Item> items,
+            boolean configured, Map<String, Object> defaults)
     {
+        Map<String, Integer> defaultValues = new LinkedHashMap<>();
+        for (String category : PassScoreDefaultsSupport.defaults().keySet())
+        {
+            Object raw = defaults == null ? null : defaults.get(category);
+            if (raw instanceof Number number) defaultValues.put(category, number.intValue());
+        }
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (JobPassScoreSupport.Item item : items) rows.add(item.toMap());
+        for (JobPassScoreSupport.Item item : items)
+        {
+            Map<String, Object> row = item.toMap();
+            Integer fallback = PassScoreDefaultsSupport.forCategory(defaultValues, item.category);
+            if (fallback != null) row.put("defaultPassScore", fallback);
+            rows.add(row);
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("items", rows);
         result.put("stageCount", Math.max(0, rows.size() - 1));
         result.put("maxScore", JobPassScoreSupport.MAX_SCORE);
         result.put("configured", configured);
+        result.put("defaults", defaultValues);
         return result;
     }
 

@@ -229,6 +229,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'ai',
         'categoryLabel': 'AI 评分',
         'passScore': 30,
+        'defaultPassScore': 30,
         'stageId': null,
       },
       {
@@ -237,6 +238,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'exam',
         'categoryLabel': '笔试',
         'passScore': 60,
+        'defaultPassScore': 70,
         'stageId': 11,
       },
       {
@@ -245,6 +247,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'exam',
         'categoryLabel': '笔试',
         'passScore': 60,
+        'defaultPassScore': 70,
         'stageId': 12,
       },
       {
@@ -253,6 +256,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'interview',
         'categoryLabel': '面试',
         'passScore': 60,
+        'defaultPassScore': 65,
         'stageId': 13,
       },
       {
@@ -261,6 +265,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'interview',
         'categoryLabel': '面试',
         'passScore': 60,
+        'defaultPassScore': 65,
         'stageId': 14,
       },
     ],
@@ -274,6 +279,20 @@ class _PassScoreSource extends JobDetailDataSource {
     saves++;
     saved = items;
     return {'items': items};
+  }
+}
+
+class _LegacyPassScoreSource extends _PassScoreSource {
+  @override
+  Future<Map<String, dynamic>> loadScoreWeights(int id) async {
+    final data = await super.loadScoreWeights(id);
+    final items = (data['items'] as List)
+        .map(
+          (row) =>
+              Map<String, dynamic>.from(row as Map)..remove('defaultPassScore'),
+        )
+        .toList();
+    return {...data, 'items': items};
   }
 }
 
@@ -461,7 +480,7 @@ void main() {
     expect(find.byKey(const ValueKey('job-composite-ring-11')), findsOneWidget);
   });
 
-  testWidgets('通过分页按阶段分组，各项独立可保存', (tester) async {
+  testWidgets('通过分页按阶段分组，恢复企业默认比例后保存', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -497,15 +516,40 @@ void main() {
 
     await tester.tap(find.byKey(const Key('score-weight-default')));
     await tester.pump();
-    expect(find.text('60%'), findsWidgets);
+    expect(find.text('65%'), findsNWidgets(2));
+    expect(find.text('70%'), findsNWidgets(2));
+    expect(find.text('60%'), findsNothing);
     await tester.tap(find.byKey(const Key('score-weight-save')));
     await tester.pumpAndSettle();
     expect(source.saves, 1);
     expect(source.saved.length, 5);
     expect(
       source.saved.firstWhere((item) => item['key'] == 'stage:14')['passScore'],
-      60,
+      65,
     );
+  });
+
+  testWidgets('旧后端缺少默认字段时恢复默认保持当前比例', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: JobScoreWeightPage(
+          positionId: 1,
+          source: _LegacyPassScoreSource(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('60%'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('score-weight-default')));
+    await tester.pump();
+    expect(find.text('60%'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('旧后端缺少通过分接口时给出可执行的版本提示', (tester) async {

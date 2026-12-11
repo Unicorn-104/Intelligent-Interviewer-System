@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../api/enterprise_memory_api.dart';
 import '../../../api/integration_settings_api.dart';
+import '../../../api/pass_score_defaults_api.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/module_page_app_bar.dart';
 import '../assistant/enterprise_agent_sessions_page.dart';
 import '../assistant/enterprise_knowledge_page.dart';
 import '../assistant/enterprise_memory_page.dart';
+import 'pass_score_defaults_page.dart';
 
 class IntegrationSettingsPage extends StatefulWidget {
   const IntegrationSettingsPage({super.key});
@@ -28,11 +30,16 @@ class _IntegrationSettingsPageState extends State<IntegrationSettingsPage> {
   bool _memoryLoading = true;
   String? _memoryError;
 
+  PassScoreDefaults? _passDefaults;
+  bool _passDefaultsLoading = true;
+  String? _passDefaultsError;
+
   @override
   void initState() {
     super.initState();
     _load();
     _loadMemory();
+    _loadPassDefaults();
   }
 
   Future<void> _load() async {
@@ -148,8 +155,44 @@ class _IntegrationSettingsPageState extends State<IntegrationSettingsPage> {
     if (mounted) await _loadMemory();
   }
 
+  Future<void> _loadPassDefaults() async {
+    setState(() {
+      _passDefaultsLoading = true;
+      _passDefaultsError = null;
+    });
+    try {
+      final defaults = await getPassScoreDefaults();
+      if (mounted) setState(() => _passDefaults = defaults);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _passDefaults = null;
+          _passDefaultsError = error is ApiException
+              ? error.message.contains('No static resource')
+                    ? '接口未部署'
+                    : error.message
+              : '加载失败';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _passDefaultsLoading = false);
+    }
+  }
+
+  Future<void> _openPassDefaults() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const PassScoreDefaultsPage()),
+    );
+    if (!mounted) return;
+    if (saved == true) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('默认比例已保存')));
+    }
+    await _loadPassDefaults();
+  }
+
   Future<void> _refresh() async {
-    await Future.wait<void>([_load(), _loadMemory()]);
+    await Future.wait<void>([_load(), _loadMemory(), _loadPassDefaults()]);
   }
 
   void _openKnowledge() {
@@ -172,6 +215,14 @@ class _IntegrationSettingsPageState extends State<IntegrationSettingsPage> {
     final memory = _memory;
     if (memory == null) return '查看已保存偏好';
     return '${memory.enabled ? '已开启' : '已关闭'} · ${memory.items.length} 条';
+  }
+
+  String get _passDefaultsSummary {
+    if (_passDefaultsLoading) return '加载中…';
+    if (_passDefaultsError != null) return '$_passDefaultsError，可进入设置';
+    final defaults = _passDefaults;
+    if (defaults == null) return '配置 AI、笔试、面试默认比例';
+    return 'AI ${defaults.ai}% · 笔试 ${defaults.exam}% · 面试 ${defaults.interview}%';
   }
 
   @override
@@ -212,6 +263,18 @@ class _IntegrationSettingsPageState extends State<IntegrationSettingsPage> {
                         ? null
                         : (value) =>
                               _setScreeningMode(value ? 'full' : 'incremental'),
+                  ),
+                ]),
+                const SizedBox(height: 20),
+                _sectionLabel('招聘设置'),
+                const SizedBox(height: 8),
+                _card([
+                  _navRow(
+                    rowKey: const Key('integration-pass-defaults'),
+                    icon: Icons.percent_rounded,
+                    title: '通过分默认比例',
+                    subtitle: _passDefaultsSummary,
+                    onTap: _openPassDefaults,
                   ),
                 ]),
                 const SizedBox(height: 20),
@@ -310,11 +373,13 @@ class _IntegrationSettingsPageState extends State<IntegrationSettingsPage> {
   );
 
   Widget _navRow({
+    Key? rowKey,
     required IconData icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) => ListTile(
+    key: rowKey,
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
     minVerticalPadding: 9,
     visualDensity: VisualDensity.compact,

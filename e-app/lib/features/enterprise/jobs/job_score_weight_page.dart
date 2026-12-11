@@ -29,20 +29,29 @@ class _PassDraft {
     required this.categoryLabel,
     required this.type,
     required this.passScore,
+    required this.defaultPassScore,
     required this.stageId,
   });
 
-  factory _PassDraft.fromJson(Map<String, dynamic> json) => _PassDraft(
-    key: jobValue(json['key'], fallback: ''),
-    name: jobValue(json['name'], fallback: '评分阶段'),
-    category: jobValue(json['category'], fallback: 'stage'),
-    categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
-    type: int.tryParse('${json['type'] ?? 0}') ?? 0,
-    passScore: (jobScore(json['passScore']) ?? jobScore(json['weight']) ?? 60)
+  factory _PassDraft.fromJson(Map<String, dynamic> json) {
+    final passScore =
+        (jobScore(json['passScore']) ?? jobScore(json['weight']) ?? 60)
+            .round()
+            .clamp(1, 100);
+    final defaultPassScore = (jobScore(json['defaultPassScore']) ?? passScore)
         .round()
-        .clamp(1, 100),
-    stageId: jobPositiveId(json['stageId']),
-  );
+        .clamp(1, 100);
+    return _PassDraft(
+      key: jobValue(json['key'], fallback: ''),
+      name: jobValue(json['name'], fallback: '评分阶段'),
+      category: jobValue(json['category'], fallback: 'stage'),
+      categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
+      type: int.tryParse('${json['type'] ?? 0}') ?? 0,
+      passScore: passScore,
+      defaultPassScore: defaultPassScore,
+      stageId: jobPositiveId(json['stageId']),
+    );
+  }
 
   final String key;
   final String name;
@@ -51,11 +60,11 @@ class _PassDraft {
   final int type;
   final int? stageId;
   int passScore;
+  final int defaultPassScore;
 }
 
 class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
   List<_PassDraft> _items = const [];
-  Map<String, int> _defaults = const {};
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -85,7 +94,6 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
       if (!mounted) return;
       setState(() {
         _items = items;
-        _defaults = {for (final item in items) item.key: item.passScore};
       });
     } catch (error) {
       if (!mounted) return;
@@ -107,7 +115,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
   void _restoreDefaults() {
     setState(() {
       for (final item in _items) {
-        item.passScore = _defaults[item.key] ?? item.passScore;
+        item.passScore = item.defaultPassScore;
       }
     });
   }
