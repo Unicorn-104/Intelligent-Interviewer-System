@@ -50,7 +50,8 @@ void main() {
     expect(find.text('35%'), findsOneWidget);
     expect(find.text('72%'), findsOneWidget);
     expect(find.text('68%'), findsOneWidget);
-    expect(find.text('岗位通过分设置中的「恢复默认」会使用这里的比例，已保存的岗位比例不会被改动。'), findsOneWidget);
+    expect(find.text('默认通过比例'), findsOneWidget);
+    expect(find.text('岗位通过分设置中的「恢复默认」会使用这里的比例，已保存的岗位比例不会被改动。'), findsNothing);
   });
 
   testWidgets('调整 AI 比例后统一保存三项默认值', (tester) async {

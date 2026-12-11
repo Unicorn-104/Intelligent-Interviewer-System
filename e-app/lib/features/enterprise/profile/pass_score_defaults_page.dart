@@ -122,35 +122,6 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
         20 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(
-            color: AppColors.primarySoft,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.restart_alt_rounded,
-                size: 18,
-                color: AppColors.interactive,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '岗位通过分设置中的「恢复默认」会使用这里的比例，已保存的岗位比例不会被改动。',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.45,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
         _sectionLabel('默认通过比例'),
         const SizedBox(height: 8),
         _sliderCard(
