@@ -28,11 +28,53 @@ class AuthApi {
         'uuid': uuid ?? '',
       },
     );
+    return _loginToken(json);
+  }
+
+  Future<void> sendLoginEmailCode(String email) async {
+    await _client.post(
+      '/candidate/auth/email/code',
+      body: {'email': email.trim().toLowerCase()},
+    );
+  }
+
+  Future<String> loginWithEmailCode(String email, String code) async {
+    final json = await _client.post(
+      '/candidate/auth/email/login',
+      body: {'email': email.trim().toLowerCase(), 'emailCode': code.trim()},
+    );
+    return _loginToken(json);
+  }
+
+  String _loginToken(Map<String, dynamic> json) {
     final token = json['token']?.toString();
     if (token == null || token.isEmpty) {
       throw const ApiException('登录成功，但后端未返回 Token');
     }
     return token;
+  }
+
+  Future<void> sendRegistrationCode(String email) async {
+    await _client.post(
+      '/register/email/code',
+      body: {'email': email.trim().toLowerCase()},
+    );
+  }
+
+  Future<void> registerEmail({
+    required String email,
+    required String emailCode,
+    required String password,
+  }) async {
+    await _client.post(
+      '/register',
+      body: {
+        'registerType': 'email',
+        'email': email.trim().toLowerCase(),
+        'emailCode': emailCode.trim(),
+        'password': password,
+      },
+    );
   }
 
   Future<AuthSession> getSession(String token) async {

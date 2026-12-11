@@ -87,6 +87,12 @@ void main() {
       if (mode == '验证码登录') {
         await tester.tap(find.text(mode));
         await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('email-code-form')), findsOneWidget);
+        expect(find.text('获取验证码'), findsOneWidget);
+        expect(find.text('验证'), findsOneWidget);
+        expect(find.text('收不到验证码？'), findsOneWidget);
+        expect(find.text('更换邮箱'), findsNothing);
+        expect(find.text('+86'), findsNothing);
       }
       await tester.tap(find.byKey(const ValueKey('login-back-home')));
       await tester.pumpAndSettle();
@@ -119,7 +125,7 @@ void main() {
 
     expect(find.text('欢迎回来'), findsOneWidget);
     expect(find.text('密码登录'), findsOneWidget);
-    expect(find.text('手机号 / 登录账号'), findsOneWidget);
+    expect(find.text('邮箱 / 手机号 / 登录账号'), findsOneWidget);
     expect(find.text('登录'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
