@@ -98,7 +98,7 @@ class _StageProgressSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                progress.currentScore?.toStringAsFixed(1) ?? '—',
+                progress.currentDisplayScore?.toStringAsFixed(1) ?? '—',
                 style: const TextStyle(
                   fontSize: 37,
                   height: 1,
@@ -111,7 +111,7 @@ class _StageProgressSheet extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
-                    '${progress.currentStageName} · 通过比例 ${progress.currentPassScore == null ? '—' : '${progress.currentPassScore!.toStringAsFixed(0)}%'}',
+                    '${progress.currentStageName} · /${progress.currentScoreMax == null ? '—' : jobScoreText(progress.currentScoreMax!)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -204,7 +204,6 @@ class _StageProgressSheet extends StatelessWidget {
             ],
           ),
         ),
-        _notice(),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
           child: Row(
@@ -326,27 +325,4 @@ class _StageProgressSheet extends StatelessWidget {
       ),
     );
   }
-
-  Widget _notice() => Container(
-    margin: const EdgeInsets.symmetric(horizontal: 20),
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    decoration: BoxDecoration(
-      color: AppColors.primarySoft.withValues(alpha: .55),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: const Column(
-      children: [
-        Text(
-          '这里展示的是通过比例；笔试通过分按试卷总分 × 比例折算，达到后进入下一阶段，未达到自动淘汰。',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-        ),
-        SizedBox(height: 2),
-        Text(
-          'AI 初筛、笔试、面试各自独立判定，不再加权折算。',
-          style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-        ),
-      ],
-    ),
-  );
 }

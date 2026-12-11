@@ -317,6 +317,11 @@ void main() {
     final progress = JobStageProgress.fromCandidate(_progressResult());
     expect(progress.currentScore, 89);
     expect(progress.currentPassScore, 60);
+    expect(progress.currentDisplayScore, 89);
+    expect(progress.currentScoreMax, 100);
+    expect(progress.rows[1].scoreLabel, '44/50');
+    expect(progress.rows[2].scoreLabel, '84/100');
+    expect(progress.rows.last.scoreLabel, '待评分');
     expect(progress.progressLabel, '4/5 阶段通过');
     expect(progress.categories[1].countLabel, '2次');
     expect(progress.categories[2].countLabel, '1/2次');
@@ -401,9 +406,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('job-composite-ring-11')));
     await tester.pumpAndSettle();
     expect(find.text('阶段通过情况'), findsWidgets);
+    expect(find.text('AI技术面试 · /100'), findsOneWidget);
+    expect(find.text('AI初筛'), findsWidgets);
+    expect(find.text('82/100'), findsOneWidget);
+    expect(find.text('44/50'), findsOneWidget);
+    expect(find.text('84/100'), findsOneWidget);
+    expect(find.text('89/100'), findsOneWidget);
+    expect(find.text('待评分'), findsWidgets);
     expect(
       find.text('这里展示的是通过比例；笔试通过分按试卷总分 × 比例折算，达到后进入下一阶段，未达到自动淘汰。'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('HR综合面试'), findsWidgets);
     await tester.tap(find.byKey(const Key('score-breakdown-ok')));
