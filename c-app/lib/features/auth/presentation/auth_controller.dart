@@ -64,6 +64,25 @@ class AuthController extends ChangeNotifier {
     required String username,
     required String password,
     String? captchaCode,
+  }) => _signIn(
+    () => _api.login(
+      username: username,
+      password: password,
+      code: captchaCode,
+      uuid: _captcha?.uuid,
+    ),
+    refreshCaptchaOnError: true,
+  );
+
+  Future<void> sendLoginEmailCode(String email) =>
+      _api.sendLoginEmailCode(email);
+
+  Future<bool> signInWithEmailCode(String email, String code) =>
+      _signIn(() => _api.loginWithEmailCode(email, code));
+
+  Future<bool> _signIn(
+    Future<String> Function() requestToken, {
+    bool refreshCaptchaOnError = false,
   }) async {
     if (_busy) return false;
     _busy = true;
@@ -71,19 +90,14 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final token = await _api.login(
-        username: username,
-        password: password,
-        code: captchaCode,
-        uuid: _captcha?.uuid,
-      );
+      final token = await requestToken();
       final nextSession = await _api.getSession(token);
       await _tokenStore.write(token);
       _session = nextSession;
       return true;
     } on ApiException catch (error) {
       final loginError = error.message;
-      if (_captcha?.enabled == true) {
+      if (refreshCaptchaOnError && _captcha?.enabled == true) {
         await refreshCaptcha();
       }
       _errorMessage = loginError;
@@ -96,6 +110,19 @@ class AuthController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<void> sendRegistrationCode(String email) =>
+      _api.sendRegistrationCode(email);
+
+  Future<void> registerEmail({
+    required String email,
+    required String emailCode,
+    required String password,
+  }) => _api.registerEmail(
+    email: email,
+    emailCode: emailCode,
+    password: password,
+  );
 
   Future<void> signOut() async {
     final token = _session?.token;
