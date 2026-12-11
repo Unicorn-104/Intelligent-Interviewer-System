@@ -406,7 +406,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('job-composite-ring-11')));
     await tester.pumpAndSettle();
     expect(find.text('阶段通过情况'), findsWidgets);
-    expect(find.text('AI技术面试 · /100'), findsOneWidget);
+    expect(find.text('89.0/100'), findsOneWidget);
     expect(find.text('AI初筛'), findsWidgets);
     expect(find.text('82/100'), findsOneWidget);
     expect(find.text('44/50'), findsOneWidget);

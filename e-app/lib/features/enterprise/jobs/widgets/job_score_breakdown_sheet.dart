@@ -97,28 +97,27 @@ class _StageProgressSheet extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                progress.currentDisplayScore?.toStringAsFixed(1) ?? '—',
+              Text.rich(
+                TextSpan(
+                  text: progress.currentDisplayScore?.toStringAsFixed(1) ?? '—',
+                  children: [
+                    if (progress.currentScoreMax != null)
+                      TextSpan(
+                        text: '/${jobScoreText(progress.currentScoreMax!)}',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
                 style: const TextStyle(
                   fontSize: 37,
                   height: 1,
                   fontWeight: FontWeight.w700,
                   color: AppColors.interactive,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    '${progress.currentStageName} · /${progress.currentScoreMax == null ? '—' : jobScoreText(progress.currentScoreMax!)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
                 ),
               ),
               const SizedBox(width: 10),
