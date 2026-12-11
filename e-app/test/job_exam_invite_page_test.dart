@@ -161,7 +161,7 @@ void main() {
     expect(examPassThresholdScore(94, 70), closeTo(65.8, 0.001));
     expect(examPassThresholdScore(30, 100), 30);
     expect(examPassThresholdScore(0, 70), 70);
-    expect(examPassThresholdScore(100, 0), 1);
+    expect(examPassThresholdScore(100, 0), 0);
   });
 
   testWidgets('展示流程配置的通过比例及折算合格线', (tester) async {

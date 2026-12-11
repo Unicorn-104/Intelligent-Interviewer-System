@@ -148,10 +148,10 @@ class JobPublishStageEditor extends StatelessWidget {
   );
 
   int get _thresholdValue =>
-      (int.tryParse(stage.threshold.text.trim()) ?? 70).clamp(1, 100);
+      (int.tryParse(stage.threshold.text.trim()) ?? 70).clamp(0, 100);
 
   void _setThreshold(int value) {
-    final text = value.clamp(1, 100).toString();
+    final text = value.clamp(0, 100).toString();
     stage.threshold.value = stage.threshold.value.copyWith(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -228,8 +228,8 @@ class JobPublishStageEditor extends StatelessWidget {
                   onChanged: (_) => onChanged(),
                   validator: (raw) {
                     final percent = int.tryParse(raw?.trim() ?? '');
-                    return percent == null || percent < 1 || percent > 100
-                        ? '请输入1至100的百分比'
+                    return percent == null || percent < 0 || percent > 100
+                        ? '请输入0至100的百分比'
                         : null;
                   },
                 ),
@@ -251,12 +251,17 @@ class JobPublishStageEditor extends StatelessWidget {
             child: Slider(
               key: ValueKey('job-publish-stage-threshold-slider-${stage.id}'),
               value: value.toDouble(),
-              min: 1,
+              min: 0,
               max: 100,
-              divisions: 99,
+              divisions: 100,
               label: '$value%',
               onChanged: enabled ? (next) => _setThreshold(next.round()) : null,
             ),
+          ),
+          const SizedBox(height: 2),
+          const Text(
+            '0% 表示所有候选人均通过该阶段。',
+            style: TextStyle(fontSize: 11, color: AppColors.textMuted),
           ),
         ],
       ),

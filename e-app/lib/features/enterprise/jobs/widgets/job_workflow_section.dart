@@ -37,7 +37,7 @@ Future<void> showJobWorkflowStageEditor({
       ..type = int.tryParse('${source['type']}') ?? 3
       ..duration.text = (int.tryParse('${source['duration']}') ?? 45).toString()
       ..threshold.text = (int.tryParse('${source['threshold']}') ?? 70)
-          .clamp(1, 100)
+          .clamp(0, 100)
           .toString();
   }
   final baseline = draft.toJson();
@@ -126,7 +126,7 @@ class _WorkflowEditorState extends State<_WorkflowEditor> {
         ..duration.text = (int.tryParse('${data?['duration']}') ?? 45)
             .toString()
         ..threshold.text = (int.tryParse('${data?['threshold']}') ?? 70)
-            .clamp(1, 100)
+            .clamp(0, 100)
             .toString();
       _stages.add(stage);
       _allStages.add(stage);

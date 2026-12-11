@@ -511,6 +511,11 @@ void main() {
     expect(find.text('AI 初筛'), findsOneWidget);
     expect(find.text('HR综合面试'), findsOneWidget);
     expect(find.text('60%'), findsWidgets);
+    final thresholdSlider = tester.widget<Slider>(
+      find.byKey(const ValueKey('score-weight-slider-stage:14')),
+    );
+    expect(thresholdSlider.min, 0);
+    expect(thresholdSlider.max, 100);
 
     tester
         .widget<Slider>(

@@ -158,6 +158,15 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
         ),
         const SizedBox(height: 12),
         const Text(
+          '注：通过比例设为 0% 时，所有候选人均视为通过该阶段。',
+          style: TextStyle(
+            fontSize: 11,
+            height: 1.4,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
           '实操等其他阶段继续使用阶段自身设置的合格分数线。',
           style: TextStyle(
             fontSize: 11,
@@ -254,26 +263,13 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
             ),
             child: Slider(
               key: sliderKey,
-              min: 1,
+              min: 0,
               max: 100,
-              divisions: 99,
+              divisions: 100,
               value: value.toDouble(),
               label: '$value%',
               onChanged: _saving ? null : (next) => onChanged(next.round()),
             ),
-          ),
-          Row(
-            children: [
-              const Text(
-                '1%',
-                style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-              ),
-              const Spacer(),
-              const Text(
-                '100%',
-                style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-              ),
-            ],
           ),
         ],
       ),

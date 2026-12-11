@@ -21,7 +21,7 @@ public final class PassScoreDefaultsSupport
     public static final int DEFAULT_AI = 30;
     public static final int DEFAULT_EXAM = 70;
     public static final int DEFAULT_INTERVIEW = 70;
-    public static final int MIN_SCORE = 1;
+    public static final int MIN_SCORE = 0;
     public static final int MAX_SCORE = 100;
 
     private PassScoreDefaultsSupport()
@@ -100,7 +100,7 @@ public final class PassScoreDefaultsSupport
         Integer value = percent(raw);
         if (value == null || value < MIN_SCORE || value > MAX_SCORE)
         {
-            throw new ServiceException(label + "默认通过比例须为1-100的整数");
+            throw new ServiceException(label + "默认通过比例须为0-100的整数");
         }
         return value;
     }
