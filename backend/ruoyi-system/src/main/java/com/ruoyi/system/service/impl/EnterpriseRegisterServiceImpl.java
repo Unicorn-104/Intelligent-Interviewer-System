@@ -21,6 +21,7 @@ import com.ruoyi.system.mapper.CompanyMapper;
 import com.ruoyi.system.mapper.SysRoleMapper;
 import com.ruoyi.system.service.IEnterpriseRegisterService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.EmailCodeService;
 import com.ruoyi.system.service.storage.PublicUploadStorage;
 
 /**
@@ -55,6 +56,9 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
     @Autowired
     private PublicUploadStorage uploadStorage;
 
+    @Autowired
+    private EmailCodeService emailCodeService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public String register(Map<String, Object> body)
@@ -76,7 +80,9 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         String contactName = trim(str(body, "contactName"));
         String phone = trim(str(body, "phone"));
         String email = trim(str(body, "email"));
+        String emailCode = trim(str(body, "emailCode"));
         Long joinCompanyId = toLong(body.get("companyId"));
+        boolean appRegistration = "eapp".equalsIgnoreCase(trim(str(body, "clientType")));
 
         if (StringUtils.isEmpty(username) || username.length() < 2 || username.length() > 20)
         {
@@ -101,6 +107,10 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         if (!StringUtils.isEmpty(email) && email.length() > 100)
         {
             throw new ServiceException("邮箱不能超过100个字符");
+        }
+        if (!StringUtils.isEmpty(email))
+        {
+            email = EmailCodeService.normalizeAddress(email);
         }
 
         SysUser user = new SysUser();
@@ -132,6 +142,7 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
             {
                 throw new ServiceException("该手机号已注册");
             }
+            verifyRegistrationEmail(user, email, emailCode, appRegistration);
             if (!userService.registerUser(user))
             {
                 throw new ServiceException("注册失败，请联系系统管理人员");
@@ -174,7 +185,6 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         {
             throw new ServiceException("详细地址不能超过200个字符");
         }
-        boolean appRegistration = "eapp".equalsIgnoreCase(trim(str(body, "clientType")));
         boolean hasLicenseFile = licenseFile != null && !licenseFile.isEmpty();
         if (StringUtils.isEmpty(licenseUrl) && !hasLicenseFile)
         {
@@ -206,6 +216,7 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
         {
             throw new ServiceException("该手机号已注册");
         }
+        verifyRegistrationEmail(user, email, emailCode, appRegistration);
 
         if (hasLicenseFile)
         {
@@ -291,6 +302,26 @@ public class EnterpriseRegisterServiceImpl implements IEnterpriseRegisterService
             status.put("rejectReason", null);
         }
         return status;
+    }
+
+    /**
+     * 企业 App 注册填写邮箱时必须完成邮箱验证码校验；邮箱为空则跳过。
+     * 校验发生在写入营业执照对象和创建账号之前，失败不会留下孤立文件。
+     */
+    private void verifyRegistrationEmail(SysUser user, String email, String emailCode, boolean appRegistration)
+    {
+        if (StringUtils.isEmpty(email))
+        {
+            return;
+        }
+        if (!userService.checkEmailUnique(user))
+        {
+            throw new ServiceException("该邮箱已被注册");
+        }
+        if (appRegistration)
+        {
+            emailCodeService.verifyEnterpriseRegistrationCode(email, emailCode);
+        }
     }
 
     private void registerUploadCleanup(String path)

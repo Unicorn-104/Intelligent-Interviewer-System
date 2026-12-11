@@ -82,6 +82,7 @@ Future<void> _mount(
   double keyboard = 0,
   Map<String, String> stored = const {},
   bool settle = true,
+  Duration captchaTimeout = const Duration(seconds: 10),
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -99,6 +100,7 @@ Future<void> _mount(
         ),
         child: LoginPage(
           client: client,
+          captchaTimeout: captchaTimeout,
           authenticatedBuilder: (context, onLogout) => Scaffold(
             body: TextButton(
               onPressed: onLogout,
@@ -339,6 +341,11 @@ void main() {
     (const Size(320, 640), 1.0, 0.0),
     (const Size(320, 640), 2.0, 0.0),
     (const Size(320, 640), 1.0, 260.0),
+    (const Size(360, 800), 1.0, 0.0),
+    (const Size(360, 800), 1.0, 280.0),
+    (const Size(412, 915), 1.0, 0.0),
+    (const Size(440, 979), 1.0, 0.0),
+    (const Size(440, 979), 1.3, 0.0),
     (const Size(900, 420), 1.0, 180.0),
   ]) {
     testWidgets('登录页在 ${sample.$1} 字号 ${sample.$2} 键盘 ${sample.$3} 不溢出', (
@@ -512,10 +519,71 @@ void main() {
     );
   });
 
-  testWidgets('邮箱登录包含邮箱字段、邮箱验证码和协议，未接入时按钮保持禁用', (tester) async {
+  testWidgets('验证码请求超时后显示网络提示，迟到响应不覆盖错误态', (tester) async {
+    client.captchaGate = Completer<Map<String, dynamic>>();
+    await _mount(
+      tester,
+      client,
+      settle: false,
+      captchaTimeout: const Duration(milliseconds: 200),
+    );
+    expect(find.text('正在加载登录验证…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(find.textContaining('连接登录服务超时'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('enterprise-login-submit')),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    client.captchaGate!.complete({'code': 200, 'captchaEnabled': false});
+    await tester.pump();
+    expect(find.textContaining('连接登录服务超时'), findsOneWidget);
+
+    client.captchaGate = null;
+    await tester.tap(
+      find.byKey(const ValueKey('enterprise-login-captcha-retry')),
+    );
+    await _settleLogin(tester);
+    expect(find.textContaining('连接登录服务超时'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('enterprise-login-submit')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('360dp 手机验证码输入与图片上下排布，不挤压表单', (tester) async {
+    client.captchaEnabled = true;
+    await _mount(tester, client, size: const Size(360, 800));
+    final captcha = find.byKey(const ValueKey('enterprise-login-captcha'));
+    final refresh = find.byKey(
+      const ValueKey('enterprise-login-captcha-refresh'),
+    );
+    await tester.ensureVisible(captcha);
+    final captchaRect = tester.getRect(captcha);
+    final refreshRect = tester.getRect(refresh);
+    expect(captchaRect.width, greaterThan(240));
+    expect(refreshRect.top, greaterThanOrEqualTo(captchaRect.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('窄屏隐藏招聘插画，宽屏才展示，避免压住标题', (tester) async {
+    await _mount(tester, client, size: const Size(360, 800));
+    expect(find.byType(Image), findsNothing);
+    await _mount(tester, client, size: const Size(440, 979));
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('邮箱登录发送验证码并完成邮箱验证码登录', (tester) async {
     await _mount(tester, client);
-    await _fill(tester);
-    final before = client.calls.length;
     await tester.tap(find.byKey(const ValueKey('login-mode-email')));
     await _settleLogin(tester);
 
@@ -525,7 +593,6 @@ void main() {
     expect(code, findsOneWidget);
     expect(find.text('邮箱'), findsOneWidget);
     expect(find.text('邮箱验证码'), findsOneWidget);
-    expect(find.text('短信验证码登录功能开发中，请使用密码登录。'), findsNothing);
     expect(
       find.descendant(
         of: email,
@@ -538,46 +605,84 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('我已阅读并同意'), findsOneWidget);
+
+    final send = find.byKey(const ValueKey('enterprise-login-email-send'));
+    expect(tester.widget<TextButton>(send).onPressed, isNull);
+    await tester.enterText(email, 'hr@example.com');
+    await tester.pump();
+    expect(tester.widget<TextButton>(send).onPressed, isNotNull);
+
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    await _settleLogin(tester);
+    expect(
+      client.authCalls.any(
+        (call) =>
+            call.path == '/enterprise/auth/email/code' &&
+            call.body?['email'] == 'hr@example.com',
+      ),
+      isTrue,
+    );
+
     final agreement = find.byKey(const ValueKey('enterprise-login-agreement'));
     await tester.tap(agreement);
     await tester.pump();
     expect(tester.widget<Checkbox>(agreement).value, isTrue);
 
-    final send = find.byKey(const ValueKey('enterprise-login-email-send'));
-    expect(tester.widget<TextButton>(send).onPressed, isNull);
-    expect(
-      tester
-          .widget<FilledButton>(
-            find.byKey(const ValueKey('enterprise-login-submit')),
-          )
-          .onPressed,
-      isNull,
-    );
-    await tester.enterText(email, 'hr@example.com');
     await tester.enterText(code, '123456');
-    await tester.ensureVisible(send);
-    await tester.tap(send, warnIfMissed: false);
+    final submit = find.byKey(const ValueKey('enterprise-login-submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
     await _settleLogin(tester);
-    expect(client.calls.length, before);
 
-    final passwordTab = find.byKey(const ValueKey('login-mode-password'));
-    await tester.ensureVisible(passwordTab);
-    await tester.tap(passwordTab);
-    await _settleLogin(tester);
-    final password = tester.widget<TextField>(
-      find.descendant(
-        of: find.byKey(const ValueKey('enterprise-login-password')),
-        matching: find.byType(TextField),
+    expect(
+      client.authCalls.any(
+        (call) =>
+            call.path == '/enterprise/auth/email/login' &&
+            call.body?['email'] == 'hr@example.com' &&
+            call.body?['emailCode'] == '123456',
       ),
+      isTrue,
     );
-    expect(password.controller!.text, 'synthetic-password');
-    expect(client.calls.length, before);
+    expect(find.text('合成工作台：退出'), findsOneWidget);
+  });
+
+  testWidgets('邮箱验证码格式错误时保持登录页并提示', (tester) async {
+    await _mount(tester, client);
+    await tester.tap(find.byKey(const ValueKey('login-mode-email')));
+    await _settleLogin(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('enterprise-login-email')),
+      'hr@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('enterprise-login-email-code')),
+      '123',
+    );
+    await _agree(tester);
+    final submit = find.byKey(const ValueKey('enterprise-login-submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await _settleLogin(tester);
+
+    expect(find.text('请输入 6 位邮箱验证码'), findsOneWidget);
+    expect(
+      client.authCalls.any(
+        (call) => call.path == '/enterprise/auth/email/login',
+      ),
+      isFalse,
+    );
   });
 
   for (final sample in [
     (const Size(320, 640), 1.0, 0.0),
     (const Size(320, 640), 2.0, 0.0),
     (const Size(320, 640), 1.0, 260.0),
+    (const Size(360, 800), 1.0, 0.0),
+    (const Size(360, 800), 1.0, 280.0),
+    (const Size(412, 915), 1.0, 0.0),
+    (const Size(440, 979), 1.0, 0.0),
+    (const Size(440, 979), 1.3, 0.0),
     (const Size(900, 420), 1.0, 180.0),
   ]) {
     testWidgets('验证码和邮箱UI在 ${sample.$1} 字号 ${sample.$2} 键盘 ${sample.$3} 不溢出', (

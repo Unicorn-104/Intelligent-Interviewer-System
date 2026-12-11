@@ -17,6 +17,7 @@ import com.ruoyi.system.domain.Company;
 import com.ruoyi.system.mapper.CompanyMapper;
 import com.ruoyi.system.mapper.SysRoleMapper;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.EmailCodeService;
 import com.ruoyi.system.service.storage.PublicUploadStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,6 +44,9 @@ public class EnterpriseRegisterServiceTest
 
     @Mock
     private PublicUploadStorage uploadStorage;
+
+    @Mock
+    private EmailCodeService emailCodeService;
 
     @Mock
     private EnterpriseMemberRoleService memberRoleService;
@@ -191,6 +195,50 @@ public class EnterpriseRegisterServiceTest
 
         ServiceException error = assertThrows(ServiceException.class, () -> service.register(form));
         assertEquals("统一社会信用代码不能超过30个字符", error.getMessage());
+    }
+
+    @Test
+    void appEmailRegistrationVerifiesCodeBeforeCreatingUser() throws Exception
+    {
+        Map<String, Object> form = baseForm();
+        form.put("clientType", "eapp");
+        form.put("email", "HR@Example.com");
+        form.put("emailCode", "123456");
+        stubRegistration();
+        when(userService.checkEmailUnique(any(SysUser.class))).thenReturn(true);
+        MockMultipartFile license = new MockMultipartFile(
+                "file", "license.png", "image/png", new byte[] { 1, 2, 3 });
+        when(uploadStorage.storeRegistration(license))
+                .thenReturn(new PublicUploadStorage.Uploaded(
+                        "/profile/storage/uploads/0/2026/12/11/test.png", "license.png", 3, "image/png"));
+
+        service.register(form, license);
+
+        verify(emailCodeService).verifyEnterpriseRegistrationCode("hr@example.com", "123456");
+        ArgumentCaptor<SysUser> user = ArgumentCaptor.forClass(SysUser.class);
+        verify(userService).registerUser(user.capture());
+        assertEquals("hr@example.com", user.getValue().getEmail());
+    }
+
+    @Test
+    void invalidEmailCodeFailsBeforeLicenseIsStored() throws Exception
+    {
+        Map<String, Object> form = baseForm();
+        form.put("clientType", "eapp");
+        form.put("email", "hr@example.com");
+        form.put("emailCode", "000000");
+        stubRegistrationChecks();
+        when(userService.checkEmailUnique(any(SysUser.class))).thenReturn(true);
+        doThrow(new ServiceException("邮箱验证码错误")).when(emailCodeService)
+                .verifyEnterpriseRegistrationCode("hr@example.com", "000000");
+        MockMultipartFile license = new MockMultipartFile(
+                "file", "license.png", "image/png", new byte[] { 1, 2, 3 });
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.register(form, license));
+
+        assertEquals("邮箱验证码错误", error.getMessage());
+        verify(uploadStorage, org.mockito.Mockito.never()).storeRegistration(any());
     }
 
     private Map<String, Object> baseForm()

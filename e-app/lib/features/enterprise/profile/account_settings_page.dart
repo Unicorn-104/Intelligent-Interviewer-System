@@ -22,14 +22,20 @@ class AccountSettingsPage extends StatefulWidget {
 
 class AccountSettingsPageState extends State<AccountSettingsPage> {
   bool _actionOpen = false;
+  late String _accountEmail;
+
+  @override
+  void initState() {
+    super.initState();
+    _accountEmail = widget.profile.email;
+  }
 
   Future<void> _open(Widget page) async {
     if (_actionOpen) return;
     setState(() => _actionOpen = true);
     try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => page),
-      );
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => page));
     } finally {
       if (mounted) setState(() => _actionOpen = false);
     }
@@ -97,7 +103,15 @@ class AccountSettingsPageState extends State<AccountSettingsPage> {
       _menuRow(
         '账号与安全中心',
         key: const Key('profile-tab-0'),
-        onTap: () => _open(AccountSecurityPage(source: widget.source)),
+        onTap: () => _open(
+          AccountSecurityPage(
+            source: widget.source,
+            initialEmail: _accountEmail,
+            onEmailChanged: (email) {
+              if (mounted) setState(() => _accountEmail = email);
+            },
+          ),
+        ),
       ),
       const SizedBox(height: 12),
       _menuRow(
@@ -114,10 +128,7 @@ class AccountSettingsPageState extends State<AccountSettingsPage> {
       _menuRow(
         '隐私保护',
         onTap: () => _open(
-          const PlaceholderSettingsPage(
-            title: '隐私保护',
-            message: '隐私保护功能开发中',
-          ),
+          const PlaceholderSettingsPage(title: '隐私保护', message: '隐私保护功能开发中'),
         ),
       ),
       _menuRow(
@@ -142,10 +153,7 @@ class AccountSettingsPageState extends State<AccountSettingsPage> {
           ),
         ),
       ),
-      _menuRow(
-        '关于智能面试官',
-        onTap: () => _open(const AboutSettingsPage()),
-      ),
+      _menuRow('关于智能面试官', onTap: () => _open(const AboutSettingsPage())),
       const Divider(height: 32, color: AppColors.hairline),
       _menuRow('当前身份', detail: '企业招聘者'),
       const SizedBox(height: 20),

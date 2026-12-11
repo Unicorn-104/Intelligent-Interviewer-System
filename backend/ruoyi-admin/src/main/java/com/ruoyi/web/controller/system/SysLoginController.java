@@ -101,6 +101,32 @@ public class SysLoginController
     }
 
     /**
+     * 企业端邮箱验证码登录：发送验证码。
+     */
+    @Anonymous
+    @PostMapping("/enterprise/auth/email/code")
+    public AjaxResult sendEnterpriseEmailCode(@RequestBody Map<String, String> body)
+    {
+        loginService.sendEnterpriseLoginEmailCode(body == null ? null : body.get("email"));
+        return AjaxResult.success("若该邮箱已绑定企业账号，验证码将发送至该邮箱");
+    }
+
+    /**
+     * 企业端邮箱验证码登录。
+     */
+    @Anonymous
+    @PostMapping("/enterprise/auth/email/login")
+    public AjaxResult loginEnterpriseByEmailCode(@RequestBody Map<String, String> body)
+    {
+        String token = loginService.loginByEnterpriseEmailCode(
+                body == null ? null : body.get("email"),
+                body == null ? null : body.get("emailCode"));
+        AjaxResult ajax = AjaxResult.success();
+        ajax.putAll(tokenService.createTokenPair(token));
+        return ajax;
+    }
+
+    /**
      * 刷新访问令牌方法
      *
      * @param body 请求体，包含刷新令牌

@@ -26,6 +26,7 @@ class EnterpriseRegisterPage extends StatefulWidget {
     this.pickLicense,
     this.captureLicense,
     this.submit,
+    this.sendEmailCode,
   });
 
   final EnterpriseRegisterApi? api;
@@ -33,6 +34,7 @@ class EnterpriseRegisterPage extends StatefulWidget {
   final Future<CompanyLogo?> Function()? pickLicense;
   final Future<CompanyLogo?> Function()? captureLicense;
   final RegisterSubmit? submit;
+  final Future<void> Function(String email)? sendEmailCode;
 
   @override
   State<EnterpriseRegisterPage> createState() => _EnterpriseRegisterPageState();
@@ -53,6 +55,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
   final _contactName = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
+  final _emailCode = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -60,6 +63,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
 
   EnterpriseRegisterApi? _ownedApi;
   Timer? _agreementTimer;
+  Timer? _emailResendTimer;
 
   var _step = 0;
   var _agreementLeft = _agreementSeconds;
@@ -76,6 +80,9 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
   String? _captchaUuid;
   Uint8List? _captchaBytes;
   String? _captchaError;
+  var _emailCodeSending = false;
+  var _emailResendSeconds = 0;
+  String? _emailCodeSentTo;
 
   EnterpriseRegisterApi get _api =>
       widget.api ?? (_ownedApi ??= EnterpriseRegisterApi());
@@ -92,6 +99,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
   @override
   void dispose() {
     _agreementTimer?.cancel();
+    _emailResendTimer?.cancel();
     _pages.dispose();
     _companyName.dispose();
     _creditCode.dispose();
@@ -100,6 +108,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
     _contactName.dispose();
     _phone.dispose();
     _email.dispose();
+    _emailCode.dispose();
     _username.dispose();
     _password.dispose();
     _confirmPassword.dispose();
@@ -118,6 +127,74 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
       setState(() => _agreementLeft = next);
     }
     if (next <= 0) timer.cancel();
+  }
+
+  String get _normalizedEmail => _email.text.trim().toLowerCase();
+  bool get _emailLooksValid =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_normalizedEmail);
+  int get _emailResendRemaining =>
+      _emailCodeSentTo == _normalizedEmail ? _emailResendSeconds : 0;
+
+  void _onRegisterEmailChanged(String value) {
+    final normalized = value.trim().toLowerCase();
+    if (_emailCodeSentTo != null && _emailCodeSentTo != normalized) {
+      _emailResendTimer?.cancel();
+      _emailCode.clear();
+      _emailCodeSentTo = null;
+      _emailResendSeconds = 0;
+    }
+    setState(() {});
+  }
+
+  void _startEmailResendTimer() {
+    _emailResendTimer?.cancel();
+    _emailResendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_emailResendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _emailResendSeconds = 0);
+      } else {
+        setState(() => _emailResendSeconds--);
+      }
+    });
+  }
+
+  Future<void> _sendRegisterEmailCode() async {
+    if (_emailCodeSending) return;
+    if (!_emailLooksValid) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先输入有效邮箱地址')));
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _emailCodeSending = true);
+    try {
+      final sender = widget.sendEmailCode ?? _api.sendEmailCode;
+      await sender(_normalizedEmail);
+      if (!mounted) return;
+      setState(() {
+        _emailCodeSentTo = _normalizedEmail;
+        _emailResendSeconds = 60;
+      });
+      _startEmailResendTimer();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('验证码已发送，请查收邮箱')));
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('验证码发送失败，请稍后重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _emailCodeSending = false);
+    }
   }
 
   void _goToStep(int step) {
@@ -345,6 +422,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
         'contactName': _contactName.text.trim(),
         'phone': _phone.text.trim(),
         'email': _email.text.trim(),
+        if (_email.text.trim().isNotEmpty) 'emailCode': _emailCode.text.trim(),
         'username': _username.text.trim(),
         'password': _password.text,
         'clientType': 'eapp',
@@ -758,6 +836,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
               maxLength: 100,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
+              onChanged: _onRegisterEmailChanged,
               validator: (value) {
                 final text = value?.trim() ?? '';
                 if (text.isNotEmpty &&
@@ -767,6 +846,44 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
                 return null;
               },
             ),
+            if (_email.text.trim().isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _RegisterInput(
+                fieldKey: const Key('register-email-code'),
+                label: '邮箱验证码 *',
+                controller: _emailCode,
+                hint: '6 位验证码',
+                maxLength: 6,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                suffix: TextButton(
+                  key: const Key('register-email-code-send'),
+                  onPressed: _emailCodeSending || _emailResendRemaining > 0
+                      ? null
+                      : _sendRegisterEmailCode,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _emailCodeSending
+                          ? '发送中…'
+                          : _emailResendRemaining > 0
+                          ? '${_emailResendRemaining}s 后重发'
+                          : '获取验证码',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+                validator: (value) {
+                  if (_email.text.trim().isEmpty) return null;
+                  final text = value?.trim() ?? '';
+                  if (!RegExp(r'^\d{6}$').hasMatch(text)) {
+                    return '请输入 6 位邮箱验证码';
+                  }
+                  return null;
+                },
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 12),
@@ -1086,6 +1203,7 @@ class _RegisterInput extends StatelessWidget {
     this.obscureText = false,
     this.suffix,
     this.validator,
+    this.onChanged,
   });
 
   final Key fieldKey;
@@ -1099,6 +1217,7 @@ class _RegisterInput extends StatelessWidget {
   final bool obscureText;
   final Widget? suffix;
   final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -1122,6 +1241,7 @@ class _RegisterInput extends StatelessWidget {
         inputFormatters: inputFormatters,
         obscureText: obscureText,
         validator: validator,
+        onChanged: onChanged,
         autovalidateMode: AutovalidateMode.onUserInteraction,
         style: const TextStyle(color: AppColors.body, fontSize: 15),
         decoration: InputDecoration(

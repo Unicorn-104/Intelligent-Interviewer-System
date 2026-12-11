@@ -89,6 +89,24 @@ class ProfileDataSource {
     );
   }
 
+  Future<void> sendBindEmailCode(String email) async {
+    await _requireSession();
+    await _client.post(
+      '/system/enterprise/account/email/code',
+      body: {'email': email},
+    );
+  }
+
+  Future<String> bindEmail(String email, String emailCode) async {
+    await _requireSession();
+    final response = await _client.put(
+      '/system/enterprise/account/email',
+      body: {'email': email, 'emailCode': emailCode},
+    );
+    final message = response['msg']?.toString() ?? '';
+    return message.isEmpty ? '邮箱绑定成功' : message;
+  }
+
   Future<String> uploadAvatar(ProfileAvatar avatar) async {
     await _requireSession();
     final Map<String, dynamic> response;

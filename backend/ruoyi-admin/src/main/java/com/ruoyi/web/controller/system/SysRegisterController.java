@@ -23,6 +23,8 @@ import com.ruoyi.framework.config.ServerConfig;
 import com.ruoyi.framework.web.service.SysRegisterService;
 import com.ruoyi.system.service.IEnterpriseRegisterService;
 import com.ruoyi.system.service.ISysConfigService;
+import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.EmailCodeService;
 import com.ruoyi.system.service.storage.PublicUploadStorage;
 
 /**
@@ -46,6 +48,12 @@ public class SysRegisterController extends BaseController
 
     @Autowired
     private PublicUploadStorage uploadStorage;
+
+    @Autowired
+    private ISysUserService userService;
+
+    @Autowired
+    private EmailCodeService emailCodeService;
 
     @Autowired
     private ServerConfig serverConfig;
@@ -106,6 +114,22 @@ public class SysRegisterController extends BaseController
                     uuid == null ? null : uuid.toString());
         }
         return success(enterpriseRegisterService.register(body));
+    }
+
+    /**
+     * 企业入驻邮箱验证码：邮箱选填，填写时用于注册校验和后续邮箱登录。
+     */
+    @Anonymous
+    @PostMapping("/register/enterprise/email/code")
+    public AjaxResult enterpriseRegisterEmailCode(@RequestBody Map<String, String> body)
+    {
+        String email = EmailCodeService.normalizeAddress(body == null ? null : body.get("email"));
+        if (userService.selectUserByEmail(email) != null)
+        {
+            return error("该邮箱已被注册");
+        }
+        emailCodeService.sendEnterpriseRegistrationCode(email);
+        return success("验证码已发送，请查收邮箱");
     }
 
     /**

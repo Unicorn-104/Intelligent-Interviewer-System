@@ -78,8 +78,22 @@ mvn spring-boot:run -pl ruoyi-admin
 前端构建产物由 Nginx 托管，API 统一反代到本后端实例，参考
 `deploy/nginx/recruit.conf`。管理员端 base 为 `/admin/`，需对应 location 回退。
 
-## 7. 图片与简历文件存储
+## 7. 邮箱验证码 SMTP
 
+企业邮箱登录、绑定邮箱和企业入驻邮箱验证码都依赖 `EmailCodeService` 发信。
+生产必须通过 Spring Boot 标准环境变量覆盖 SMTP：
+`SPRING_MAIL_HOST`、`SPRING_MAIL_PORT`、`SPRING_MAIL_USERNAME`、
+`SPRING_MAIL_PASSWORD`、`SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH`、
+`SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE`、
+`SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE`，示例见
+[env.example](env.example)。`SPRING_MAIL_USERNAME` 同时作为发件人；QQ 邮箱使用
+465 端口、SSL 开启、STARTTLS 关闭，密码填授权码。
+
+未配置 SMTP 时接口会返回“验证码发送失败，请稍后重试”，不会阻断服务启动。
+也可参考 [application.example.yml](../../backend/config/application.example.yml)
+在 `backend/config/application.yml` 中配置。
+
+## 8. 图片与简历文件存储
 用户/企业的 PC 和 App 四端共享的头像、通用图片/Logo、聊天附件、简历原 PDF 与简历附件，
 可通过 `app.storage.provider=s3` 接入已部署的 RustFS；接口路径与原响应字段保持兼容。
 默认继续使用本地磁盘；MySQL 继续存储业务字段及文件引用。
