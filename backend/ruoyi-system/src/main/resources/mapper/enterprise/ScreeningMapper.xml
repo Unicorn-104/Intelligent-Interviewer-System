@@ -112,7 +112,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.app_status as applicationStatus,
                a.end_reason as endReason,
                a.end_remark as endRemark,
-               u.nick_name as name, u.phonenumber as phone,
+               u.nick_name as name, u.avatar as avatar, u.phonenumber as phone,
                (select group_concat(skl_name separator ',')
                 from t_res_skill s where s.skl_resume_id = t.tal_resume_id) as skills,
                (select group_concat(tg_name separator ',')

@@ -18,7 +18,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                case
                    when tpl_code like 'interview_invite%' or tpl_code like 'interview_remind%' then 1
                    else 0
-               end as system
+               end as `system`
         from t_msg_template
         where tpl_company_id in (0, #{companyId})
         order by case
