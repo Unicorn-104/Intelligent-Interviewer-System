@@ -1,5 +1,8 @@
 import 'job_detail_view_data.dart';
 
+String jobScoreText(num value) =>
+    value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
+
 /// 单个阶段的得分、通过分与通过状态。
 class JobStageScoreRow {
   const JobStageScoreRow({
@@ -18,22 +21,39 @@ class JobStageScoreRow {
     this.status = 'PENDING',
   });
 
-  factory JobStageScoreRow.fromJson(Map<String, dynamic> json) =>
-      JobStageScoreRow(
-        key: '${json['key'] ?? ''}',
-        name: jobValue(json['name'], fallback: '评分阶段'),
-        category: '${json['category'] ?? ''}',
-        categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
-        stageId: jobPositiveId(json['stageId']),
-        type: int.tryParse('${json['type'] ?? 0}') ?? 0,
-        score: jobScore(json['score']),
-        rawScore: jobScore(json['rawScore']),
-        scoreMax: jobScore(json['scoreMax']),
-        passScore: jobScore(json['passScore']) ?? 0,
-        completed: json['completed'] == true || json['score'] != null,
-        passed: json['passed'] == true,
-        status: '${json['status'] ?? 'PENDING'}',
-      );
+  factory JobStageScoreRow.fromJson(
+    Map<String, dynamic> json, {
+    num? fallbackExamMax,
+  }) {
+    final category = '${json['category'] ?? ''}';
+    final examLike = category == 'exam' || category == 'practice';
+    final score = jobScore(json['score']);
+    final scoreMax =
+        jobScore(json['scoreMax']) ?? (examLike ? fallbackExamMax : null);
+    var rawScore = jobScore(json['rawScore']);
+    if (rawScore == null &&
+        examLike &&
+        score != null &&
+        scoreMax != null &&
+        scoreMax > 0) {
+      rawScore = score * scoreMax / 100;
+    }
+    return JobStageScoreRow(
+      key: '${json['key'] ?? ''}',
+      name: jobValue(json['name'], fallback: '评分阶段'),
+      category: category,
+      categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
+      stageId: jobPositiveId(json['stageId']),
+      type: int.tryParse('${json['type'] ?? 0}') ?? 0,
+      score: score,
+      rawScore: rawScore,
+      scoreMax: scoreMax,
+      passScore: jobScore(json['passScore']) ?? 0,
+      completed: json['completed'] == true || json['score'] != null,
+      passed: json['passed'] == true,
+      status: '${json['status'] ?? 'PENDING'}',
+    );
+  }
 
   final String key;
   final String name;
@@ -58,6 +78,10 @@ class JobStageScoreRow {
   /// 节点展示分：优先原始分，缺失时回退百分制。
   num? get displayScore => rawScore ?? score;
 
+  /// 阶段总分：笔试取试卷总分，AI/面试固定 100；未知时返回空。
+  num? get effectiveScoreMax =>
+      scoreMax ?? (category == 'exam' || category == 'practice' ? null : 100);
+
   bool get failed => status == 'FAILED';
   bool get pending => score == null;
 
@@ -67,9 +91,12 @@ class JobStageScoreRow {
     _ => '待进行',
   };
 
-  String get scoreLabel => score == null
-      ? '待评分'
-      : score!.toStringAsFixed(score == score!.roundToDouble() ? 0 : 1);
+  String get scoreLabel {
+    final max = effectiveScoreMax;
+    final maxLabel = max == null ? '—' : jobScoreText(max);
+    if (score == null) return '待评分';
+    return '${jobScoreText(displayScore!)}/$maxLabel';
+  }
 }
 
 /// 同一类阶段（AI/笔试/面试/实操）的聚合，score 取最近一次已出分记录。
@@ -143,18 +170,21 @@ class JobStageProgress {
     final raw = candidate['scoreProgress'];
     if (raw is Map) {
       final json = Map<String, dynamic>.from(raw);
-      final rows = _rows(json['rows']);
-      final stages = _rows(json['stages']);
+      final examPaperMax = jobScore(candidate['examPaperScore']);
+      final rows = _rows(json['rows'], fallbackExamMax: examPaperMax);
+      final stages = _rows(json['stages'], fallbackExamMax: examPaperMax);
       final aiJson = json['ai'] is Map
           ? Map<String, dynamic>.from(json['ai'] as Map)
           : null;
       return JobStageProgress(
-        ai: aiJson == null ? null : JobStageScoreRow.fromJson(aiJson),
+        ai: aiJson == null
+            ? null
+            : JobStageScoreRow.fromJson(aiJson, fallbackExamMax: examPaperMax),
         stages: stages,
         rows: rows,
         categories: _categories(json['categories']),
-        latest: _row(json['latest']),
-        active: _row(json['active']),
+        latest: _row(json['latest'], fallbackExamMax: examPaperMax),
+        active: _row(json['active'], fallbackExamMax: examPaperMax),
         eliminated: json['eliminated'] == true,
         eliminatedStage: jobValue(json['eliminatedStage'], fallback: ''),
         passedCount: int.tryParse('${json['passedCount'] ?? 0}') ?? 0,
@@ -229,6 +259,12 @@ class JobStageProgress {
   bool get hasData => rows.isNotEmpty;
   bool get hasScore => currentScore != null;
 
+  /// 当前阶段展示分：优先最近一次原始分，缺失时回退百分制。
+  num? get currentDisplayScore => latest?.displayScore ?? currentScore;
+
+  /// 当前阶段总分：与最近一次得分来源保持一致。
+  num? get currentScoreMax => latest?.effectiveScoreMax;
+
   String get progressLabel =>
       totalStages == 0 ? '待配置流程' : '$passedCount/$totalStages 阶段通过';
 
@@ -243,11 +279,16 @@ class JobStageProgress {
     return eliminatedStage.isEmpty ? '已淘汰' : '$eliminatedStage未通过';
   }
 
-  static List<JobStageScoreRow> _rows(Object? raw) {
+  static List<JobStageScoreRow> _rows(Object? raw, {num? fallbackExamMax}) {
     if (raw is! List) return const [];
     return raw
         .whereType<Map>()
-        .map((row) => JobStageScoreRow.fromJson(Map<String, dynamic>.from(row)))
+        .map(
+          (row) => JobStageScoreRow.fromJson(
+            Map<String, dynamic>.from(row),
+            fallbackExamMax: fallbackExamMax,
+          ),
+        )
         .toList(growable: false);
   }
 
@@ -259,7 +300,11 @@ class JobStageProgress {
         .toList(growable: false);
   }
 
-  static JobStageScoreRow? _row(Object? raw) => raw is Map
-      ? JobStageScoreRow.fromJson(Map<String, dynamic>.from(raw))
+  static JobStageScoreRow? _row(Object? raw, {num? fallbackExamMax}) =>
+      raw is Map
+      ? JobStageScoreRow.fromJson(
+          Map<String, dynamic>.from(raw),
+          fallbackExamMax: fallbackExamMax,
+        )
       : null;
 }

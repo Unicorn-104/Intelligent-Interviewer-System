@@ -33,7 +33,7 @@ class PassScoreDefaults {
   static int _percent(Object? raw, int fallback) {
     final value = raw is num ? raw.round() : int.tryParse('${raw ?? ''}');
     if (value == null) return fallback;
-    return value.clamp(1, 100);
+    return value.clamp(0, 100);
   }
 }
 

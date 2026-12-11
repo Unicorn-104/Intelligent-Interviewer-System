@@ -122,35 +122,6 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
         20 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(
-            color: AppColors.primarySoft,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.restart_alt_rounded,
-                size: 18,
-                color: AppColors.interactive,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '岗位通过分设置中的「恢复默认」会使用这里的比例，已保存的岗位比例不会被改动。',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.45,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
         _sectionLabel('默认通过比例'),
         const SizedBox(height: 8),
         _sliderCard(
@@ -186,6 +157,15 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
           onChanged: (value) => setState(() => _interview = value),
         ),
         const SizedBox(height: 12),
+        const Text(
+          '注：通过比例设为 0% 时，所有候选人均视为通过该阶段。',
+          style: TextStyle(
+            fontSize: 11,
+            height: 1.4,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
         const Text(
           '实操等其他阶段继续使用阶段自身设置的合格分数线。',
           style: TextStyle(
@@ -283,26 +263,13 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
             ),
             child: Slider(
               key: sliderKey,
-              min: 1,
+              min: 0,
               max: 100,
-              divisions: 99,
+              divisions: 100,
               value: value.toDouble(),
               label: '$value%',
               onChanged: _saving ? null : (next) => onChanged(next.round()),
             ),
-          ),
-          Row(
-            children: [
-              const Text(
-                '1%',
-                style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-              ),
-              const Spacer(),
-              const Text(
-                '100%',
-                style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-              ),
-            ],
           ),
         ],
       ),

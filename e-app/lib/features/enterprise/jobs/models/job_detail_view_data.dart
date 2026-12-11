@@ -177,6 +177,7 @@ List<JobRankedCandidate> rankJobCandidates(
     final mergedCandidate = Map<String, dynamic>.from(candidate);
     if (result != null) {
       for (final key in const [
+        'avatar',
         'examRecordId',
         'examScore',
         'examPaperScore',

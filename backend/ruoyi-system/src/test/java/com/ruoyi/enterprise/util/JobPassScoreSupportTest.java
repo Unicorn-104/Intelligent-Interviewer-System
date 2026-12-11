@@ -105,7 +105,13 @@ class JobPassScoreSupportTest
         assertThrows(ServiceException.class,
                 () -> JobPassScoreSupport.applySubmittedPassScores(items, tooHigh));
 
-        List<Map<String, Object>> tooLow = submitted(items, 30, 0);
+        List<Map<String, Object>> zero = submitted(items, 0, 0);
+        List<JobPassScoreSupport.Item> zeroApplied =
+                JobPassScoreSupport.applySubmittedPassScores(items, zero);
+        assertEquals(0, JobPassScoreSupport.aiPassScore(zeroApplied));
+        assertEquals(0, JobPassScoreSupport.stagePassScore(zeroApplied, 13L));
+
+        List<Map<String, Object>> tooLow = submitted(items, 30, -1);
         assertThrows(ServiceException.class,
                 () -> JobPassScoreSupport.applySubmittedPassScores(items, tooLow));
     }

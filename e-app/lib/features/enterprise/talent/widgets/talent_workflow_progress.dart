@@ -283,7 +283,7 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(1);
             final baseWidth = _scoreMode
-                ? math.max(84.0, 78 * scale)
+                ? math.max(96.0, 90 * scale)
                 : math.max(82.0, 72 * scale);
             final overflow = nodeCount * baseWidth > constraints.maxWidth + .5;
             final viewport = math.max(
@@ -294,8 +294,8 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                 ? baseWidth
                 : constraints.maxWidth / nodeCount;
             final contentWidth = cellWidth * nodeCount;
-            // 分数节点需要容纳 40dp 圆与下方单行阶段名；旧小圆点保持原紧凑高度。
-            final height = _scoreMode ? 60 + 18 * scale : 26 + 26 * scale;
+            // 分数节点需要容纳 54dp 圆与下方单行阶段名。
+            final height = _scoreMode ? 56 + 14 * scale : 26 + 26 * scale;
             if (_lastViewport != viewport || _lastContent != contentWidth) {
               _lastViewport = viewport;
               _lastContent = contentWidth;
@@ -448,6 +448,25 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
     );
     overlay.insert(_hint!);
     _hintTimer = Timer(const Duration(seconds: 2), _hideHint);
+  }
+
+  Future<void> _showLockedStageHint(_FlowNodeView node) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('talent-flow-locked-dialog'),
+        title: const Text('阶段尚未开始'),
+        content: Text('该候选人尚未进入「${node.name}」阶段，暂无可查看的评分信息。'),
+        actions: [
+          TextButton(
+            key: const Key('talent-flow-locked-ok'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openStage(TalentWorkflowStage stage) async {
@@ -629,6 +648,12 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
     final stage = node.stage;
     final state = node.state;
     final color = _scoreColor(state);
+    final fill = switch (state) {
+      _FlowNodeState.passed => const Color(0xFFEAF8F2),
+      _FlowNodeState.failed => const Color(0xFFFFF1F2),
+      _FlowNodeState.current => const Color(0xFFEFF6FF),
+      _FlowNodeState.future => const Color(0xFFF7FAFE),
+    };
     final score = node.score?.score;
     final maxScore = node.score?.scoreMax;
     final opening = stage != null && _openingStageId == stage.id;
@@ -651,25 +676,32 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
         '${_number(score)}/${_number(maxScore)}',
     ].join(' · ');
     final keyId = node.keyId;
+    VoidCallback? onTap;
+    if (!_openingStage) {
+      if (canOpen) {
+        onTap = () {
+          if (node.isAi) {
+            widget.onOpenAiReport?.call();
+            return;
+          }
+          _openStage(stage!);
+        };
+      } else if (state == _FlowNodeState.future) {
+        // 锁定节点承接点击，避免冒泡到整张候选人卡片进入详情页。
+        onTap = () => _showLockedStageHint(node);
+      }
+    }
     return SizedBox(
       width: width,
       child: InkWell(
         key: ValueKey('talent-flow-stage-$keyId'),
-        onTap: canOpen && !_openingStage
-            ? () {
-                if (node.isAi) {
-                  widget.onOpenAiReport?.call();
-                  return;
-                }
-                _openStage(stage!);
-              }
-            : null,
+        onTap: onTap,
         borderRadius: BorderRadius.circular(6),
         child: Column(
           children: [
             SizedBox(
               width: double.infinity,
-              height: 40,
+              height: 46,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -677,56 +709,62 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                     Positioned(
                       left: 0,
                       right: width / 2,
-                      top: 19,
+                      top: 21.5,
                       child: Container(
                         key: ValueKey('talent-flow-line-in-$keyId'),
-                        height: 2,
+                        height: 3,
                         color: nodes[index - 1].state == _FlowNodeState.passed
                             ? AppColors.success
                             : AppColors.hairline,
+                        child: nodes[index - 1].state == _FlowNodeState.passed
+                            ? null
+                            : const CustomPaint(painter: _DashedGapPainter()),
                       ),
                     ),
                   if (index < nodes.length - 1)
                     Positioned(
                       left: width / 2,
                       right: 0,
-                      top: 19,
+                      top: 21.5,
                       child: Container(
                         key: ValueKey('talent-flow-line-$keyId'),
-                        height: 2,
+                        height: 3,
                         color: state == _FlowNodeState.passed
                             ? AppColors.success
                             : AppColors.hairline,
+                        child: state == _FlowNodeState.passed
+                            ? null
+                            : const CustomPaint(painter: _DashedGapPainter()),
                       ),
                     ),
                   Container(
                     key: ValueKey('talent-flow-dot-$keyId'),
-                    width: 40,
-                    height: 40,
+                    width: 46,
+                    height: 46,
                     decoration: BoxDecoration(
-                      color: AppColors.canvas,
+                      color: fill,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: color.withValues(
                           alpha: state == _FlowNodeState.future ? .55 : 1,
                         ),
-                        width: state == _FlowNodeState.future ? 1.5 : 2,
+                        width: state == _FlowNodeState.future ? 1.5 : 2.5,
                       ),
                       boxShadow: state == _FlowNodeState.current
                           ? [
                               BoxShadow(
                                 color: AppColors.interactive.withValues(
-                                  alpha: .18,
+                                  alpha: .16,
                                 ),
-                                blurRadius: 8,
-                                spreadRadius: 1,
+                                blurRadius: 12,
+                                spreadRadius: 2,
                               ),
                             ]
                           : null,
                     ),
                     child: opening
                         ? SizedBox.square(
-                            dimension: 16,
+                            dimension: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: color,
@@ -740,7 +778,7 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                                 maxLines: 1,
                                 textScaler: scoreTextScaler,
                                 style: TextStyle(
-                                  fontSize: 14.5,
+                                  fontSize: 16,
                                   height: 1,
                                   fontWeight: FontWeight.w700,
                                   color: color,
@@ -752,7 +790,7 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                                   maxLines: 1,
                                   textScaler: scoreTextScaler,
                                   style: const TextStyle(
-                                    fontSize: 7.4,
+                                    fontSize: 8.5,
                                     height: 1.05,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.textMuted,
@@ -764,7 +802,7 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                 ],
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Tooltip(
               message: tooltip,
               child: Row(
@@ -778,8 +816,11 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         height: 1.15,
+                        fontWeight: state == _FlowNodeState.future
+                            ? FontWeight.w500
+                            : FontWeight.w600,
                         color: state == _FlowNodeState.future
                             ? AppColors.textMuted
                             : color,
@@ -790,7 +831,7 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                     const SizedBox(width: 2),
                     const Icon(
                       Icons.lock_outline,
-                      size: 10,
+                      size: 11,
                       color: AppColors.textMuted,
                     ),
                   ],
@@ -910,4 +951,25 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
       ),
     );
   }
+}
+
+/// 用白色短划覆盖浅灰连线，形成锁定阶段的虚线效果。
+class _DashedGapPainter extends CustomPainter {
+  const _DashedGapPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = AppColors.canvas;
+    const dash = 7.0;
+    const gap = 6.0;
+    for (var x = dash; x < size.width; x += dash + gap) {
+      canvas.drawRect(
+        Rect.fromLTWH(x, 0, math.min(dash, size.width - x), size.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedGapPainter oldDelegate) => false;
 }

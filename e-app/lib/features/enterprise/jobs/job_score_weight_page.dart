@@ -37,10 +37,10 @@ class _PassDraft {
     final passScore =
         (jobScore(json['passScore']) ?? jobScore(json['weight']) ?? 60)
             .round()
-            .clamp(1, 100);
+            .clamp(0, 100);
     final defaultPassScore = (jobScore(json['defaultPassScore']) ?? passScore)
         .round()
-        .clamp(1, 100);
+        .clamp(0, 100);
     return _PassDraft(
       key: jobValue(json['key'], fallback: ''),
       name: jobValue(json['name'], fallback: '评分阶段'),
@@ -71,7 +71,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
 
   bool get _valid =>
       _items.isNotEmpty &&
-      _items.every((item) => item.passScore >= 1 && item.passScore <= 100);
+      _items.every((item) => item.passScore >= 0 && item.passScore <= 100);
 
   @override
   void initState() {
@@ -354,9 +354,9 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
           child: Slider(
             key: ValueKey('score-weight-slider-${item.key}'),
             value: item.passScore.toDouble(),
-            min: 1,
+            min: 0,
             max: 100,
-            divisions: 99,
+            divisions: 100,
             label: '${item.passScore}%',
             onChanged: (value) =>
                 setState(() => item.passScore = value.round()),
@@ -380,7 +380,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
         SizedBox(width: 8),
         Expanded(
           child: Text(
-            '这里配置的是通过比例（%），不是固定分数。笔试通过分 = 试卷总分 × 比例，AI 评分和面试按 100 分制折算；达到通过分进入下一阶段，未达到自动淘汰。',
+            '这里配置的是通过比例（%），不是固定分数。笔试通过分 = 试卷总分 × 比例，AI 评分和面试按 100 分制折算；达到通过分进入下一阶段，未达到自动淘汰。0% 表示所有候选人都通过该阶段。',
             style: TextStyle(
               height: 1.45,
               fontSize: 12.5,

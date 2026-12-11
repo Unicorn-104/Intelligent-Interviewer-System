@@ -1304,17 +1304,17 @@ public class ExamServiceImpl implements IExamService
     {
         if (passThresholdPercent != null)
         {
-            if (passThresholdPercent.compareTo(BigDecimal.ONE) < 0
+            if (passThresholdPercent.compareTo(BigDecimal.ZERO) < 0
                     || passThresholdPercent.compareTo(new BigDecimal("100")) > 0)
             {
-                throw new ServiceException("通过阈值百分比必须在1到100之间");
+                throw new ServiceException("通过阈值百分比必须在0到100之间");
             }
             passThreshold = totalScore.multiply(passThresholdPercent)
                     .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         }
-        if (passThreshold == null || passThreshold.compareTo(BigDecimal.ZERO) <= 0)
+        if (passThreshold == null || passThreshold.compareTo(BigDecimal.ZERO) < 0)
         {
-            throw new ServiceException("通过阈值必须大于0");
+            throw new ServiceException("通过阈值不能小于0");
         }
         if (passThreshold.compareTo(totalScore) > 0)
         {

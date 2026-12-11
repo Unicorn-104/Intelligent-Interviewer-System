@@ -4,6 +4,7 @@ import 'package:enterprise_recruiter/core/network/api_exception.dart';
 import 'package:enterprise_recruiter/features/enterprise/jobs/data/job_detail_data_source.dart';
 import 'package:enterprise_recruiter/features/enterprise/jobs/job_detail_page.dart';
 import 'package:enterprise_recruiter/features/enterprise/jobs/widgets/job_candidates_tab.dart';
+import 'package:enterprise_recruiter/features/enterprise/profile/widgets/profile_avatar_view.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -153,7 +154,10 @@ void main() {
     );
     expect(find.byKey(const ValueKey('job-candidate-expand-12')), findsNothing);
     expect(find.byKey(const ValueKey('job-candidate-open-12')), findsOneWidget);
-    expect(find.byKey(const ValueKey('job-candidate-avatar-12')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('job-candidate-avatar-12')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('job-candidate-name-12')), findsNothing);
     expect(
       find.descendant(of: card, matching: find.text('合成大学 · 硕士')),
@@ -167,7 +171,7 @@ void main() {
       of: card,
       matching: find.byType(CircularProgressIndicator),
     );
-    expect(tester.getSize(ring).width, 64);
+    expect(tester.getSize(ring).width, 54);
     expect(
       find.descendant(of: card, matching: find.text('AI评分')),
       findsWidgets,
@@ -205,6 +209,25 @@ void main() {
     expect(source.starts, 0);
     expect(source.details, 1);
     expect(source.reads, 1);
+  });
+
+  testWidgets('求职者卡片使用真实头像，无头像时回退姓名首字', (tester) async {
+    final source = ScreeningSource();
+    source.candidates[1]['avatar'] = '/profile/upload/candidate-12.png';
+    await mountCandidates(tester, source);
+    final avatar = tester.widget<ProfileAvatarView>(
+      find.byKey(const ValueKey('job-candidate-avatar-12')),
+    );
+    expect(avatar.size, 42);
+    expect(
+      avatar.url,
+      'https://192.168.100.3:1269/prod-api/profile/upload/candidate-12.png',
+    );
+    final fallbackCard = find.byKey(const ValueKey('job-candidate-11'));
+    expect(
+      find.descendant(of: fallbackCard, matching: find.text('合')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('岗位求职者卡片直接复用打招呼和邀约面板，保留岗位上下文且不自动提交', (tester) async {

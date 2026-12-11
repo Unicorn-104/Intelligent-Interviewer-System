@@ -23,8 +23,8 @@ class PassScoreDefaultsSupportTest
     void parseMergesStoredValuesAndFallsBackPerField()
     {
         Map<String, Integer> values = PassScoreDefaultsSupport.parse(
-                "{\"ai\":45,\"exam\":61}");
-        assertEquals(45, values.get("ai"));
+                "{\"ai\":0,\"exam\":61}");
+        assertEquals(0, values.get("ai"));
         assertEquals(61, values.get("exam"));
         assertEquals(70, values.get("interview"));
 

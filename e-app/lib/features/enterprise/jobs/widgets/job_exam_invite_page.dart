@@ -12,11 +12,11 @@ const _examDisabledBackground = Color(0xFFF7F8FA);
 
 enum _CandidateFilter { all, eligible, locked }
 
-/// 按试卷总分折算实际合格线，百分比限制在 1–100，结果不超过满分。
+/// 按试卷总分折算实际合格线，百分比限制在 0–100，结果不超过满分。
 double examPassThresholdScore(double totalScore, int percent) {
   final total = totalScore > 0 ? totalScore : 100.0;
-  final safePercent = percent.clamp(1, 100);
-  return (total * safePercent / 100).clamp(1, total).toDouble();
+  final safePercent = percent.clamp(0, 100);
+  return (total * safePercent / 100).clamp(0, total).toDouble();
 }
 
 /// 发起笔试独立页面。
@@ -116,7 +116,7 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
   String get _examStageLabel =>
       widget.examStageNames.isEmpty ? '笔试' : widget.examStageNames.join(' / ');
 
-  int get _passPercent => widget.examPassPercent.clamp(1, 100).toInt();
+  int get _passPercent => widget.examPassPercent.clamp(0, 100).toInt();
 
   double _paperPassScore(Map<String, dynamic> paper) => examPassThresholdScore(
     double.tryParse('${paper['totalScore']}') ?? 100,

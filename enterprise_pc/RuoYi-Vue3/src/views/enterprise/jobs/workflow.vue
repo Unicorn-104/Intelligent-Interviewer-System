@@ -33,6 +33,12 @@ const typeLabel = (code) => {
   return matched ? matched.label : (LEGACY_TYPE_LABELS[c] || 'HR 综合面试')
 }
 const isLegacyType = (code) => Number(code) !== 1 && Number(code) !== 3
+const parseThreshold = (value) => {
+  const raw = String(value ?? '').trim()
+  if (raw === '') return 70
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) ? parsed : 70
+}
 
 function parseStage(s) {
   let cfg = {}
@@ -44,7 +50,7 @@ function parseStage(s) {
     duration: cfg.duration ?? 45,
     interviewer: cfg.interviewer || '待指定',
     status: 'upcoming',
-    threshold: Number(s.threshold) || 70
+    threshold: parseThreshold(s.threshold)
   }
 }
 

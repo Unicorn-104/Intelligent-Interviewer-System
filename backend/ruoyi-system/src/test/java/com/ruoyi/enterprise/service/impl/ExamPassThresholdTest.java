@@ -28,10 +28,12 @@ class ExamPassThresholdTest
     }
 
     @Test
-    void rejectsPercentageOutsideOneToHundred()
+    void allowsZeroPercentAndRejectsOutsideZeroToHundred()
     {
+        assertEquals(new BigDecimal("0.00"),
+                ExamServiceImpl.resolvePassThreshold(new BigDecimal("100"), null, new BigDecimal("0")));
         assertThrows(ServiceException.class,
-                () -> ExamServiceImpl.resolvePassThreshold(new BigDecimal("100"), null, new BigDecimal("0")));
+                () -> ExamServiceImpl.resolvePassThreshold(new BigDecimal("100"), null, new BigDecimal("-1")));
         assertThrows(ServiceException.class,
                 () -> ExamServiceImpl.resolvePassThreshold(new BigDecimal("100"), null, new BigDecimal("101")));
     }

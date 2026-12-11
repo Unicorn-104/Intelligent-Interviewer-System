@@ -41,7 +41,10 @@ Map<String, dynamic> _stage({
   'status': status,
 };
 
-Map<String, dynamic> _progressResult({bool eliminated = false}) => {
+Map<String, dynamic> _progressResult({
+  bool eliminated = false,
+  bool allPassed = false,
+}) => {
   'resultId': 11,
   'aiScore': 82,
   'examRecordId': 88,
@@ -107,9 +110,10 @@ Map<String, dynamic> _progressResult({bool eliminated = false}) => {
         category: 'interview',
         categoryLabel: '面试',
         stageId: 14,
+        score: allPassed ? 88 : null,
         passScore: 60,
-        status: 'PENDING',
-        completed: false,
+        status: allPassed ? 'PASSED' : 'PENDING',
+        completed: allPassed,
       ),
     ],
     'stages': [
@@ -151,9 +155,10 @@ Map<String, dynamic> _progressResult({bool eliminated = false}) => {
         category: 'interview',
         categoryLabel: '面试',
         stageId: 14,
+        score: allPassed ? 88 : null,
         passScore: 60,
-        status: 'PENDING',
-        completed: false,
+        status: allPassed ? 'PASSED' : 'PENDING',
+        completed: allPassed,
       ),
     ],
     'categories': [
@@ -201,18 +206,19 @@ Map<String, dynamic> _progressResult({bool eliminated = false}) => {
       category: 'interview',
       categoryLabel: '面试',
       stageId: 14,
+      score: allPassed ? 88 : null,
       passScore: 60,
-      status: 'PENDING',
-      completed: false,
+      status: allPassed ? 'PASSED' : 'PENDING',
+      completed: allPassed,
     ),
     'eliminated': eliminated,
     'eliminatedStage': eliminated ? 'AI技术面试' : '',
-    'passedCount': 4,
+    'passedCount': allPassed ? 5 : 4,
     'totalStages': 5,
-    'currentScore': 89,
+    'currentScore': allPassed ? 88 : 89,
     'currentPassScore': 60,
     'currentStatus': 'PASSED',
-    'currentStageName': 'AI技术面试',
+    'currentStageName': allPassed ? 'HR综合面试' : 'AI技术面试',
   },
 };
 
@@ -317,6 +323,11 @@ void main() {
     final progress = JobStageProgress.fromCandidate(_progressResult());
     expect(progress.currentScore, 89);
     expect(progress.currentPassScore, 60);
+    expect(progress.currentDisplayScore, 89);
+    expect(progress.currentScoreMax, 100);
+    expect(progress.rows[1].scoreLabel, '44/50');
+    expect(progress.rows[2].scoreLabel, '84/100');
+    expect(progress.rows.last.scoreLabel, '待评分');
     expect(progress.progressLabel, '4/5 阶段通过');
     expect(progress.categories[1].countLabel, '2次');
     expect(progress.categories[2].countLabel, '1/2次');
@@ -401,9 +412,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('job-composite-ring-11')));
     await tester.pumpAndSettle();
     expect(find.text('阶段通过情况'), findsWidgets);
+    expect(find.text('89.0/100'), findsOneWidget);
+    expect(find.text('AI初筛'), findsWidgets);
+    expect(find.text('82/100'), findsOneWidget);
+    expect(find.text('44/50'), findsOneWidget);
+    expect(find.text('84/100'), findsOneWidget);
+    expect(find.text('89/100'), findsOneWidget);
+    expect(find.text('待评分'), findsWidgets);
     expect(
       find.text('这里展示的是通过比例；笔试通过分按试卷总分 × 比例折算，达到后进入下一阶段，未达到自动淘汰。'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('HR综合面试'), findsWidgets);
     await tester.tap(find.byKey(const Key('score-breakdown-ok')));
@@ -424,6 +442,8 @@ void main() {
           source: DetailFakeSource(
             scoreResult: [_progressResult(eliminated: true)],
           ),
+          candidateBuilder: (candidate) =>
+              Scaffold(body: Text('合成详情 ${candidate['talId']}')),
         ),
       ),
     );
@@ -438,6 +458,24 @@ void main() {
       find.descendant(of: button, matching: find.text('已淘汰')),
       findsOneWidget,
     );
+    final terminalHint = find.byKey(
+      const ValueKey('job-candidate-11-terminal-hint'),
+    );
+    expect(terminalHint, findsOneWidget);
+    await tester.tap(terminalHint);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('job-candidate-11-terminal-dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('求职者已淘汰'), findsOneWidget);
+    expect(find.text('该求职者已被淘汰，无法继续推进招聘流程。'), findsOneWidget);
+    expect(find.text('合成详情 11'), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('job-candidate-11-terminal-ok')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('求职者已淘汰'), findsNothing);
     final card = find.byKey(const ValueKey('job-candidate-11'));
     expect(
       find.descendant(
@@ -450,6 +488,55 @@ void main() {
       find.descendant(of: card, matching: find.text('已淘汰')),
       findsNWidgets(2),
     );
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('job-candidate-11-more')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byIcon(Icons.keyboard_arrow_down),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('全部阶段通过时主按钮变绿并显示录用', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: JobDetailPage(
+          job: const {'posId': 1},
+          initialTab: 1,
+          source: DetailFakeSource(
+            scoreResult: [_progressResult(allPassed: true)],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('job-candidate-11-invite'));
+    expect(button, findsOneWidget);
+    expect(
+      find.descendant(of: button, matching: find.text('录用')),
+      findsOneWidget,
+    );
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    final group = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('job-candidate-11-invite-group')),
+    );
+    expect((group.decoration as BoxDecoration).color, AppColors.success);
+    expect(find.byKey(const ValueKey('job-candidate-11-more')), findsNothing);
   });
 
   testWidgets('阶段成绩卡在320dp双倍字号下不溢出', (tester) async {
@@ -499,6 +586,11 @@ void main() {
     expect(find.text('AI 初筛'), findsOneWidget);
     expect(find.text('HR综合面试'), findsOneWidget);
     expect(find.text('60%'), findsWidgets);
+    final thresholdSlider = tester.widget<Slider>(
+      find.byKey(const ValueKey('score-weight-slider-stage:14')),
+    );
+    expect(thresholdSlider.min, 0);
+    expect(thresholdSlider.max, 100);
 
     tester
         .widget<Slider>(

@@ -174,8 +174,13 @@ void main() {
 
     await enter(tester, 'job-publish-stage-threshold-0', '101');
     await saveStage(tester);
-    expect(find.text('请输入1至100的百分比'), findsOneWidget);
+    expect(find.text('请输入0至100的百分比'), findsOneWidget);
 
+    await enter(tester, 'job-publish-stage-threshold-0', '0');
+    await saveStage(tester);
+    expect(find.text('合格分数线 0%'), findsOneWidget);
+
+    await tapKey(tester, 'job-publish-stage-edit-0');
     await enter(tester, 'job-publish-stage-threshold-0', '80');
     await saveStage(tester);
     expect(find.text('合格分数线 80%'), findsOneWidget);
@@ -323,7 +328,7 @@ void main() {
     expect(find.text('确认发布'), findsNothing);
     expect(find.byKey(const Key('job-publish-stage-name-0')), findsOneWidget);
     expect(find.text('请输入1至1440的整数'), findsOneWidget);
-    expect(find.text('请输入1至100的百分比'), findsOneWidget);
+    expect(find.text('请输入0至100的百分比'), findsOneWidget);
     expect(created, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });

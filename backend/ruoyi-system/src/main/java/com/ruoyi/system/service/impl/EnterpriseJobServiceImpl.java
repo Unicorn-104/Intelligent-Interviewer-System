@@ -794,9 +794,9 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             {
                 throw new ServiceException("阶段通过比例无效", ErrorCode.BAD_REQUEST);
             }
-            if (threshold < 1 || threshold > 100)
+            if (threshold < 0 || threshold > 100)
             {
-                throw new ServiceException("阶段通过比例必须在1至100之间", ErrorCode.BAD_REQUEST);
+                throw new ServiceException("阶段通过比例必须在0至100之间", ErrorCode.BAD_REQUEST);
             }
             jobMapper.insertStage(templateId, name, type, order++, required, threshold, buildStageConfig(s));
         }

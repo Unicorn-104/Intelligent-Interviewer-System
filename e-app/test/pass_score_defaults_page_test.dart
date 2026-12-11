@@ -50,7 +50,15 @@ void main() {
     expect(find.text('35%'), findsOneWidget);
     expect(find.text('72%'), findsOneWidget);
     expect(find.text('68%'), findsOneWidget);
-    expect(find.text('岗位通过分设置中的「恢复默认」会使用这里的比例，已保存的岗位比例不会被改动。'), findsOneWidget);
+    expect(find.text('默认通过比例'), findsOneWidget);
+    expect(find.text('岗位通过分设置中的「恢复默认」会使用这里的比例，已保存的岗位比例不会被改动。'), findsNothing);
+    final slider = tester.widget<Slider>(
+      find.byKey(const Key('pass-default-ai-slider')),
+    );
+    expect(slider.min, 0);
+    expect(slider.max, 100);
+    expect(find.text('1%'), findsNothing);
+    expect(find.text('注：通过比例设为 0% 时，所有候选人均视为通过该阶段。'), findsOneWidget);
   });
 
   testWidgets('调整 AI 比例后统一保存三项默认值', (tester) async {
@@ -97,5 +105,36 @@ void main() {
     expect(find.text('58%'), findsOneWidget);
     expect(find.text('保存失败，请重试'), findsOneWidget);
     expect(find.text('通过分默认比例'), findsOneWidget);
+  });
+
+  testWidgets('AI 比例可设为 0% 并提交', (tester) async {
+    PassScoreDefaults? saved;
+    await openPage(
+      tester,
+      load: () async => const PassScoreDefaults(),
+      save: (defaults) async {
+        saved = defaults;
+        return defaults;
+      },
+    );
+
+    tester
+        .widget<Slider>(find.byKey(const Key('pass-default-ai-slider')))
+        .onChanged!(0);
+    await tester.pump();
+    expect(find.text('0%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('pass-default-save')));
+    await tester.pumpAndSettle();
+    expect(saved?.ai, 0);
+  });
+
+  test('0% 默认比例不会被回退为 1%', () {
+    final defaults = PassScoreDefaults.fromJson(const {
+      'ai': 0,
+      'exam': 70,
+      'interview': 70,
+    });
+    expect(defaults.ai, 0);
   });
 }
