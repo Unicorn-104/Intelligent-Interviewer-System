@@ -56,6 +56,30 @@ function avatarTopbar(store) {
   }, ['displayAvatar', 'handleAvatarError'])
 }
 
+test('真实消息页面中的系统笔试邀请显示原有邀请卡片，不被格式不支持卡片遮挡', async () => {
+  const content = '【笔试邀请·综合能力测试】作答时间 2026-12-12 10:00 ~ 11:00。请点击链接进入：https://example.invalid/user/exam?scheduleId=12'
+  const { page } = messagePage({
+    listImMessages: async () => ({ data: { items: [
+      { messageId: 261, type: 5, content },
+      { messageId: 262, type: '5', content: content.replace('scheduleId=12', 'scheduleId=13') },
+      { messageId: 263, type: 5, content: '请提前准备设备 https://example.invalid/help' }
+    ], hasMore: false } })
+  })
+  await page.loadSessions()
+  await page.selectSession(page.sessions.value[0])
+  assert.equal(page.messages.value.length, 3)
+  for (let index = 0; index < 2; index++) {
+    const message = page.messages.value[index]
+    assert.equal(message.card, null)
+    assert.equal(message.examInvitation.paperName, '综合能力测试')
+    assert.equal(message.examInvitation.scheduleId, 12 + index)
+    assert.equal(message.type, 5)
+  }
+  assert.equal(page.messages.value[2].card, null)
+  assert.equal(page.messages.value[2].examInvitation, null)
+  assert.equal(page.messages.value[2].content, '请提前准备设备 https://example.invalid/help')
+})
+
 test('顶部头像读取账号资料并响应上传、删除和切换账号，不再显示昵称首字', () => {
   const store = reactive({ avatar: 'https://app.local/dev-api/profile/avatar.png' })
   const topbar = avatarTopbar(store)

@@ -1,5 +1,6 @@
 import { resolveResourceUrl } from './resourceUrl.js'
 import { parseMessageDate } from './agentTime.js'
+import { parseExamInvitation } from './examInvitation.js'
 
 const messageFieldLabels = {
   title: '标题', name: '名称', positionName: '应聘岗位', positionTitle: '应聘岗位',
@@ -52,10 +53,46 @@ function fallbackMessageCard(raw) {
   }
 }
 
+function callMessageCard(raw) {
+  const mediaType = messageNumber(raw.mediaType)
+  const video = mediaType === 2 || (mediaType !== 1 && raw.video === true)
+  const audio = mediaType === 1 || (mediaType !== 2 && raw.video === false)
+  const title = video ? '视频通话' : audio ? '语音通话' : '通话记录'
+  const statusKey = cardText(raw.status).toLowerCase()
+  const statuses = {
+    ended: ['已结束', 'success'], cancelled: ['已取消', 'muted'],
+    missed: ['未接听', 'warning'], rejected: ['已拒绝', 'muted'],
+    busy: ['忙线未接通', 'warning'], ringing: ['呼叫中', 'pending'],
+    active: ['通话中', 'pending']
+  }
+  const [status, tone] = Object.hasOwn(statuses, statusKey) ? statuses[statusKey] : ['状态待确认', 'muted']
+  const seconds = messageNumber(raw.duration)
+  const hasDuration = ['number', 'string'].includes(typeof raw.duration)
+    && String(raw.duration).trim() !== '' && Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 6 * 60 * 60
+  let duration = ''
+  if (statusKey === 'ended' && hasDuration) {
+    const minutes = Math.floor(seconds / 60) % 60
+    const parts = [minutes, seconds % 60].map(value => String(value).padStart(2, '0'))
+    if (seconds >= 3600) parts.unshift(String(Math.floor(seconds / 3600)).padStart(2, '0'))
+    duration = parts.join(':')
+  }
+  const fields = [
+    { label: '通话时长', value: duration },
+    { label: '呼叫时间', value: messageDateText(raw.startedAt) },
+    { label: '结束时间', value: messageDateText(raw.endedAt) }
+  ].filter(field => field.value)
+  return {
+    kind: 'call', label: '通话记录', title, status, tone,
+    media: video ? 'video' : audio ? 'audio' : 'unknown', fields,
+    preview: `${title} ${duration ? `通话时长 ${duration}` : status}`,
+    footnote: fields.some(field => field.label !== '通话时长') ? '以上时间均为北京时间' : ''
+  }
+}
+
 export function messageContentCard(message) {
   const content = typeof message?.content === 'string' ? message.content.trim() : ''
   const type = Number(message?.type)
-  if ([2, 3].includes(type) || !content) return null
+  if ([2, 3].includes(type) || (!content && (!message?.content || typeof message.content !== 'object'))) return null
   if (content.startsWith('【面试邀请')) {
     const closing = content.indexOf('】')
     if (closing < 0) return null
@@ -82,9 +119,12 @@ export function messageContentCard(message) {
   try {
     for (let depth = 0; depth < 2 && typeof raw === 'string'; depth++) raw = JSON.parse(raw)
   } catch {
-    return [5, 6].includes(type) ? fallbackMessageCard(null) : null
+    // 系统消息也可包含普通文字和笔试邀请，只有损坏的结构化内容才显示占位卡。
+    const structured = typeof raw === 'string' && /^[\[{]/.test(raw.trim())
+    return [5, 6].includes(type) && structured ? fallbackMessageCard(null) : null
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  if (raw.kind === 'im_call') return callMessageCard(raw)
   if (raw.kind === 'job_card' && messageNumber(raw.version) === 1) {
     const positionId = positiveMessageId(raw.positionId)
     const title = cardText(raw.title)
@@ -129,7 +169,10 @@ export function messageContentCard(message) {
 }
 
 export function messagePreview(value) {
+  const examInvitation = parseExamInvitation(value)
+  if (examInvitation) return `[笔试邀请] ${examInvitation.paperName}`
   const card = messageContentCard({ content: value })
+  if (card?.kind === 'call') return `[通话] ${card.preview}`
   if (card) return `[${card.label}] ${card.kind === 'job' ? card.title : card.subtitle || card.title}`
   return typeof value === 'string' ? value : ''
 }

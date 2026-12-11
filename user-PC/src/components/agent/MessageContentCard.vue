@@ -3,6 +3,8 @@
     <header class="message-content-card__header">
       <span class="message-content-card__icon" aria-hidden="true">
         <svg v-if="card.kind === 'job'" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12a23 23 0 0 0 18 0M12 11v4"/></svg>
+        <svg v-else-if="card.kind === 'call' && card.media === 'video'" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3"/></svg>
+        <svg v-else-if="card.kind === 'call'" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-7-7l2-2Z"/></svg>
         <svg v-else viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18m-13 5 3 2 5-4"/></svg>
       </span>
       <span class="message-content-card__label">{{ card.label }}</span>
@@ -40,6 +42,11 @@ defineProps({ card: { type: Object, required: true } })
 .message-content-card__status{flex-shrink:0;padding:3px 7px;border-radius:20px;background:#eef1f5;color:#67768a;font-size:10px}
 .message-content-card__status--success{background:#e4f5ed;color:#217553}
 .message-content-card__status--pending{background:#fff2da;color:#98651b}
+.message-content-card__status--warning{background:#fff0eb;color:#a34d35}
+.message-content-card--call .message-content-card__header{background:#f5f8fc}
+.message-content-card--call .message-content-card__fields{gap:8px;margin-top:10px}
+.message-content-card--call .message-content-card__fields div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;padding-left:0;border-left:0}
+.message-content-card--call .message-content-card__fields dt{margin:0;line-height:1.75}
 .message-content-card__body{padding:15px}
 .message-content-card h3{margin:0;color:#1c3454;font-size:16px;font-weight:700;line-height:1.5}
 .message-content-card__salary{margin:7px 0 0;color:#d07133;font-size:16px;font-weight:700;line-height:1.5}
