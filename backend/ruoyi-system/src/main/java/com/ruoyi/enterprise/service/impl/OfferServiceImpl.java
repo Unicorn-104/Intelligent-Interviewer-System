@@ -19,6 +19,7 @@ import com.ruoyi.common.utils.PageUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.enterprise.mapper.ApplicationStatusMapper;
 import com.ruoyi.enterprise.mapper.OfferMapper;
+import com.ruoyi.enterprise.service.ApplicationStageGateService;
 import com.ruoyi.enterprise.service.ApplicationStatusService;
 import com.ruoyi.enterprise.service.IOfferService;
 import com.ruoyi.enterprise.service.TalStatusService;
@@ -104,6 +105,9 @@ public class OfferServiceImpl implements IOfferService
 
     @Autowired
     private ApplicationStatusMapper applicationStatusMapper;
+
+    @Autowired
+    private ApplicationStageGateService stageGateService;
 
     @Override
     public Map<String, Object> triggerOffer(Long userId, Long sessionId, Map<String, Object> body)
@@ -497,6 +501,14 @@ public class OfferServiceImpl implements IOfferService
         {
             throw new ServiceException("仅草稿状态的 Offer 可发送");
         }
+        // 阶段闸门：AI 初筛与每个流程阶段都必须已出分且达到通过分，且投递已处于待发Offer
+        Long applicationId = applicationStatusMapper.selectAppId(toLong(offer.get("candidateId")),
+                toLong(offer.get("positionId")));
+        if (applicationId == null)
+        {
+            throw new ServiceException("未找到对应投递记录，无法发送录用意向书");
+        }
+        stageGateService.requireAllowed(applicationId);
         String email = offerMapper.selectCandidateEmail(toLong(offer.get("candidateId")));
         if (StringUtils.isEmpty(email))
         {
@@ -719,21 +731,22 @@ public class OfferServiceImpl implements IOfferService
      * 手动创建 Offer 时投递可能仍在招聘中(1)甚至已投递(0)，先补齐到待发Offer(2)再发送收口；
      * 已处于待确认Offer(3)时 offerSent 幂等命中；终态则由状态机拦截。
      */
+    /**
+     * 发送成功后进入「待确认Offer」：只允许从「待发Offer」收口，
+     * 不再把「已投递 / 招聘中」自动补齐，避免绕过阶段通过分与淘汰判定。
+     */
     private void advanceToOfferConfirmation(Long candidateId, Long positionId, Long operatorId)
     {
         Long appId = applicationStatusMapper.selectAppId(candidateId, positionId);
-        if (appId == null) return;
+        if (appId == null)
+        {
+            throw new ServiceException("未找到对应投递记录，无法更新投递状态");
+        }
         Map<String, Object> app = applicationStatusMapper.selectApplicationById(appId);
         Integer cur = app == null ? null : toStatusInt(app.get("status"));
-        ApplicationStatus st = ApplicationStatus.fromCode(cur);
-        if (st == ApplicationStatus.APPLIED)
+        if (ApplicationStatus.fromCode(cur) != ApplicationStatus.PENDING_OFFER)
         {
-            applicationStatusService.startRecruitment(appId, operatorId);
-            applicationStatusService.passToPendingOffer(appId, operatorId);
-        }
-        else if (st == ApplicationStatus.IN_PROGRESS)
-        {
-            applicationStatusService.passToPendingOffer(appId, operatorId);
+            throw new ServiceException("投递当前不在待发Offer，无法进入待确认Offer；请先完成全部阶段");
         }
         applicationStatusService.offerSent(appId, operatorId);
     }

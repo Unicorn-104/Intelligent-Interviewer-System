@@ -178,6 +178,12 @@ export const constantRoutes = [
         meta: { title: '候选人流程' }
       },
       {
+        path: 'applications/:applicationId/process',
+        component: () => import('@/views/enterprise/candidates/application-process.vue'),
+        name: 'EnterpriseApplicationProcess',
+        meta: { title: '阶段通过看板' }
+      },
+      {
         path: 'resume-screening/ai',
         component: () => import('@/views/enterprise/screening/ai.vue'),
         name: 'EnterpriseResumeScreeningAi',

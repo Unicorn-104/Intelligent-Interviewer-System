@@ -890,6 +890,7 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         sb.append("\"interviewer\":").append(jsonStr(str(s.get("interviewer"))));
         sb.append(",\"target\":").append(jsonStr(str(s.get("target"))));
         sb.append(",\"mode\":").append(jsonStr(str(s.get("mode"))));
+        // 阶段规则固定为“所有阶段必做、未通过即终止流程”，不再由前端配置 skip/terminate。
         sb.append(",\"skip\":false");
         sb.append(",\"terminate\":true");
         sb.append("}");
