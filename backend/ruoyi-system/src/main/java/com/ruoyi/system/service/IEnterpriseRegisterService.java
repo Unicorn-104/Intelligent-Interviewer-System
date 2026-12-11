@@ -2,6 +2,8 @@ package com.ruoyi.system.service;
 
 import java.util.Map;
 
+import org.springframework.web.multipart.MultipartFile;
+
 /**
  * 企业自助注册服务
  *
@@ -26,6 +28,14 @@ public interface IEnterpriseRegisterService
      * 注册页加入已有企业的可选角色
      */
     public java.util.List<Map<String, Object>> listJoinRoles(Long companyId);
+
+    /**
+     * 企业自助注册：在最终提交时一并保存营业执照，避免用户中途退出留下孤立文件。
+     *
+     * @param body 注册表单
+     * @param licenseFile 营业执照图片，可为空（兼容旧版客户端）
+     */
+    public void register(Map<String, Object> body, MultipartFile licenseFile);
 
     /**
      * 查询当前账号的企业绑定与审核状态

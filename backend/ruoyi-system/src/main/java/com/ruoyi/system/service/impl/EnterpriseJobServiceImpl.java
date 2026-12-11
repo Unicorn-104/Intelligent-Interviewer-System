@@ -18,9 +18,12 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.enterprise.mapper.EnterpriseJdMapper;
+import com.ruoyi.enterprise.util.JobPassScoreSupport;
+import com.ruoyi.enterprise.util.PassScoreDefaultsSupport;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.EnterpriseJobMapper;
 import com.ruoyi.system.service.IEnterpriseJobService;
+import com.ruoyi.system.service.IEnterpriseSettingsService;
 import com.ruoyi.system.mapper.app.AppCompanyMapper;
 
 /**
@@ -44,6 +47,9 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
 
     @Autowired
     private AppCompanyMapper companyMapper;
+
+    @Autowired
+    private IEnterpriseSettingsService settingsService;
 
     @Override
     public Long requireCompanyId(Long userId)
@@ -634,6 +640,67 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
     }
 
     @Override
+    public Map<String, Object> scoreWeights(Long userId, Long posId)
+    {
+        Long companyId = requireCompanyId(userId);
+        if (jobMapper.selectJobById(posId, companyId) == null)
+        {
+            throw new ServiceException("岗位不存在或无权访问");
+        }
+        List<Map<String, Object>> stages = jobMapper.selectJobStages(posId);
+        Map<String, Object> stored = jobMapper.selectScoreWeightConfig(posId);
+        String storedJson = stored == null || stored.get("configJson") == null
+                ? null : String.valueOf(stored.get("configJson"));
+        List<JobPassScoreSupport.Item> items = JobPassScoreSupport.resolveItems(stages, storedJson);
+        return scoreWeightResult(items, !JobPassScoreSupport.parseStored(storedJson).isEmpty(),
+                settingsService.passScoreDefaults(companyId));
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> saveScoreWeights(Long userId, Long posId, Map<String, Object> body)
+    {
+        Long companyId = requireCompanyId(userId);
+        if (jobMapper.selectJobForUpdate(posId, companyId) == null)
+        {
+            throw new ServiceException("岗位不存在或无权访问");
+        }
+        List<Map<String, Object>> stages = jobMapper.selectJobStages(posId);
+        List<JobPassScoreSupport.Item> current = JobPassScoreSupport.defaultItems(stages);
+        Object rawItems = body == null ? null : body.get("items");
+        List<?> submitted = rawItems instanceof List<?> list ? list : null;
+        List<JobPassScoreSupport.Item> saved = JobPassScoreSupport.applySubmittedPassScores(current, submitted);
+        jobMapper.upsertScoreWeightConfig(posId, JobPassScoreSupport.toJson(saved), userId);
+        return scoreWeightResult(saved, true, settingsService.passScoreDefaults(companyId));
+    }
+
+    private Map<String, Object> scoreWeightResult(List<JobPassScoreSupport.Item> items,
+            boolean configured, Map<String, Object> defaults)
+    {
+        Map<String, Integer> defaultValues = new LinkedHashMap<>();
+        for (String category : PassScoreDefaultsSupport.defaults().keySet())
+        {
+            Object raw = defaults == null ? null : defaults.get(category);
+            if (raw instanceof Number number) defaultValues.put(category, number.intValue());
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (JobPassScoreSupport.Item item : items)
+        {
+            Map<String, Object> row = item.toMap();
+            Integer fallback = PassScoreDefaultsSupport.forCategory(defaultValues, item.category);
+            if (fallback != null) row.put("defaultPassScore", fallback);
+            rows.add(row);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("items", rows);
+        result.put("stageCount", Math.max(0, rows.size() - 1));
+        result.put("maxScore", JobPassScoreSupport.MAX_SCORE);
+        result.put("configured", configured);
+        result.put("defaults", defaultValues);
+        return result;
+    }
+
+    @Override
     @Transactional
     public Map<String, Object> saveWorkflow(Long userId, Long posId, String templateName, List<Map<String, Object>> stages)
     {
@@ -716,7 +783,8 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             {
                 throw new ServiceException("阶段名称不能超过100个字符", ErrorCode.BAD_REQUEST);
             }
-            int required = Boolean.TRUE.equals(s.get("required")) || "true".equals(String.valueOf(s.get("required"))) ? 1 : 0;
+            // 所有阶段按顺序必做，不再接受客户端传入的可跳过配置。
+            int required = 1;
             int threshold;
             try
             {
@@ -724,12 +792,11 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
             }
             catch (NumberFormatException e)
             {
-                throw new ServiceException("阶段通过阈值无效", ErrorCode.BAD_REQUEST);
+                throw new ServiceException("阶段通过比例无效", ErrorCode.BAD_REQUEST);
             }
-            int minimumThreshold = type == 1 ? 1 : 0;
-            if (threshold < minimumThreshold || threshold > 100)
+            if (threshold < 1 || threshold > 100)
             {
-                throw new ServiceException("阶段通过阈值必须在有效范围内", ErrorCode.BAD_REQUEST);
+                throw new ServiceException("阶段通过比例必须在1至100之间", ErrorCode.BAD_REQUEST);
             }
             jobMapper.insertStage(templateId, name, type, order++, required, threshold, buildStageConfig(s));
         }
@@ -823,8 +890,9 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         sb.append("\"interviewer\":").append(jsonStr(str(s.get("interviewer"))));
         sb.append(",\"target\":").append(jsonStr(str(s.get("target"))));
         sb.append(",\"mode\":").append(jsonStr(str(s.get("mode"))));
-        sb.append(",\"skip\":").append(bool(s.get("skip")));
-        sb.append(",\"terminate\":").append(bool(s.get("terminate")));
+        // 阶段规则固定为“所有阶段必做、未通过即终止流程”，不再由前端配置 skip/terminate。
+        sb.append(",\"skip\":false");
+        sb.append(",\"terminate\":true");
         sb.append("}");
         return sb.toString();
     }
@@ -843,12 +911,6 @@ public class EnterpriseJobServiceImpl implements IEnterpriseJobService
         {
             return String.valueOf(def);
         }
-    }
-
-    private String bool(Object v)
-    {
-        boolean b = Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
-        return b ? "true" : "false";
     }
 
     private String str(Object v)

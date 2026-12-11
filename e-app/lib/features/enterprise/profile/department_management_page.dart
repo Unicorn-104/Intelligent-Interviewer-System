@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../widgets/enterprise_filter_button.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
 import 'data/department_data_source.dart';
-import 'widgets/department_form_dialog.dart';
 import 'widgets/department_sheets.dart';
 import 'widgets/department_tree.dart';
 import 'widgets/department_directory_layout.dart';
@@ -40,9 +40,11 @@ class _DepartmentManagementPageState extends State<DepartmentManagementPage> {
 
   Future<void> _filterDepartments() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final result = await showDepartmentSheet<DepartmentFilter>(
+    final result = await Navigator.push<DepartmentFilter>(
       context,
-      DepartmentFilterSheet(filter: _filter),
+      MaterialPageRoute<DepartmentFilter>(
+        builder: (_) => DepartmentFilterPage(filter: _filter),
+      ),
     );
     if (mounted && result != null) setState(() => _filter = result);
   }
@@ -198,27 +200,12 @@ class _DepartmentManagementPageState extends State<DepartmentManagementPage> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      IconButton(
-                        key: const Key('department-filter'),
+                      EnterpriseFilterButton(
+                        buttonKey: const Key('department-filter'),
+                        active:
+                            _filter.status != null || _filter.field != 'all',
                         tooltip: '筛选部门',
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.canvas,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                        ),
                         onPressed: _filterDepartments,
-                        icon: Badge(
-                          isLabelVisible:
-                              _filter.status != null || _filter.field != 'all',
-                          backgroundColor: AppColors.interactive,
-                          smallSize: 6,
-                          child: const Icon(
-                            Icons.tune_rounded,
-                            size: 21,
-                            color: AppColors.brand,
-                          ),
-                        ),
                       ),
                     ],
                   ),

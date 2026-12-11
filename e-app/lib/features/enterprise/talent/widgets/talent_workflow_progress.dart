@@ -4,11 +4,22 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../theme/app_theme.dart';
+import '../../exam/exam_report_page.dart';
+import '../../review/evaluation_report_page.dart';
 import '../data/talent_detail_data_source.dart';
 import '../data/talent_stage_report_loader.dart';
 import 'talent_stage_report_sheet.dart';
 import '../models/talent_detail_view_data.dart';
 import '../models/talent_workflow_progress.dart';
+
+/// 阶段轨道节点分数：score 为原始得分，scoreMax 为满分，status 取 PASSED/FAILED/PENDING。
+class TalentStageScore {
+  const TalentStageScore({this.score, this.scoreMax, this.status = 'PENDING'});
+
+  final num? score;
+  final num? scoreMax;
+  final String status;
+}
 
 class TalentWorkflowProgress extends StatefulWidget {
   const TalentWorkflowProgress({
@@ -16,15 +27,55 @@ class TalentWorkflowProgress extends StatefulWidget {
     required this.candidateId,
     required this.source,
     this.job,
+    this.candidateName = '候选人',
+    this.examRecordId,
     this.revision = 0,
+    this.aiScore,
+    this.stageScores = const <int, TalentStageScore>{},
+    this.onOpenAiReport,
   });
   final int? candidateId;
   final TalentDetailDataSource source;
   final TalentJobContext? job;
+  final String candidateName;
+
+  /// 当前岗位最近一次已交卷笔试记录，用于直接打开评分报告。
+  final int? examRecordId;
   final int revision;
+
+  /// AI 初筛节点分数；为空时不插入 AI 节点。
+  final TalentStageScore? aiScore;
+
+  /// 真实流程阶段得分，key 为 stageId；为空时回退旧版小圆点样式。
+  final Map<int, TalentStageScore> stageScores;
+
+  /// AI 初筛节点有评分时打开独立评分报告；为空时 AI 节点不可点击。
+  final VoidCallback? onOpenAiReport;
 
   @override
   State<TalentWorkflowProgress> createState() => _TalentWorkflowProgressState();
+}
+
+enum _FlowNodeState { passed, failed, current, future }
+
+class _FlowNodeView {
+  const _FlowNodeView({
+    required this.state,
+    this.stage,
+    this.score,
+    this.isAi = false,
+  });
+
+  final _FlowNodeState state;
+  final TalentWorkflowStage? stage;
+  final TalentStageScore? score;
+  final bool isAi;
+
+  String get keyId => isAi ? 'ai' : '${stage!.id}';
+  String get name => isAi ? 'AI初筛' : stage!.name;
+
+  _FlowNodeView withState(_FlowNodeState value) =>
+      _FlowNodeView(state: value, stage: stage, score: score, isAi: isAi);
 }
 
 class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
@@ -38,6 +89,8 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
   OverlayEntry? _hint;
   Timer? _hintTimer;
   double _lastViewport = -1, _lastContent = -1;
+
+  bool get _scoreMode => widget.stageScores.isNotEmpty;
 
   @override
   void initState() {
@@ -219,25 +272,30 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
         ),
       );
     }
+    final scoreNodes = _scoreMode ? _scoreViews() : const <_FlowNodeView>[];
+    final nodeCount = scoreNodes.isNotEmpty
+        ? scoreNodes.length
+        : _stages.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(1);
-            final baseWidth = math.max(82.0, 72 * scale);
-            final overflow =
-                _stages.length * baseWidth > constraints.maxWidth + .5;
+            final baseWidth = _scoreMode
+                ? math.max(84.0, 78 * scale)
+                : math.max(82.0, 72 * scale);
+            final overflow = nodeCount * baseWidth > constraints.maxWidth + .5;
             final viewport = math.max(
               1.0,
               constraints.maxWidth - (overflow ? 88 : 0),
             );
             final cellWidth = overflow
                 ? baseWidth
-                : constraints.maxWidth / _stages.length;
-            final contentWidth = cellWidth * _stages.length;
-            // 紧凑化：节点区高度基数由 30/28 收紧到 26/26，减少时间轴上下留白
-            final height = 26 + 26 * scale;
+                : constraints.maxWidth / nodeCount;
+            final contentWidth = cellWidth * nodeCount;
+            // 分数节点需要容纳 40dp 圆与下方单行阶段名；旧小圆点保持原紧凑高度。
+            final height = _scoreMode ? 60 + 18 * scale : 26 + 26 * scale;
             if (_lastViewport != viewport || _lastContent != contentWidth) {
               _lastViewport = viewport;
               _lastContent = contentWidth;
@@ -282,10 +340,10 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
                                 children: [
                                   for (
                                     var index = 0;
-                                    index < _stages.length;
+                                    index < nodeCount;
                                     index++
                                   )
-                                    _node(index, cellWidth),
+                                    _node(index, cellWidth, scoreNodes),
                                 ],
                               ),
                             ),
@@ -403,6 +461,25 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
       _openingStageId = stage.id;
     });
     try {
+      // 笔试节点直接进入系统判分报告，面试节点直接进入 AI 评估报告；
+      // 不再绕到首页「更多功能 → 终审」的演示入口。
+      if (stage.type == 1) {
+        final recordId = widget.examRecordId;
+        if (recordId == null) {
+          _showHint('暂无笔试评分报告');
+          return;
+        }
+        setState(() => _openingStageId = null);
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => ExamReportPage(
+              recordId: recordId,
+              candidateName: widget.candidateName,
+            ),
+          ),
+        );
+        return;
+      }
       final sessions = await loadTalentStageSessions(
         source: widget.source,
         candidateId: candidateId,
@@ -411,6 +488,22 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
       );
       if (!mounted || generation != _request) return;
       setState(() => _openingStageId = null);
+      if (stage.type != null && stage.type! >= 2) {
+        final latest = sessions.first;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => EvaluationReportPage(
+              review: {
+                'sessionId': latest.id,
+                'candidateName': widget.candidateName,
+                'positionTitle': job.title,
+                'round': stage.order,
+              },
+            ),
+          ),
+        );
+        return;
+      }
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -457,7 +550,261 @@ class _TalentWorkflowProgressState extends State<TalentWorkflowProgress> {
     ),
   );
 
-  Widget _node(int index, double width) {
+  /// 分数节点序列：AI 初筛（若有分数）在前，随后是真实流程阶段。
+  /// 任一节点未通过后，后续节点全部锁定为灰色。
+  List<_FlowNodeView> _scoreViews() {
+    final nodes = <_FlowNodeView>[];
+    if (widget.aiScore != null) {
+      nodes.add(
+        _FlowNodeView(
+          state: _FlowNodeState.future,
+          score: widget.aiScore,
+          isAi: true,
+        ),
+      );
+    }
+    for (final stage in _stages) {
+      nodes.add(
+        _FlowNodeView(
+          state: _FlowNodeState.future,
+          stage: stage,
+          score: widget.stageScores[stage.id],
+        ),
+      );
+    }
+    final states = <_FlowNodeState>[];
+    var stopped = false;
+    var currentAssigned = false;
+    for (final node in nodes) {
+      if (stopped) {
+        states.add(_FlowNodeState.future);
+        continue;
+      }
+      switch (node.score?.status) {
+        case 'FAILED':
+          states.add(_FlowNodeState.failed);
+          stopped = true;
+          break;
+        case 'PASSED':
+          states.add(_FlowNodeState.passed);
+          break;
+        default:
+          if (!currentAssigned) {
+            states.add(_FlowNodeState.current);
+            currentAssigned = true;
+          } else {
+            states.add(_FlowNodeState.future);
+          }
+      }
+    }
+    return [
+      for (var index = 0; index < nodes.length; index++)
+        nodes[index].withState(states[index]),
+    ];
+  }
+
+  Color _scoreColor(_FlowNodeState state) => switch (state) {
+    _FlowNodeState.passed => AppColors.success,
+    _FlowNodeState.failed => AppColors.error,
+    _FlowNodeState.current => AppColors.interactive,
+    _FlowNodeState.future => AppColors.textMuted,
+  };
+
+  String _number(num value) {
+    final rounded = value.roundToDouble();
+    return (value - rounded).abs() < .05
+        ? '${rounded.toInt()}'
+        : value.toStringAsFixed(1);
+  }
+
+  String _scoreStateLabel(_FlowNodeState state) => switch (state) {
+    _FlowNodeState.passed => '已通过',
+    _FlowNodeState.failed => '未通过，流程已终止',
+    _FlowNodeState.current => '当前阶段',
+    _FlowNodeState.future => '未开始',
+  };
+
+  Widget _scoreNode(int index, double width, List<_FlowNodeView> nodes) {
+    final node = nodes[index];
+    final stage = node.stage;
+    final state = node.state;
+    final color = _scoreColor(state);
+    final score = node.score?.score;
+    final maxScore = node.score?.scoreMax;
+    final opening = stage != null && _openingStageId == stage.id;
+    final canOpen = stage != null
+        ? state != _FlowNodeState.future
+        : node.isAi && score != null && widget.onOpenAiReport != null;
+    final scoreText = score == null
+        ? state == _FlowNodeState.current
+              ? '待'
+              : '—'
+        : _number(score);
+    final showMax =
+        maxScore != null && (score != null || state == _FlowNodeState.current);
+    final scoreTextScaler = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: 1.1);
+    final tooltip = [
+      node.name,
+      _scoreStateLabel(state),
+      if (score != null && maxScore != null)
+        '${_number(score)}/${_number(maxScore)}',
+    ].join(' · ');
+    final keyId = node.keyId;
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        key: ValueKey('talent-flow-stage-$keyId'),
+        onTap: canOpen && !_openingStage
+            ? () {
+                if (node.isAi) {
+                  widget.onOpenAiReport?.call();
+                  return;
+                }
+                _openStage(stage!);
+              }
+            : null,
+        borderRadius: BorderRadius.circular(6),
+        child: Column(
+          children: [
+            SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (index > 0)
+                    Positioned(
+                      left: 0,
+                      right: width / 2,
+                      top: 19,
+                      child: Container(
+                        key: ValueKey('talent-flow-line-in-$keyId'),
+                        height: 2,
+                        color: nodes[index - 1].state == _FlowNodeState.passed
+                            ? AppColors.success
+                            : AppColors.hairline,
+                      ),
+                    ),
+                  if (index < nodes.length - 1)
+                    Positioned(
+                      left: width / 2,
+                      right: 0,
+                      top: 19,
+                      child: Container(
+                        key: ValueKey('talent-flow-line-$keyId'),
+                        height: 2,
+                        color: state == _FlowNodeState.passed
+                            ? AppColors.success
+                            : AppColors.hairline,
+                      ),
+                    ),
+                  Container(
+                    key: ValueKey('talent-flow-dot-$keyId'),
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.canvas,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: color.withValues(
+                          alpha: state == _FlowNodeState.future ? .55 : 1,
+                        ),
+                        width: state == _FlowNodeState.future ? 1.5 : 2,
+                      ),
+                      boxShadow: state == _FlowNodeState.current
+                          ? [
+                              BoxShadow(
+                                color: AppColors.interactive.withValues(
+                                  alpha: .18,
+                                ),
+                                blurRadius: 8,
+                                spreadRadius: 1,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: opening
+                        ? SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: color,
+                            ),
+                          )
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                scoreText,
+                                maxLines: 1,
+                                textScaler: scoreTextScaler,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  height: 1,
+                                  fontWeight: FontWeight.w700,
+                                  color: color,
+                                ),
+                              ),
+                              if (showMax)
+                                Text(
+                                  '/${_number(maxScore)}',
+                                  maxLines: 1,
+                                  textScaler: scoreTextScaler,
+                                  style: const TextStyle(
+                                    fontSize: 7.4,
+                                    height: 1.05,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Tooltip(
+              message: tooltip,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      node.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.15,
+                        color: state == _FlowNodeState.future
+                            ? AppColors.textMuted
+                            : color,
+                      ),
+                    ),
+                  ),
+                  if (state == _FlowNodeState.future) ...[
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.lock_outline,
+                      size: 10,
+                      color: AppColors.textMuted,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _node(int index, double width, List<_FlowNodeView> scoreNodes) {
+    if (scoreNodes.isNotEmpty) return _scoreNode(index, width, scoreNodes);
     final stage = _stages[index];
     final color = stage.attended
         ? AppColors.success

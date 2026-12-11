@@ -5,6 +5,7 @@ import 'package:enterprise_recruiter/core/network/api_exception.dart';
 import 'package:enterprise_recruiter/core/network/session_expiry_controller.dart';
 import 'package:enterprise_recruiter/features/enterprise/login_page.dart';
 import 'package:enterprise_recruiter/theme/app_theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,7 +128,17 @@ Future<void> _fill(WidgetTester tester) async {
   );
 }
 
-Future<void> _submit(WidgetTester tester) async {
+Future<void> _agree(WidgetTester tester) async {
+  final checkbox = find.byKey(const ValueKey('enterprise-login-agreement'));
+  await tester.ensureVisible(checkbox);
+  if (tester.widget<Checkbox>(checkbox).value == false) {
+    await tester.tap(checkbox);
+    await tester.pump();
+  }
+}
+
+Future<void> _submit(WidgetTester tester, {bool agree = true}) async {
+  if (agree) await _agree(tester);
   final submit = find.byKey(const ValueKey('enterprise-login-submit'));
   await tester.ensureVisible(submit);
   await tester.tap(submit);
@@ -145,7 +156,7 @@ void main() {
     expect(find.text('企业招聘服务'), findsOneWidget);
     expect(find.text('欢迎回来'), findsOneWidget);
     expect(find.text('密码登录'), findsOneWidget);
-    expect(find.text('验证码登录'), findsOneWidget);
+    expect(find.text('邮箱登录'), findsOneWidget);
     expect(client.calls.single.path, '/captchaImage');
     expect(
       find.byKey(const ValueKey('enterprise-login-captcha')),
@@ -164,6 +175,33 @@ void main() {
     expect(find.text('请输入企业账号'), findsOneWidget);
     expect(find.text('请输入密码'), findsOneWidget);
     expect(client.authCalls, isEmpty);
+  });
+
+  testWidgets('未勾选用户协议和隐私政策时禁止登录并提示', (tester) async {
+    await _mount(tester, client);
+    await _fill(tester);
+    await _submit(tester, agree: false);
+    await _settleLogin(tester);
+
+    expect(client.authCalls, isEmpty);
+    expect(find.text('请先阅读并同意《用户协议》和《隐私政策》'), findsOneWidget);
+    expect(
+      tester
+          .widget<Checkbox>(
+            find.byKey(const ValueKey('enterprise-login-agreement')),
+          )
+          .value,
+      isFalse,
+    );
+    expect(
+      await const FlutterSecureStorage().read(key: 'enterprise_access_token'),
+      isNull,
+    );
+
+    await _submit(tester);
+    await _settleLogin(tester);
+    expect(client.authCalls.map((call) => call.path), ['/login', '/getInfo']);
+    expect(find.text('合成工作台：退出'), findsOneWidget);
   });
 
   testWidgets('密码默认隐藏，显隐切换保留已输入内容', (tester) async {
@@ -474,41 +512,54 @@ void main() {
     );
   });
 
-  testWidgets('短信登录仅UI，获取验证码不请求，密码输入切换后保留', (tester) async {
+  testWidgets('邮箱登录包含邮箱字段、邮箱验证码和协议，未接入时按钮保持禁用', (tester) async {
     await _mount(tester, client);
     await _fill(tester);
     final before = client.calls.length;
-    await tester.tap(find.byKey(const ValueKey('login-mode-sms')));
+    await tester.tap(find.byKey(const ValueKey('login-mode-email')));
     await _settleLogin(tester);
+
+    final email = find.byKey(const ValueKey('enterprise-login-email'));
+    final code = find.byKey(const ValueKey('enterprise-login-email-code'));
+    expect(email, findsOneWidget);
+    expect(code, findsOneWidget);
+    expect(find.text('邮箱'), findsOneWidget);
+    expect(find.text('邮箱验证码'), findsOneWidget);
+    expect(find.text('短信验证码登录功能开发中，请使用密码登录。'), findsNothing);
     expect(
-      find.byKey(const ValueKey('enterprise-login-phone')),
+      find.descendant(
+        of: email,
+        matching: find.byIcon(Icons.mail_outline_rounded),
+      ),
       findsOneWidget,
     );
-    expect(find.text('短信验证码登录功能开发中，请使用密码登录。'), findsOneWidget);
+    expect(
+      find.descendant(of: code, matching: find.byIcon(Icons.pin_outlined)),
+      findsOneWidget,
+    );
+    expect(find.text('我已阅读并同意'), findsOneWidget);
+    final agreement = find.byKey(const ValueKey('enterprise-login-agreement'));
+    await tester.tap(agreement);
+    await tester.pump();
+    expect(tester.widget<Checkbox>(agreement).value, isTrue);
+
+    final send = find.byKey(const ValueKey('enterprise-login-email-send'));
+    expect(tester.widget<TextButton>(send).onPressed, isNull);
     expect(
       tester
           .widget<FilledButton>(
-            find.byKey(const ValueKey('enterprise-login-sms-submit')),
+            find.byKey(const ValueKey('enterprise-login-submit')),
           )
           .onPressed,
       isNull,
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('enterprise-login-phone')),
-      '13800000000',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('enterprise-login-sms-code')),
-      '123456',
-    );
-    final send = find.byKey(const ValueKey('enterprise-login-sms-send'));
-    final codeField = find.byKey(const ValueKey('enterprise-login-sms-code'));
-    expect(find.descendant(of: codeField, matching: send), findsOneWidget);
+    await tester.enterText(email, 'hr@example.com');
+    await tester.enterText(code, '123456');
     await tester.ensureVisible(send);
-    await tester.tap(send);
+    await tester.tap(send, warnIfMissed: false);
     await _settleLogin(tester);
-    expect(find.text('短信验证码登录功能开发中'), findsOneWidget);
     expect(client.calls.length, before);
+
     final passwordTab = find.byKey(const ValueKey('login-mode-password'));
     await tester.ensureVisible(passwordTab);
     await tester.tap(passwordTab);
@@ -529,7 +580,7 @@ void main() {
     (const Size(320, 640), 1.0, 260.0),
     (const Size(900, 420), 1.0, 180.0),
   ]) {
-    testWidgets('验证码和短信UI在 ${sample.$1} 字号 ${sample.$2} 键盘 ${sample.$3} 不溢出', (
+    testWidgets('验证码和邮箱UI在 ${sample.$1} 字号 ${sample.$2} 键盘 ${sample.$3} 不溢出', (
       tester,
     ) async {
       client.captchaEnabled = true;
@@ -545,12 +596,12 @@ void main() {
       );
       await _settleLogin(tester);
       expect(tester.takeException(), isNull);
-      final sms = find.byKey(const ValueKey('login-mode-sms'));
-      await tester.ensureVisible(sms);
-      await tester.tap(sms);
+      final emailTab = find.byKey(const ValueKey('login-mode-email'));
+      await tester.ensureVisible(emailTab);
+      await tester.tap(emailTab);
       await _settleLogin(tester);
       await tester.ensureVisible(
-        find.byKey(const ValueKey('enterprise-login-sms-send')),
+        find.byKey(const ValueKey('enterprise-login-email-send')),
       );
       await _settleLogin(tester);
       expect(tester.takeException(), isNull);
@@ -572,16 +623,17 @@ void main() {
     expect(tester.widget<Checkbox>(agreement).value, isTrue);
     final requests = client.calls.length;
     for (final entry in [
-      ('enterprise-login-user-agreement', '用户协议'),
-      ('enterprise-login-privacy', '隐私政策'),
+      ('enterprise-login-user-agreement', '用户协议', '一、协议范围与接受'),
+      ('enterprise-login-privacy', '隐私政策', '一、我们收集的信息'),
     ]) {
       final link = find.byKey(ValueKey(entry.$1));
       await tester.ensureVisible(link);
       await tester.tap(link);
       await _settleLogin(tester);
       expect(find.text(entry.$2), findsOneWidget);
-      expect(find.text('协议内容功能开发中，当前仅展示界面。'), findsOneWidget);
-      await tester.tap(find.text('知道了'));
+      expect(find.text(entry.$3), findsOneWidget);
+      expect(find.text('协议内容功能开发中，当前仅展示界面。'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('legal-document-close')));
       await _settleLogin(tester);
     }
     expect(client.calls.length, requests);
@@ -599,6 +651,34 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  testWidgets('协议长文本在小屏大字号下可滚动阅读且不溢出', (tester) async {
+    await _mount(tester, client, size: const Size(320, 640), scale: 2);
+
+    for (final entry in [
+      ('enterprise-login-user-agreement', '八、协议更新与争议解决'),
+      ('enterprise-login-privacy', '八、联系我们'),
+    ]) {
+      final link = find.byKey(ValueKey(entry.$1));
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await _settleLogin(tester);
+      expect(tester.takeException(), isNull);
+
+      final content = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(content, findsOneWidget);
+      expect(find.text(entry.$2), findsOneWidget);
+      await tester.drag(content, const Offset(0, -3000));
+      await _settleLogin(tester);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('legal-document-close')));
+      await _settleLogin(tester);
+    }
   });
 
   testWidgets('不再展示记住我或回填历史保存账号，登录只保存会话', (tester) async {
@@ -652,5 +732,43 @@ void main() {
       findsOneWidget,
     );
     expect(client.calls.length, calls);
+  });
+
+  testWidgets('点击输入框外部取消焦点并收起键盘，保留已输入内容', (tester) async {
+    await _mount(tester, client);
+
+    EditableText editable(Finder field) => tester.widget<EditableText>(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    );
+
+    final username = find.byKey(const ValueKey('enterprise-login-username'));
+    await tester.tap(username, kind: PointerDeviceKind.touch);
+    await tester.pumpAndSettle();
+    await tester.enterText(username, 'synthetic-hr');
+    await tester.pumpAndSettle();
+    expect(editable(username).focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.text('欢迎回来'), kind: PointerDeviceKind.touch);
+    await tester.pumpAndSettle();
+    expect(editable(username).focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(editable(username).controller.text, 'synthetic-hr');
+    expect(client.authCalls, isEmpty);
+
+    await tester.tap(
+      find.byKey(const ValueKey('login-mode-email')),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pumpAndSettle();
+    final phone = find.byKey(const ValueKey('enterprise-login-email'));
+    await tester.tap(phone, kind: PointerDeviceKind.touch);
+    await tester.pumpAndSettle();
+    expect(editable(phone).focusNode.hasFocus, isTrue);
+
+    await tester.tap(find.text('欢迎回来'), kind: PointerDeviceKind.touch);
+    await tester.pumpAndSettle();
+    expect(editable(phone).focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 }

@@ -3,13 +3,18 @@ import 'package:flutter/material.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../../widgets/page_states.dart';
 import '../../../../widgets/skeleton_list.dart';
-import '../../exam/exam_report_page.dart';
+import '../../talent/talent_ai_report_page.dart';
 import '../../talent/widgets/talent_status_badge.dart';
 import '../../talent/widgets/talent_candidate_actions.dart';
+import '../../talent/widgets/talent_workflow_progress.dart';
 import '../../talent/widgets/talent_filter_icon.dart';
 import '../../talent/data/talent_detail_data_source.dart';
 import '../../talent/models/talent_detail_view_data.dart';
+import '../data/job_detail_data_source.dart';
+import '../job_score_weight_page.dart';
 import '../models/job_detail_view_data.dart';
+import '../models/job_score_models.dart';
+import 'job_score_breakdown_sheet.dart';
 
 class JobCandidatesTab extends StatefulWidget {
   const JobCandidatesTab({
@@ -28,6 +33,7 @@ class JobCandidatesTab extends StatefulWidget {
     required this.actionsSource,
     required this.job,
     this.workflowRevision = 0,
+    this.scoreSource = const JobDetailDataSource(),
   });
   final JobSectionState<JobDetailViewData> detail;
   final JobSectionState<List<Map<String, dynamic>>> scores;
@@ -43,6 +49,7 @@ class JobCandidatesTab extends StatefulWidget {
   final TalentDetailDataSource actionsSource;
   final TalentJobContext job;
   final int workflowRevision;
+  final JobDetailDataSource scoreSource;
 
   @override
   State<JobCandidatesTab> createState() => _JobCandidatesTabState();
@@ -76,6 +83,7 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
   TalentDetailDataSource get actionsSource => widget.actionsSource;
   TalentJobContext get job => widget.job;
   int get workflowRevision => widget.workflowRevision;
+  JobDetailDataSource get scoreSource => widget.scoreSource;
 
   @override
   void dispose() {
@@ -109,8 +117,8 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
   }
 
   int _compareScore(JobRankedCandidate a, JobRankedCandidate b) {
-    final left = a.examScoreRate ?? a.resultScore ?? a.score;
-    final right = b.examScoreRate ?? b.resultScore ?? b.score;
+    final left = a.score;
+    final right = b.score;
     if (left == null && right != null) return 1;
     if (left != null && right == null) return -1;
     if (left == null && right == null) {
@@ -118,6 +126,16 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
     }
     final comparison = right!.compareTo(left!);
     return _sortDescending ? comparison : -comparison;
+  }
+
+  Future<void> _openWeights() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            JobScoreWeightPage(positionId: job.positionId, source: scoreSource),
+      ),
+    );
+    if (changed == true && mounted) await onReloadScores();
   }
 
   Future<void> _chooseFilters(List<JobRankedCandidate> ranked) async {
@@ -251,6 +269,104 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
     ],
   );
 
+  Widget _toolbar() => LayoutBuilder(
+    builder: (context, constraints) {
+      // 大字号/窄屏把「人岗匹配」换到第二行，避免工具栏横向溢出
+      final compact =
+          MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+          constraints.maxWidth < 360;
+      final sort = Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: const ValueKey('job-candidate-sort'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _sortDescending = !_sortDescending),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 7, 7, 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '阶段得分',
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.arrow_drop_up,
+                      size: 17,
+                      color: _sortDescending
+                          ? AppColors.interactive.withValues(alpha: .28)
+                          : AppColors.interactive,
+                    ),
+                    Icon(
+                      Icons.arrow_drop_down,
+                      size: 17,
+                      color: _sortDescending
+                          ? AppColors.interactive
+                          : AppColors.interactive.withValues(alpha: .28),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final weight = SizedBox(
+        height: 42,
+        child: OutlinedButton.icon(
+          key: const Key('job-score-weight'),
+          onPressed: _openWeights,
+          icon: const Icon(Icons.tune, size: 17),
+          label: const Text('通过分'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            side: BorderSide(
+              color: AppColors.interactive.withValues(alpha: .55),
+            ),
+          ),
+        ),
+      );
+      final screen = SizedBox(
+        height: 42,
+        child: FilledButton.icon(
+          key: const Key('job-rescreen'),
+          onPressed: screening || scores.loading ? null : onScreen,
+          icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+          label: Text(
+            screening ? '\u5206\u6790\u4e2d\u2026' : '\u4eba\u5c97\u5339\u914d',
+          ),
+        ),
+      );
+      if (!compact) {
+        return Row(
+          children: [
+            sort,
+            const SizedBox(width: 8),
+            weight,
+            const SizedBox(width: 8),
+            Expanded(child: screen),
+          ],
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [sort, weight]),
+          const SizedBox(height: 8),
+          screen,
+        ],
+      );
+    },
+  );
+
   String _detailMessage(String message) {
     final text = message.trim();
     if (text.contains('网络异常') ||
@@ -295,7 +411,11 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
     final ranked = rankJobCandidates(data.candidates, scores.data ?? const []);
     final filtered = ranked.where(_matches).toList()..sort(_compareScore);
     final hasScores = filtered.any(
-      (row) => row.resultScore != null || row.examScoreRate != null,
+      (row) =>
+          row.candidate['scoreProgress'] != null ||
+          row.candidate['currentScore'] != null ||
+          row.resultScore != null ||
+          row.examScoreRate != null,
     );
     return RefreshIndicator(
       onRefresh: () async {
@@ -349,73 +469,7 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  key: const ValueKey('job-candidate-sort'),
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () =>
-                      setState(() => _sortDescending = !_sortDescending),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 5, 7, 5),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'AI\u8bc4\u5206',
-                          style: TextStyle(
-                            color: AppColors.ink,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.arrow_drop_up,
-                              size: 17,
-                              color: _sortDescending
-                                  ? AppColors.interactive.withValues(alpha: .28)
-                                  : AppColors.interactive,
-                            ),
-                            Icon(
-                              Icons.arrow_drop_down,
-                              size: 17,
-                              color: _sortDescending
-                                  ? AppColors.interactive
-                                  : AppColors.interactive.withValues(
-                                      alpha: .28,
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SizedBox(
-                  height: 42,
-                  child: FilledButton.icon(
-                    key: const Key('job-rescreen'),
-                    onPressed: screening || scores.loading ? null : onScreen,
-                    icon: const Icon(Icons.auto_awesome_outlined, size: 17),
-                    label: Text(
-                      screening
-                          ? '\u5206\u6790\u4e2d\u2026'
-                          : '\u4eba\u5c97\u5339\u914d',
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          _toolbar(),
           if (scores.loading)
             const Padding(
               padding: EdgeInsets.only(top: 6),
@@ -448,6 +502,7 @@ class _JobCandidatesTabState extends State<JobCandidatesTab> {
               onSendExam: onSendExam == null
                   ? null
                   : () => onSendExam!(filtered[index].candidate),
+              onAdjustWeight: _openWeights,
               onOpen: () => onOpen(filtered[index].candidate),
             ),
             // 紧凑化：卡片间距由 12 略减到 10，连续排列更密集但仍可区分
@@ -473,6 +528,7 @@ class JobCandidateCard extends StatefulWidget {
     required this.actionsSource,
     required this.job,
     this.workflowRevision = 0,
+    this.onAdjustWeight,
   });
   final Map<String, dynamic> candidate;
   final num? score;
@@ -485,6 +541,7 @@ class JobCandidateCard extends StatefulWidget {
   final TalentDetailDataSource actionsSource;
   final TalentJobContext job;
   final int workflowRevision;
+  final VoidCallback? onAdjustWeight;
 
   @override
   State<JobCandidateCard> createState() => _JobCandidateCardState();
@@ -577,11 +634,13 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
   );
 
   Widget _identity() {
-    final status = jobValue(widget.candidate['statusLabel'], fallback: '状态未提供');
+    final eliminated = _stageEliminated;
+    final name = jobValue(widget.candidate['name'], fallback: '姓名未填写');
+    final status = eliminated
+        ? '已淘汰'
+        : jobValue(widget.candidate['statusLabel'], fallback: '状态未提供');
     final stage = jobValue(widget.candidate['currentStage'], fallback: '');
-    final (_, statusColor) = TalentStatusBadge.visualFor(
-      widget.candidate['statusCode'],
-    );
+    final (_, statusColor) = TalentStatusBadge.visualFor(_effectiveStatusCode);
     return LayoutBuilder(
       builder: (context, constraints) => Wrap(
         spacing: 6,
@@ -591,7 +650,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth),
             child: Text(
-              jobValue(widget.candidate['name'], fallback: '姓名未填写'),
+              name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleMedium
@@ -606,74 +665,70 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     );
   }
 
-  Widget _scoring() =>
-      _CandidateScore(score: widget.score, examScoreRate: widget.examScoreRate);
+  Widget _avatar() {
+    final name = jobValue(widget.candidate['name'], fallback: '?');
+    return Container(
+      width: 42,
+      height: 42,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: AppColors.primarySoft,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        name.characters.first,
+        style: const TextStyle(
+          color: AppColors.interactive,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
 
-  Widget _examReportLine() {
-    final recordId = jobPositiveId(widget.candidate['examRecordId']);
-    if (recordId == null) return const SizedBox.shrink();
-    final rawScore = widget.candidate['examScore'];
-    final paperScore = widget.candidate['examPaperScore'];
-    final scoreText = rawScore == null
-        ? '已交卷'
-        : '${jobValue(rawScore, fallback: '—')}${paperScore == null ? '' : ' / $paperScore'} 分';
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: InkWell(
-        key: ValueKey('job-candidate-exam-report-$_id'),
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ExamReportPage(
-              recordId: recordId,
-              candidateName: jobValue(
-                widget.candidate['name'],
-                fallback: '候选人',
+  Widget _scoring() {
+    final progress = JobStageProgress.fromCandidate(widget.candidate);
+    final value = progress.currentScore ?? widget.score;
+    final label =
+        progress.latest?.categoryLabel ??
+        (widget.examScoreRate != null ? '笔试分' : 'AI评分');
+    final status = progress.currentStatus;
+    final statusColor = status == 'FAILED'
+        ? const Color(0xFFDC2626)
+        : status == 'PASSED'
+        ? AppColors.success
+        : AppColors.textMuted;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _CompositeRing(
+          key: ValueKey('job-composite-ring-$_id'),
+          score: value,
+          label: label,
+          passScore: progress.currentPassScore,
+          onTap: () => _openStageProgress(progress),
+        ),
+        if (!progress.eliminated) ...[
+          const SizedBox(height: 3),
+          Container(
+            key: ValueKey('job-stage-status-$_id'),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              progress.resultLabel,
+              style: TextStyle(
+                fontSize: 9.5,
+                height: 1.15,
+                color: statusColor,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.fact_check_outlined,
-                size: 14,
-                color: AppColors.interactive,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '笔试 $scoreText',
-                        style: const TextStyle(color: AppColors.textSecondary),
-                      ),
-                      const TextSpan(
-                        text: ' · 查看评分报告',
-                        style: TextStyle(
-                          color: AppColors.interactive,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, height: 1.35),
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right,
-                size: 14,
-                color: AppColors.interactive,
-              ),
-            ],
-          ),
-        ),
-      ),
+        ],
+      ],
     );
   }
 
@@ -686,166 +741,232 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
     return widget.examStageId != null && currentStageId == widget.examStageId;
   }
 
+  /// 阶段通过分已判定淘汰时，即使历史投递状态尚未回写，也按未录用展示并禁用推进操作。
+  bool get _stageEliminated =>
+      JobStageProgress.fromCandidate(widget.candidate).eliminated;
+
+  Object? get _effectiveStatusCode =>
+      _stageEliminated ? 5 : widget.candidate['statusCode'];
+
+  void _openDetail() {
+    if (_id == null) return;
+    widget.onOpen();
+  }
+
+  void _openStageProgress(JobStageProgress progress) {
+    showJobScoreBreakdownSheet(
+      context,
+      candidateName: jobValue(widget.candidate['name'], fallback: '候选人'),
+      progress: progress,
+      onAdjustPassScore: widget.onAdjustWeight,
+    );
+  }
+
+  void _openAiReport() {
+    final id = _id;
+    if (id == null) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => TalentAiReportPage(
+          talent: {
+            'talentId': id,
+            'name': jobValue(widget.candidate['name'], fallback: '候选人'),
+          },
+          jobContext: widget.job,
+          source: widget.actionsSource,
+        ),
+      ),
+    );
+  }
+
+  TalentStageScore? _workflowAiScore(JobStageProgress progress) {
+    final ai = progress.ai;
+    if (ai == null) return null;
+    return TalentStageScore(
+      score: ai.displayScore,
+      scoreMax: ai.scoreMax ?? 100,
+      status: ai.status,
+    );
+  }
+
+  Map<int, TalentStageScore> _workflowStageScores(JobStageProgress progress) {
+    final examPaperMax = jobScore(widget.candidate['examPaperScore']);
+    final result = <int, TalentStageScore>{};
+    for (final row in progress.stages) {
+      final stageId = row.stageId;
+      if (stageId == null) continue;
+      num? maxScore = row.scoreMax;
+      num? rawScore = row.rawScore;
+      if (row.category == 'exam' || row.category == 'practice') {
+        maxScore ??= examPaperMax;
+        // 旧后端只返回百分制 score，按试卷满分折算原始分，保证节点显示 0/51 而不是 0/100。
+        if (rawScore == null &&
+            row.score != null &&
+            maxScore != null &&
+            maxScore > 0) {
+          rawScore = row.score! * maxScore / 100;
+        }
+      } else {
+        maxScore ??= 100;
+      }
+      result[stageId] = TalentStageScore(
+        score: rawScore ?? row.score,
+        scoreMax: maxScore ?? 100,
+        status: row.status,
+      );
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) => Card(
     clipBehavior: Clip.antiAlias,
     // 轻微柔和阴影：仅 1 级高度，阴影用低透明度深蓝，避免过重
     elevation: 1,
     shadowColor: const Color(0x141A3C6E),
-    child: Stack(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 44),
-          child: Padding(
-            // 紧凑化：卡片内边距由 12 收紧到 10
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    child: InkWell(
+      key: ValueKey('job-candidate-open-$_id'),
+      onTap: _id == null ? null : _openDetail,
+      child: Padding(
+        // 紧凑化：卡片内边距由 12 收紧到 10
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _identity(),
-                          const SizedBox(height: 4),
-                          _educationLine(),
-                          _examReportLine(),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    _scoring(),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                TalentCandidateActions(
-                  keyPrefix: 'job-candidate-$_id',
-                  workflowRevision: widget.workflowRevision,
-                  candidateId: _id,
-                  // 求职者真实 userId，用于「打招呼」直接进入聊天页
-                  peerId: jobPositiveId(widget.candidate['userId']),
-                  name: jobValue(widget.candidate['name'], fallback: '姓名未填写'),
-                  source: widget.actionsSource,
-                  appStatusCode: widget.candidate['statusCode'],
-                  beforeInvite: widget.beforeInvite,
-                  examStage: _isExamStage,
-                  onSendExam: widget.onSendExam,
-                  job: TalentJobContext(
-                    positionId: widget.job.positionId,
-                    title: widget.job.title,
-                    currentStage: widget.candidate['currentStage']?.toString(),
-                    applicationId: jobPositiveId(
-                      widget.candidate['applicationId'],
-                    ),
+                _avatar(),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _identity(),
+                      const SizedBox(height: 4),
+                      _educationLine(),
+                    ],
                   ),
                 ),
+                const SizedBox(width: 8),
+                _scoring(),
               ],
             ),
-          ),
-        ),
-        Positioned(
-          top: 0,
-          bottom: 0,
-          right: 0,
-          width: 44,
-          child: Material(
-            // 右侧展开区背景改用白色（与卡片同色），不再显示浅灰竖条，仅保留 chevron 图标
-            color: AppColors.canvas,
-            child: InkWell(
-              key: ValueKey('job-candidate-expand-$_id'),
-              onTap: _id == null ? null : widget.onOpen,
-              child: Semantics(
-                button: true,
-                enabled: _id != null,
-                label: _id == null ? '候选人ID缺失，无法查看详情' : '展开求职者详细信息',
-                child: const Center(
-                  child: Icon(
-                    Icons.chevron_right,
-                    size: 24,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
+            const SizedBox(height: 6),
+            TalentCandidateActions(
+              keyPrefix: 'job-candidate-$_id',
+              workflowRevision: widget.workflowRevision,
+              candidateId: _id,
+              // 求职者真实 userId，用于「打招呼」直接进入聊天页
+              peerId: jobPositiveId(widget.candidate['userId']),
+              name: jobValue(widget.candidate['name'], fallback: '姓名未填写'),
+              source: widget.actionsSource,
+              appStatusCode: _effectiveStatusCode,
+              beforeInvite: widget.beforeInvite,
+              examStage: _isExamStage,
+              examRecordId: jobPositiveId(widget.candidate['examRecordId']),
+              onSendExam: widget.onSendExam,
+              aiScore: _workflowAiScore(
+                JobStageProgress.fromCandidate(widget.candidate),
+              ),
+              stageScores: _workflowStageScores(
+                JobStageProgress.fromCandidate(widget.candidate),
+              ),
+              onOpenAiReport: _openAiReport,
+              job: TalentJobContext(
+                positionId: widget.job.positionId,
+                title: widget.job.title,
+                currentStage: widget.candidate['currentStage']?.toString(),
+                applicationId: jobPositiveId(widget.candidate['applicationId']),
               ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     ),
   );
 }
 
-class _CandidateScore extends StatelessWidget {
-  const _CandidateScore({required this.score, this.examScoreRate});
+class _CompositeRing extends StatelessWidget {
+  const _CompositeRing({
+    super.key,
+    required this.score,
+    required this.label,
+    this.passScore,
+    this.onTap,
+  });
   final num? score;
-  final num? examScoreRate;
+  final String label;
+  final num? passScore;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isExamScore = examScoreRate != null;
-    final shownScore = isExamScore ? examScoreRate : score;
-    final color = shownScore == null
+    final color = score == null
         ? AppColors.textMuted
-        : shownScore >= 85
+        : passScore != null
+        ? (score! >= passScore! ? AppColors.success : const Color(0xFFDC2626))
+        : score! >= 85
         ? AppColors.success
-        : shownScore >= 70
+        : score! >= 70
         ? AppColors.interactive
         : AppColors.warning;
     return Semantics(
-      label: '${isExamScore ? '笔试评分' : '通用评分'}：${shownScore ?? '暂无评分'}',
+      button: onTap != null,
+      label: '$label：${score ?? '暂无评分'}，查看阶段通过情况',
       excludeSemantics: true,
-      child: SizedBox.square(
-        // 紧凑化：评分圆环由 56 缩小到 48，与设计稿右上角圆环占比一致
-        dimension: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox.expand(
-              child: CircularProgressIndicator(
-                value: shownScore == null ? 0 : shownScore.clamp(0, 100) / 100,
-                // 环条随尺寸略收细，避免小圆环下显得过粗
-                strokeWidth: 3.5,
-                backgroundColor: AppColors.hairline,
-                color: color,
-              ),
-            ),
-            Padding(
-              // 内边距同步收小，保证内容居中且不压环
-              padding: const EdgeInsets.all(6),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                // 纵向排列：分数在上、极小「ai评分」提示在下，整体随圆环自适应缩放
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      shownScore?.toStringAsFixed(1) ?? '—',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        // 字号随圆环缩小，保持视觉平衡
-                        fontSize: 14,
-                        color: color,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    // 数字下方极小提示文字，标明此处为 AI 评分（无评分「—」时同样展示）
-                    Text(
-                      isExamScore ? '笔试分' : 'ai评分',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 7,
-                        height: 1,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
+      child: InkResponse(
+        onTap: onTap,
+        radius: 36,
+        containedInkWell: true,
+        customBorder: const CircleBorder(),
+        child: SizedBox.square(
+          dimension: 64,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox.expand(
+                child: CircularProgressIndicator(
+                  value: score == null ? 0 : score!.clamp(0, 100) / 100,
+                  strokeWidth: 4.5,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: AppColors.hairline,
+                  color: color,
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.all(7),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        score?.toStringAsFixed(1) ?? '—',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          height: 1.1,
+                          color: AppColors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 8.5,
+                          height: 1,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

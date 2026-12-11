@@ -25,8 +25,14 @@ void main() {
     test('预约状态 $status 的开始条件和结束边界', () {
       final interview = appointment(status);
       expect(
-        interview.canStartAt(begin.subtract(const Duration(microseconds: 1))),
+        interview.canStartAt(
+          begin.subtract(const Duration(minutes: 5, microseconds: 1)),
+        ),
         isFalse,
+      );
+      expect(
+        interview.canStartAt(begin.subtract(const Duration(minutes: 5))),
+        status == 0 || status == 1,
       );
       expect(interview.canStartAt(begin), status == 0 || status == 1);
       expect(
@@ -40,9 +46,9 @@ void main() {
     });
   }
 
-  testWidgets('到点自动启用，到结束自动禁用，不主动进入会议', (tester) async {
+  testWidgets('开始前5分钟自动启用，到结束自动禁用，不主动进入会议', (tester) async {
     final clock = tester.binding.clock.now();
-    final before = begin.subtract(const Duration(seconds: 1));
+    final before = begin.subtract(const Duration(minutes: 5, seconds: 1));
     var opened = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -63,7 +69,7 @@ void main() {
     expect(opened, 0);
     await tester.tap(find.byKey(const ValueKey('home-interview-action-21')));
     expect(opened, 1);
-    await tester.pump(const Duration(minutes: 45));
+    await tester.pump(const Duration(minutes: 50, seconds: 1));
     expect(tester.widget<OutlinedButton>(start).onPressed, isNull);
     expect(find.text('已失效'), findsOneWidget);
     expect(find.text('已确认'), findsNothing);
@@ -134,7 +140,9 @@ void main() {
                 padding: const EdgeInsets.all(36),
                 child: HomeInterviewPreview(
                   interview: appointment(0),
-                  now: () => begin.subtract(const Duration(minutes: 5)),
+                  now: () => begin.subtract(
+                    const Duration(minutes: 5, seconds: 1),
+                  ),
                   onOpen: () {},
                 ),
               ),
@@ -170,7 +178,7 @@ void main() {
       ),
     );
     final start = find.byKey(const ValueKey('home-interview-21'));
-    expect(find.text('到预约时间后可开始'), findsNothing);
+    expect(find.text('面试开始前5分钟可进入'), findsNothing);
     expect(find.textContaining('meeting.example.com'), findsNothing);
     expect(tester.widget<OutlinedButton>(start).onPressed, isNull);
     await tester.tap(find.byKey(const ValueKey('home-interview-action-21')));
@@ -188,11 +196,11 @@ void main() {
       Navigator.of(tester.element(find.byType(HomeInterviewPreview))).canPop(),
       isFalse,
     );
-    expect(find.text('到预约时间后可开始'), findsOneWidget);
+    expect(find.text('面试开始前5分钟可进入'), findsOneWidget);
     expect(opened, 0);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
-    expect(find.text('到预约时间后可开始'), findsNothing);
+    expect(find.text('面试开始前5分钟可进入'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

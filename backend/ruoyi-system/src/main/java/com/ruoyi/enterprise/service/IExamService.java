@@ -14,6 +14,10 @@ public interface IExamService
     public List<Map<String, Object>> listQuestions(Integer type, Integer difficulty,
             String skillTag, String keyword, String scope, Long userId, Integer pageNum, Integer pageSize);
 
+    /** 当前筛选集合中缺少解析的题目数（不受当前页限制） */
+    public int countMissingQuestionAnalysis(Integer type, Integer difficulty,
+            String skillTag, String keyword, String scope, Long userId);
+
     /** 题目详情（平台题可见；企业题仅所属企业可见） */
     public Map<String, Object> getQuestion(Long questionId, Long userId);
 

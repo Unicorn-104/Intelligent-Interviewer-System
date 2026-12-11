@@ -133,8 +133,8 @@ public class ConferenceServiceImpl implements IConferenceService
     @Autowired
     private com.ruoyi.system.service.IImService imService;
 
-    /** 候选人允许提前进入面试的分钟数（默认 10 分钟） */
-    @Value("${ruoyi.interview.early-join-minutes:10}")
+    /** 候选人允许提前进入面试的分钟数（默认 5 分钟） */
+    @Value("${ruoyi.interview.early-join-minutes:5}")
     private int earlyJoinMinutes;
 
     /** 面试时间基准时区：入口窗口与自动化任务统一使用该时区 */

@@ -77,6 +77,9 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
     private ProcessStageInstanceService stageInstanceService;
 
     @Autowired
+    private com.ruoyi.enterprise.service.ApplicationStageGateService stageGateService;
+
+    @Autowired
     private ApplicationEventPublisher eventPublisher;
 
     @Override
@@ -141,25 +144,20 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
         reviewMapper.updateHrStatus(sessionId, HR_CONFIRMED,
                 recommendation == null ? 1 : recommendation, comment);
         // 本轮面试节点按 HR 结论记结果（节点结果不等同投递结果，幂等）
+        boolean passed = recommendation == null || recommendation != 0;
         completeInterviewNode(session,
-                (recommendation != null && recommendation == 0) ? ProcessStageInstance.RESULT_FAIL
-                        : ProcessStageInstance.RESULT_PASS,
+                passed ? ProcessStageInstance.RESULT_PASS : ProcessStageInstance.RESULT_FAIL,
                 comment);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("sessionId", sessionId);
         result.put("hrStatus", HR_CONFIRMED);
-        if (Boolean.FALSE.equals(isFinal))
+        if (!passed)
         {
-            // UC-15：非终面通过 → 自动触发下一轮预约（级联）
-            result.put("cascade", cascadeInternal(session, userId));
-            result.put("message", "已确认通过（非终面），已自动创建下一轮预约任务（级联流转 UC-15）");
+            result.put("message", "已确认未通过，本轮面试节点记为未通过");
+            return result;
         }
-        else
-        {
-            // 终面通过 → 候选人进入「待发 Offer」，后续由 Offer 接受/拒绝收口到录用/淘汰
-            advanceToPendingOffer(session, userId, "终面通过");
-            result.put("message", "已确认通过（终面），候选人状态已更新为待发 Offer，请前往 Offer 管理触发录用意向书发送");
-        }
+        // 是否进入待发 Offer 由后端阶段判定决定，不再信任前端 isFinal
+        result.putAll(advanceByStageGate(session, userId, "面试确认通过"));
         return result;
     }
 
@@ -202,16 +200,16 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
                 (recommendation != null && recommendation == 0) ? ProcessStageInstance.RESULT_FAIL
                         : ProcessStageInstance.RESULT_PASS,
                 comment);
-        if (Boolean.TRUE.equals(isFinal))
-        {
-            // 终面调整后通过同样进入「待发 Offer」；非终面的级联由调用方单独触发
-            advanceToPendingOffer(session, userId, "终面调整后通过");
-        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("sessionId", sessionId);
         result.put("overallScore", overall);
         result.put("hrStatus", HR_ADJUSTED);
         result.put("message", "评分已调整并确认通过");
+        // 调整后是否进入待发 Offer 同样由后端阶段判定决定，忽略前端 isFinal
+        if (recommendation == null || recommendation != 0)
+        {
+            result.putAll(advanceByStageGate(session, userId, "终面调整后通过"));
+        }
         return result;
     }
 
@@ -320,6 +318,53 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
         return result;
     }
 
+    /**
+     * 面试通过后的状态收口：以后端阶段判定（AI + 每个流程阶段通过分）为准。
+     * <ul>
+     *   <li>已淘汰 / 存在未通过阶段 → 保持终止，不再推进；</li>
+     *   <li>仍有未出分阶段 → 保持招聘中，按现有级联规则安排下一轮；</li>
+     *   <li>全部阶段已通过 → 进入「待发 Offer」。</li>
+     * </ul>
+     * 前端 isFinal 不再参与判定。
+     */
+    private Map<String, Object> advanceByStageGate(Map<String, Object> session, Long userId, String reason)
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        Long appId = applicationStatusMapper.selectAppId(asLong(session.get("candidateId")),
+                asLong(session.get("positionId")));
+        if (appId == null)
+        {
+            result.put("message", "未找到对应投递记录，未推进投递状态");
+            return result;
+        }
+        Map<String, Object> gate = stageGateService.check(appId);
+        if (Boolean.TRUE.equals(gate.get("eliminated")))
+        {
+            result.put("message", "招聘流程已淘汰（" + gate.get("eliminatedStage") + "），不再推进投递状态");
+            return result;
+        }
+        if (!isEmpty(gate.get("failedStages")))
+        {
+            result.put("message", "仍有阶段未通过，流程保持终止状态");
+            return result;
+        }
+        if (!isEmpty(gate.get("pendingStages")))
+        {
+            // 还有未出分阶段：保持招聘中，按现有级联逻辑安排下一阶段
+            result.put("cascade", cascadeInternal(session, userId));
+            result.put("message", "本轮通过，但仍有未完成阶段，保持招聘中并安排后续面试");
+            return result;
+        }
+        advanceToPendingOffer(session, userId, reason);
+        result.put("message", "全部流程阶段已通过，候选人已进入待发 Offer，请前往 Offer 管理发送录用意向书");
+        return result;
+    }
+
+    private boolean isEmpty(Object value)
+    {
+        return !(value instanceof List) || ((List<?>) value).isEmpty();
+    }
+
     /** 终面通过：候选人从面试中进入「待发 Offer」，已淘汰/已录用等终态不再流转 */
     private void advanceToPendingOffer(Map<String, Object> session, Long userId, String reason)
     {
@@ -355,8 +400,13 @@ public class InterviewReviewServiceImpl implements IInterviewReviewService
         Map<String, Object> app = applicationStatusMapper.selectApplicationById(appId);
         Object inst = app == null ? null : app.get("instanceId");
         if (inst == null) return;
+        // 阶段信息从预约取，避免终审节点永远挂不到阶段上（历史预约无阶段时仍按 refId 幂等）
+        Map<String, Object> stage = reviewMapper.selectAppointmentStage(appointmentId);
+        Long stageId = stage == null ? null : asLong(stage.get("stageId"));
+        String stageName = stage == null || stage.get("stageName") == null
+                ? "HR综合面试" : String.valueOf(stage.get("stageName"));
         ProcessStageInstance node = stageInstanceService.getOrCreate(Long.valueOf(String.valueOf(inst)),
-                null, ProcessStageInstance.TYPE_HR_INTERVIEW, "HR综合面试", appointmentId, null);
+                stageId, ProcessStageInstance.TYPE_HR_INTERVIEW, stageName, appointmentId, null);
         stageInstanceService.complete(node.getId(), result, note);
     }
 

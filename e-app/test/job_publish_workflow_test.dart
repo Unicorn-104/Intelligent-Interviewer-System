@@ -95,9 +95,9 @@ void main() {
     await enter(tester, 'job-publish-stage-duration-0', '60');
     await enter(tester, 'job-publish-stage-threshold-0', '90');
     await chooseType(tester, 0, '在线笔试');
-    await tester.ensureVisible(find.text('必选阶段'));
-    await tester.tap(find.text('必选阶段'));
-    await tester.pumpAndSettle();
+    expect(find.text('必选阶段'), findsNothing);
+    expect(find.text('允许跳过'), findsNothing);
+    expect(find.text('未通过可终止流程'), findsNothing);
     await tapKey(tester, 'job-publish-stage-cancel');
     final original = tester
         .widget<JobPublishStageCard>(
@@ -108,8 +108,9 @@ void main() {
     expect(original.type, 1);
     expect(original.duration.text, '45');
     expect(original.threshold.text, '70');
-    expect(original.required, isFalse);
-    expect(original.skip, isTrue);
+    expect(original.required, isTrue);
+    expect(original.skip, isFalse);
+    expect(original.terminate, isTrue);
     await tapKey(tester, 'job-publish-stage-edit-0');
     await chooseType(tester, 0, '在线笔试');
     await saveStage(tester);
@@ -125,7 +126,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('数字输入框右侧上下按钮每次调整1并遵守范围', (tester) async {
+  testWidgets('时长输入框右侧上下按钮每次调整1并遵守范围', (tester) async {
     await mountWorkflow(tester);
     await tapKey(tester, 'job-publish-add-stage');
     await chooseType(tester, 0, jobPublishStageTypes[3]!);
@@ -134,21 +135,16 @@ void main() {
     final threshold = find.byKey(const Key('job-publish-stage-threshold-0'));
     await tapKey(tester, 'job-publish-stage-duration-increment-0');
     await tapKey(tester, 'job-publish-stage-duration-decrement-0');
-    await tapKey(tester, 'job-publish-stage-threshold-increment-0');
-    await tapKey(tester, 'job-publish-stage-threshold-decrement-0');
     expect(tester.widget<TextFormField>(duration).controller!.text, '45');
     expect(tester.widget<TextFormField>(threshold).controller!.text, '70');
 
     await enter(tester, 'job-publish-stage-duration-0', '1');
     await tapKey(tester, 'job-publish-stage-duration-decrement-0');
     expect(tester.widget<TextFormField>(duration).controller!.text, '1');
-    await enter(tester, 'job-publish-stage-threshold-0', '100');
-    await tapKey(tester, 'job-publish-stage-threshold-increment-0');
-    expect(tester.widget<TextFormField>(threshold).controller!.text, '100');
     await tapKey(tester, 'job-publish-stage-cancel');
   });
 
-  testWidgets('在线笔试不编排时长，通过阈值按百分比填写', (tester) async {
+  testWidgets('在线笔试不编排时长，合格分数线用滑块和百分比输入', (tester) async {
     await mountWorkflow(tester);
     await tapKey(tester, 'job-publish-add-stage');
     await chooseType(tester, 0, '在线笔试');
@@ -156,9 +152,25 @@ void main() {
     expect(find.byKey(const Key('job-publish-stage-duration-0')), findsNothing);
     expect(
       find.byKey(const Key('job-publish-stage-exam-threshold-note-0')),
+      findsNothing,
+    );
+    expect(find.text('合格分数线 (%) *'), findsOneWidget);
+    for (final label in ['阶段名称', '阶段类型', '合格分数线 (%)']) {
+      final text = tester.widget<Text>(find.text('$label *'));
+      expect(
+        ((text.textSpan as TextSpan).children!.single.style!).color,
+        AppColors.error,
+      );
+    }
+    expect(
+      find.byKey(const Key('job-publish-stage-threshold-slider-0')),
       findsOneWidget,
     );
-    expect(find.text('通过阈值（%）'), findsOneWidget);
+    expect(
+      find.byKey(const Key('job-publish-stage-threshold-formula-0')),
+      findsNothing,
+    );
+    expect(find.textContaining('所有阶段按顺序必做'), findsNothing);
 
     await enter(tester, 'job-publish-stage-threshold-0', '101');
     await saveStage(tester);
@@ -166,7 +178,7 @@ void main() {
 
     await enter(tester, 'job-publish-stage-threshold-0', '80');
     await saveStage(tester);
-    expect(find.text('通过阈值 80%'), findsOneWidget);
+    expect(find.text('合格分数线 80%'), findsOneWidget);
 
     await tapKey(tester, 'job-publish-stage-edit-0');
     expect(find.byKey(const Key('job-publish-stage-duration-0')), findsNothing);
@@ -311,7 +323,7 @@ void main() {
     expect(find.text('确认发布'), findsNothing);
     expect(find.byKey(const Key('job-publish-stage-name-0')), findsOneWidget);
     expect(find.text('请输入1至1440的整数'), findsOneWidget);
-    expect(find.text('请输入0至100的整数'), findsOneWidget);
+    expect(find.text('请输入1至100的百分比'), findsOneWidget);
     expect(created, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -358,6 +370,12 @@ void main() {
     expect(stages.map((stage) => stage['type']), [1, 3]);
     expect((stages[0] as Map).containsKey('duration'), isFalse);
     expect(stages[0]['threshold'], 90);
+    expect(stages[0]['required'], isTrue);
+    expect(stages[0]['skip'], isFalse);
+    expect(stages[0]['terminate'], isTrue);
+    expect(stages[1]['required'], isTrue);
+    expect(stages[1]['skip'], isFalse);
+    expect(stages[1]['terminate'], isTrue);
     expect((stages[0] as Map).containsKey('target'), isFalse);
     final action = tester.widget<FilledButton>(
       find.byKey(const Key('job-publish-action')),

@@ -112,6 +112,14 @@ export function listApplicationPositions() {
   })
 }
 
+// 投递维度阶段通过详情（progress / items / nodes / gate），口径与 App 端一致
+export function getApplicationProcess(applicationId) {
+  return request({
+    url: `/enterprise/talent/applications/${applicationId}/process`,
+    method: 'get'
+  })
+}
+
 // 批量更新投递状态（只影响选中的投递，不串岗位）；转入未录用(5)时传终止原因 endReason
 export function updateApplicationStatus(applicationIds, status, endReason) {
   return request({

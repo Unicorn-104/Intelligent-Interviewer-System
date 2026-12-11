@@ -236,9 +236,9 @@ class _JobInterviewsPageState extends State<JobInterviewsPage>
   }
 
   Future<void> _start(HomeInterview interview) async {
-    if (!interview.canStartAt(_now)) return;
+    if (!interview.canEnterAt(_now)) return;
     if (widget.onStartInterview == null) {
-      await startInterviewInvitation(context, interview);
+      await startInterviewDirect(context, interview);
       if (!mounted) return;
     } else {
       await widget.onStartInterview!(interview);

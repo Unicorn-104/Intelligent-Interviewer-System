@@ -11,6 +11,7 @@ Future<void> card(
   VoidCallback? onToggle,
   bool changing = false,
   Size size = const Size(420, 900),
+  double horizontalPadding = 20,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -21,7 +22,10 @@ Future<void> card(
       theme: AppTheme.light,
       home: Scaffold(
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: 20,
+          ),
           child: JobListCard(
             job: {
               'posId': 1,
@@ -115,6 +119,47 @@ void main() {
     expect((opened, applicants, toggled), (0, 1, 1));
     await tester.tap(find.text('示例Java岗位'));
     expect((opened, applicants, toggled), (1, 1, 1));
+  });
+
+  testWidgets('360dp 手机宽度保持右侧统计与状态布局', (tester) async {
+    const titleText = '储能 BMS 嵌入式软件工程师';
+    await card(
+      tester,
+      {
+        'title': titleText,
+        'applicantCount': 12,
+        'viewCount': 30,
+        'favoriteCount': 3,
+      },
+      size: const Size(360, 780),
+      horizontalPadding: 14,
+    );
+    final title = tester.getRect(find.text(titleText));
+    final stats = tester.getRect(
+      find.byKey(const ValueKey('job-statistics-1')),
+    );
+    final button = tester.getRect(find.byKey(const ValueKey('job-status-1')));
+    expect(tester.widget<Text>(find.text(titleText)).maxLines, 2);
+    expect(stats.top, lessThan(title.bottom));
+    expect(button.top, greaterThanOrEqualTo(stats.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320dp 超窄卡片切换紧凑布局且不溢出', (tester) async {
+    await card(
+      tester,
+      {'applicantCount': 12, 'viewCount': 30, 'favoriteCount': 3},
+      size: const Size(320, 640),
+      horizontalPadding: 14,
+    );
+    final title = tester.getRect(find.text('示例Java岗位'));
+    final stats = tester.getRect(
+      find.byKey(const ValueKey('job-statistics-1')),
+    );
+    final button = tester.getRect(find.byKey(const ValueKey('job-status-1')));
+    expect(stats.top, greaterThan(title.bottom));
+    expect(button.top, lessThan(stats.bottom));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('接口缺少看过和感兴趣统计时显示占位符，不伪造为0', (tester) async {

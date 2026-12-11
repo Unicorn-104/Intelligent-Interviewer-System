@@ -170,23 +170,54 @@ List<JobRankedCandidate> rankJobCandidates(
   final ranked = <JobRankedCandidate>[];
   for (var index = 0; index < candidates.length; index++) {
     final candidate = candidates[index];
-    final resultScore = jobScore(
-      byId[jobPositiveId(candidate['talId'])]?['totalScore'],
-    );
-    // 笔试阶段优先展示系统笔试分数（百分制），不再显示「暂无评分数据」；
-    // 非笔试阶段仍使用原有 AI 初筛结果/岗位匹配分。
+    final result = byId[jobPositiveId(candidate['talId'])];
+    final resultScore = jobScore(result?['totalScore']);
+    // 笔试字段只在独立评分结果中返回，岗位详情候选人不包含这些字段，
+    // 合并后卡片才能展示笔试分数与评分报告入口。
+    final mergedCandidate = Map<String, dynamic>.from(candidate);
+    if (result != null) {
+      for (final key in const [
+        'examRecordId',
+        'examScore',
+        'examPaperScore',
+        'examPassStatus',
+        'examAiStatus',
+        'examScoreRate',
+        'aiScore',
+        'scoreProgress',
+        'currentScore',
+        'currentPassScore',
+        'currentStageStatus',
+        'suggestedStageName',
+        'eliminated',
+        'eliminatedStage',
+        'scoreSummary',
+        'scoreBreakdown',
+        'endReason',
+        'endRemark',
+      ]) {
+        if (result[key] != null) mergedCandidate[key] = result[key];
+      }
+      if (mergedCandidate['aiScore'] == null && resultScore != null) {
+        mergedCandidate['aiScore'] = resultScore;
+      }
+    }
+    // 当前阶段得分优先；淘汰候选人继续保留分数，仅排在未淘汰者之后。
+    final progress = mergedCandidate['scoreProgress'];
+    final currentScore =
+        jobScore(mergedCandidate['currentScore']) ??
+        (progress is Map ? jobScore(progress['currentScore']) : null);
     final isExamStage = '${candidate['currentStageType'] ?? ''}' == '1';
     final examScoreRate = isExamStage
-        ? jobScore(candidate['examScoreRate'])
+        ? jobScore(mergedCandidate['examScoreRate'])
         : null;
     final score =
+        currentScore ??
         examScoreRate ??
-        (byId.containsKey(jobPositiveId(candidate['talId']))
-            ? resultScore
-            : jobScore(candidate['matchScore']));
+        (result != null ? resultScore : jobScore(candidate['matchScore']));
     ranked.add(
       JobRankedCandidate(
-        candidate,
+        mergedCandidate,
         score,
         resultScore,
         index,
@@ -195,8 +226,13 @@ List<JobRankedCandidate> rankJobCandidates(
     );
   }
   ranked.sort((a, b) {
-    final left = a.examScoreRate ?? a.resultScore ?? a.score;
-    final right = b.examScoreRate ?? b.resultScore ?? b.score;
+    final leftEliminated = _candidateEliminated(a.candidate);
+    final rightEliminated = _candidateEliminated(b.candidate);
+    if (leftEliminated != rightEliminated) {
+      return leftEliminated ? 1 : -1;
+    }
+    final left = a.score;
+    final right = b.score;
     if (left == null && right != null) {
       return 1;
     }
@@ -209,6 +245,12 @@ List<JobRankedCandidate> rankJobCandidates(
         : comparison;
   });
   return List.unmodifiable(ranked);
+}
+
+bool _candidateEliminated(Map<String, dynamic> candidate) {
+  if (candidate['eliminated'] == true) return true;
+  final progress = candidate['scoreProgress'];
+  return progress is Map && progress['eliminated'] == true;
 }
 
 /// Reconstructs the existing save API's flat stage fields, preserving config.
@@ -249,11 +291,14 @@ Map<String, Object?> jobWorkflowSaveBody(Map<String, dynamic> data) {
         'stageId': stage['stageId'] ?? stage['id'],
         'name': stage['name']?.toString() ?? '',
         'type': int.tryParse('${stage['type']}') ?? 3,
-        'required':
-            stage['required'] == true ||
-            '${stage['required']}' == '1' ||
-            '${stage['required']}' == 'true',
-        'threshold': int.tryParse('${stage['threshold']}') ?? 70,
+        // 所有阶段按顺序必做：不允许跳过，未通过即淘汰。
+        'required': true,
+        'skip': false,
+        'terminate': true,
+        'threshold': (int.tryParse('${stage['threshold']}') ?? 70).clamp(
+          1,
+          100,
+        ),
       };
     }).toList(),
   };

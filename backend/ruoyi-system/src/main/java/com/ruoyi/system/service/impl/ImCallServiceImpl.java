@@ -243,7 +243,13 @@ public class ImCallServiceImpl implements IImCallService
     {
         ImCall call = requireCall(callId);
         requireParticipant(call, userId);
-        if (!ImCall.STATUS_ACTIVE.equals(call.getStatus()))
+        expireIfRinging(call, new Date());
+        // 主叫在等待对方接听时即可进入 LiveKit 房间，用于本地摄像头预览；
+        // 被叫仍必须接通后才能入会，避免提前暴露媒体。
+        boolean callerPreview = ImCall.STATUS_RINGING.equals(call.getStatus())
+                && userId.equals(call.getCallerId())
+                && Integer.valueOf(ImCall.MEDIA_VIDEO).equals(call.getMediaType());
+        if (!ImCall.STATUS_ACTIVE.equals(call.getStatus()) && !callerPreview)
         {
             throw new ServiceException("通话尚未接通");
         }

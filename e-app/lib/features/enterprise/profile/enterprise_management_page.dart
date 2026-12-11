@@ -6,6 +6,8 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/module_page_app_bar.dart';
 import '../../../widgets/page_states.dart';
 import '../../../widgets/skeleton_list.dart';
+import '../notification/notification_template_edit_page.dart';
+import '../notification/template_variables.dart';
 import 'department_management_page.dart';
 import 'member_management_page.dart';
 
@@ -87,7 +89,7 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
                 IconButton(
                   key: const Key('enterprise-management-add'),
                   tooltip: '新增模板',
-                  onPressed: () => _showTemplateForm(),
+                  onPressed: () => _openTemplateEditor(),
                   icon: const Icon(Icons.add, color: AppColors.interactive),
                 ),
               const SizedBox(width: 6),
@@ -123,11 +125,42 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
   );
 
   Widget _templatesBody() => _scroll([
+    if (_templates.isNotEmpty) _templateListHint(),
     if (_templates.isEmpty)
       _emptyCard('暂无通知模板，请点击右上角新增模板')
     else
       for (final template in _templates) _templateCard(template),
   ]);
+
+  Widget _templateListHint() => Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFEAF2FF),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: const Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.lightbulb_outline_rounded,
+          size: 16,
+          color: AppColors.interactive,
+        ),
+        SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            '卡片展示的是示例效果；实际发送时会自动替换为候选人和岗位的真实信息。',
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 11,
+              height: 1.45,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _templateCard(Map<String, dynamic> template) {
     final id = _int(template['id']);
@@ -135,6 +168,20 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
         template['readonly'] == true || _int(template['readonly']) == 1;
     final enabled = _int(template['status']) == 1;
     final busy = id != null && _busyTemplateId == id;
+    final system = template['system'] == true || _int(template['system']) == 1;
+    final scene = switch ('${template['scene'] ?? ''}') {
+      'interview_invite' => '面试通知',
+      'interview_remind' => '面试提醒',
+      _ => null,
+    };
+    final displayTitle = _previewOr(
+      templateSample(_text(template['title'], fallback: '')),
+      '未命名模板',
+    );
+    final displayContent = _previewOr(
+      templateSample(_text(template['content'], fallback: '')),
+      '暂无正文',
+    );
     return Container(
       key: ValueKey('enterprise-template-$id'),
       margin: const EdgeInsets.only(bottom: 10),
@@ -156,7 +203,9 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  _text(template['title'], fallback: '未命名模板'),
+                  displayTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.brand,
                     fontSize: 15,
@@ -164,6 +213,7 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
                   ),
                 ),
               ),
+              if (scene != null) _tag(scene),
               if (readonly) _tag('平台'),
               const SizedBox(width: 6),
               _statusBadge(enabled ? '已启用' : '已停用', enabled),
@@ -171,7 +221,7 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            _text(template['content'], fallback: '暂无正文'),
+            displayContent,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -195,7 +245,7 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
                 key: ValueKey('enterprise-template-edit-$id'),
                 onPressed: busy || id == null
                     ? null
-                    : () => _showTemplateForm(template: template),
+                    : () => _openTemplateEditor(template),
                 child: const Text('编辑'),
               ),
               if (!readonly) ...[
@@ -206,14 +256,17 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
                       : () => _toggleTemplate(template),
                   child: Text(enabled ? '停用' : '启用'),
                 ),
-                TextButton(
-                  key: ValueKey('enterprise-template-delete-$id'),
-                  onPressed: busy || id == null
-                      ? null
-                      : () => _deleteTemplate(id),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
-                  child: const Text('删除'),
-                ),
+                if (!system)
+                  TextButton(
+                    key: ValueKey('enterprise-template-delete-$id'),
+                    onPressed: busy || id == null
+                        ? null
+                        : () => _deleteTemplate(id),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                    ),
+                    child: const Text('删除'),
+                  ),
               ],
             ],
           ),
@@ -222,92 +275,15 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
     );
   }
 
-  Future<void> _showTemplateForm({Map<String, dynamic>? template}) async {
-    final title = TextEditingController(
-      text: _text(template?['title'], fallback: ''),
-    );
-    final content = TextEditingController(
-      text: _text(template?['content'], fallback: ''),
-    );
-    var channel = _int(template?['channel']) ?? 1;
-    final id = _int(template?['id']);
-    final status = _int(template?['status']) ?? 1;
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(template == null ? '新增模板' : '编辑模板'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _dialogField(title, '模板标题', '如：面试提醒：\${position_name}'),
-                _dialogField(
-                  content,
-                  '模板正文',
-                  '支持 \${candidate_name} 等变量占位符',
-                  maxLines: 5,
-                ),
-                DropdownButtonFormField<int>(
-                  value: channel,
-                  decoration: const InputDecoration(labelText: '发送渠道'),
-                  items: [
-                    for (final entry in _channels.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                  ],
-                  onChanged: (value) =>
-                      setDialogState(() => channel = value ?? 1),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              key: const Key('enterprise-template-save'),
-              onPressed: () async {
-                if (title.text.trim().isEmpty || content.text.trim().isEmpty) {
-                  _message('模板标题与内容不能为空');
-                  return;
-                }
-                try {
-                  if (id == null) {
-                    await addNotificationTemplate(
-                      title: title.text.trim(),
-                      content: content.text.trim(),
-                      channel: channel,
-                    );
-                  } else {
-                    await editNotificationTemplate(
-                      id,
-                      title: title.text.trim(),
-                      content: content.text.trim(),
-                      channel: channel,
-                      status: status,
-                    );
-                  }
-                  if (context.mounted) Navigator.pop(dialogContext, true);
-                } catch (error) {
-                  _message(_friendlyError(error));
-                }
-              },
-              child: const Text('保存'),
-            ),
-          ],
-        ),
+  Future<void> _openTemplateEditor([Map<String, dynamic>? template]) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => NotificationTemplateEditPage(template: template),
       ),
     );
-    title.dispose();
-    content.dispose();
-    if (result == true && mounted) {
+    if (saved == true && mounted) {
       await _load();
-      _message('模板已保存');
+      _message(template == null ? '模板已创建' : '模板已保存');
     }
   }
 
@@ -406,22 +382,12 @@ class _EnterpriseManagementPageState extends State<EnterpriseManagementPage> {
     ),
   );
 
-  Widget _dialogField(
-    TextEditingController controller,
-    String label,
-    String hint, {
-    int maxLines = 1,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: TextField(
-      controller: controller,
-      maxLines: maxLines,
-      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-      decoration: InputDecoration(labelText: label, hintText: hint),
-    ),
-  );
-
   int? _int(Object? value) => int.tryParse('$value');
+
+  String _previewOr(String value, String fallback) {
+    final text = value.trim();
+    return text.isEmpty ? fallback : text;
+  }
 
   String _text(Object? value, {String fallback = '未填写'}) {
     final text = value?.toString().trim() ?? '';

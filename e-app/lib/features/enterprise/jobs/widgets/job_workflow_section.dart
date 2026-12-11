@@ -37,11 +37,8 @@ Future<void> showJobWorkflowStageEditor({
       ..type = int.tryParse('${source['type']}') ?? 3
       ..duration.text = (int.tryParse('${source['duration']}') ?? 45).toString()
       ..threshold.text = (int.tryParse('${source['threshold']}') ?? 70)
-          .toString()
-      ..required = source['required'] == true
-      ..skip = source['skip'] == true || '${source['skip']}' == '1'
-      ..terminate =
-          source['terminate'] == true || '${source['terminate']}' == '1';
+          .clamp(1, 100)
+          .toString();
   }
   final baseline = draft.toJson();
   final route = DialogRoute<bool>(
@@ -105,10 +102,6 @@ class _WorkflowEditorState extends State<_WorkflowEditor> {
   bool _saving = false, _editing = false;
   String? _error;
 
-  bool _flag(Object? value, {bool fallback = false}) => value == null
-      ? fallback
-      : value == true || '$value' == '1' || '$value' == 'true';
-
   @override
   void initState() {
     super.initState();
@@ -133,10 +126,8 @@ class _WorkflowEditorState extends State<_WorkflowEditor> {
         ..duration.text = (int.tryParse('${data?['duration']}') ?? 45)
             .toString()
         ..threshold.text = (int.tryParse('${data?['threshold']}') ?? 70)
-            .toString()
-        ..required = _flag(data?['required'])
-        ..skip = _flag(data?['skip'])
-        ..terminate = _flag(data?['terminate']);
+            .clamp(1, 100)
+            .toString();
       _stages.add(stage);
       _allStages.add(stage);
       if (data != null) _original[stage.id] = data;
@@ -226,7 +217,7 @@ class _WorkflowEditorState extends State<_WorkflowEditor> {
       final durationInvalid =
           !isExam && (duration == null || duration < 1 || duration > 1440);
       final thresholdInvalid =
-          threshold == null || threshold < (isExam ? 1 : 0) || threshold > 100;
+          threshold == null || threshold < 1 || threshold > 100;
       if (stage.name.text.trim().isEmpty ||
           durationInvalid ||
           thresholdInvalid) {

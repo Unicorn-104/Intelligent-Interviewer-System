@@ -11,10 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.enterprise.util.PassScoreDefaultsSupport;
 import com.ruoyi.system.mapper.DashboardMapper;
 import com.ruoyi.system.mapper.CompanyMapper;
 import com.ruoyi.system.mapper.EnterpriseSettingsMapper;
 import com.ruoyi.system.service.IEnterpriseSettingsService;
+import com.ruoyi.system.service.IInterviewNotificationService;
 
 /**
  * 企业系统设置 服务实现
@@ -26,6 +28,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
 {
     private static final String EXAM_FORCE_REGENERATE = "enterprise.exam.analysis.force-regenerate";
     private static final String SCREENING_ANALYSIS_MODE = "enterprise.screening.analysis.mode";
+    private static final String PASS_SCORE_DEFAULTS = "enterprise.pass-score.defaults";
 
     private static final SecureRandom RANDOM = new SecureRandom();
     @Autowired
@@ -34,6 +37,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Autowired
     private DashboardMapper dashboardMapper;
     @Autowired private EnterpriseMemberRoleService memberRoles;
+    @Autowired private IInterviewNotificationService interviewNotifications;
     @Autowired private CompanyMapper companyMapper;
 
     @Override
@@ -57,6 +61,7 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Override
     public List<Map<String, Object>> listTemplates(Long companyId)
     {
+        interviewNotifications.ensureDefaultTemplates(companyId);
         return settingsMapper.selectTemplates(companyId);
     }
 
@@ -78,6 +83,12 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
     @Override
     public int removeTemplate(Long companyId, Long id)
     {
+        Map<String, Object> template = settingsMapper.selectTemplateById(id, companyId);
+        String code = template == null ? null : String.valueOf(template.get("code"));
+        if (code != null && (code.startsWith("interview_invite") || code.startsWith("interview_remind")))
+        {
+            throw new ServiceException("面试通知/提醒为系统模板，不能删除；可停用或修改内容");
+        }
         return settingsMapper.deleteTemplate(id, companyId);
     }
 
@@ -302,6 +313,44 @@ public class EnterpriseSettingsServiceImpl implements IEnterpriseSettingsService
             }
         }
         return examAnalysisSettings(companyId);
+    }
+
+    @Override
+    public Map<String, Object> passScoreDefaults(Long companyId)
+    {
+        String key = passScoreDefaultsKey(companyId);
+        Map<String, Integer> values = PassScoreDefaultsSupport.parse(
+                settingsMapper.selectConfigValue(key));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(PassScoreDefaultsSupport.AI, values.get(PassScoreDefaultsSupport.AI));
+        result.put(PassScoreDefaultsSupport.EXAM, values.get(PassScoreDefaultsSupport.EXAM));
+        result.put(PassScoreDefaultsSupport.INTERVIEW,
+                values.get(PassScoreDefaultsSupport.INTERVIEW));
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> updatePassScoreDefaults(Long companyId, Map<String, Object> body)
+    {
+        String key = passScoreDefaultsKey(companyId);
+        Map<String, Integer> current = PassScoreDefaultsSupport.parse(
+                settingsMapper.selectConfigValue(key));
+        Map<String, Integer> values = PassScoreDefaultsSupport.apply(current, body);
+        String json = PassScoreDefaultsSupport.toJson(values);
+        if (settingsMapper.selectConfigValue(key) == null)
+        {
+            settingsMapper.insertConfig("招聘通过分默认比例", key, json);
+        }
+        else
+        {
+            settingsMapper.updateConfigValue(key, json);
+        }
+        return passScoreDefaults(companyId);
+    }
+
+    private String passScoreDefaultsKey(Long companyId)
+    {
+        return PASS_SCORE_DEFAULTS + "." + (companyId == null ? 1L : companyId);
     }
 
     private String configKey(Long companyId)

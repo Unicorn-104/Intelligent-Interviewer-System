@@ -68,7 +68,9 @@ void main() {
     expect(find.byKey(const Key('invite-exam-readonly')), findsOneWidget);
     expect(find.byKey(const Key('invite-time-editor')), findsNothing);
     expect(
-      tester.widget<FilledButton>(find.byKey(const Key('invite-submit'))).onPressed,
+      tester
+          .widget<FilledButton>(find.byKey(const Key('invite-submit')))
+          .onPressed,
       isNull,
     );
     expect(source.stageInvites, isEmpty);
@@ -319,7 +321,7 @@ void main() {
       };
     await openInvite(tester, source);
     expect(find.text('招聘流程阶段（2）'), findsOneWidget);
-    expect(find.text('必选'), findsOneWidget);
+    expect(find.text('必选'), findsNWidgets(2));
     await fillTalentInvite(tester, hour: 9, minute: 30);
     // 切换第二阶段：默认时长45分钟、时间未设置。
     final stage1 = find.byKey(const Key('invite-stage-1'));

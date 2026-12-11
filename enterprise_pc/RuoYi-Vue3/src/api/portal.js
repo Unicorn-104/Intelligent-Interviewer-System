@@ -43,3 +43,17 @@ export function listRegisterRoles(companyId) {
     }
   })
 }
+
+// 注册页上传营业执照（无需登录）
+export function uploadEnterpriseLicense(file) {
+  const data = new FormData()
+  data.append('file', file)
+  return request({
+    url: '/register/enterprise/upload',
+    method: 'post',
+    data,
+    headers: {
+      isToken: false
+    }
+  })
+}

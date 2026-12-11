@@ -142,6 +142,22 @@ public class EnterpriseJobController extends BaseController
         return success(jobService.workflow(getUserId(), posId));
     }
 
+    /** 岗位综合分阶段权重。 */
+    @GetMapping("/{posId}/score-weights")
+    public AjaxResult scoreWeights(@PathVariable("posId") Long posId)
+    {
+        return success(jobService.scoreWeights(getUserId(), posId));
+    }
+
+    /** 保存岗位综合分阶段权重，必须覆盖当前全部评分阶段且合计100%。 */
+    @PreAuthorize("@ss.hasAnyRoles('admin,biz_1,biz_2')")
+    @PutMapping("/{posId}/score-weights")
+    public AjaxResult saveScoreWeights(@PathVariable("posId") Long posId,
+            @RequestBody Map<String, Object> body)
+    {
+        return success(jobService.saveScoreWeights(getUserId(), posId, body));
+    }
+
     /**
      * 保存岗位流程配置
      */

@@ -110,6 +110,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select distinct t.tal_id as resultId, t.tal_matched_score as totalScore, t.tal_status as status,
                a.app_id as applicationId,
                a.app_status as applicationStatus,
+               a.end_reason as endReason,
+               a.end_remark as endRemark,
                u.nick_name as name, u.phonenumber as phone,
                (select group_concat(skl_name separator ',')
                 from t_res_skill s where s.skl_resume_id = t.tal_resume_id) as skills,
@@ -142,6 +144,74 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where t.tal_company_id = (select pos_company_id from t_pos where pos_id = #{positionId})
           and p.pin_position_id = #{positionId}
         order by t.tal_matched_score desc, t.tal_id
+    </select>
+
+    <select id="selectScoreWeightConfig" resultType="java.util.LinkedHashMap">
+        select cast(psw_config_json as char) as configJson
+        from t_pos_score_weight
+        where psw_position_id = #{positionId}
+        limit 1
+    </select>
+
+    <select id="selectPositionScoreStages" resultType="java.util.LinkedHashMap">
+        select psg.psg_id as stageId, psg.psg_name as name, psg.psg_type as type,
+               psg.psg_sort_order as sortOrder, psg.psg_pass_threshold as passThreshold
+        from t_pos p
+        join t_process_stage psg on psg.psg_template_id = p.pos_process_template_id
+        where p.pos_id = #{positionId}
+          and psg.psg_type in (1, 2, 3, 4)
+        order by psg.psg_sort_order, psg.psg_id
+    </select>
+
+    <select id="selectStageExamScores" resultType="java.util.LinkedHashMap">
+        select candidateId, stageId, scoreRate, score, paperScore, recordId
+        from (
+            select er.erc_candidate_id as candidateId, es.esd_stage_id as stageId,
+                   case when p.epa_total_score > 0
+                        then round(er.erc_total_score / p.epa_total_score * 100, 1)
+                        else null end as scoreRate,
+                   er.erc_total_score as score,
+                   p.epa_total_score as paperScore,
+                   er.erc_id as recordId,
+                   row_number() over (partition by er.erc_candidate_id, es.esd_stage_id
+                                      order by er.erc_submit_at desc, er.erc_id desc) as rn
+            from t_exam_record er
+            join t_exam_schedule es on es.esd_id = er.erc_schedule_id
+            join t_exam_paper p on p.epa_id = es.esd_paper_id
+            where es.esd_position_id = #{positionId}
+              and es.esd_stage_id is not null
+              and er.erc_status = 4
+        ) x
+        where rn = 1 and scoreRate is not null
+    </select>
+
+    <select id="selectStageInterviewScores" resultType="java.util.LinkedHashMap">
+        select candidateId, stageId, score
+        from (
+            select ses.ses_candidate_id as candidateId, a.apt_stage_id as stageId,
+                   e.evl_overall_score as score,
+                   row_number() over (partition by ses.ses_candidate_id, a.apt_stage_id
+                                      order by ses.ses_end_at desc, ses.ses_id desc) as rn
+            from t_int_session ses
+            join t_int_evaluation e on e.evl_session_id = ses.ses_id
+            join t_sch_appointment a on a.apt_id = ses.ses_appointment_id
+            where ses.ses_position_id = #{positionId}
+              and ses.ses_status = 2
+              and a.apt_stage_id is not null
+              and e.evl_overall_score is not null
+        ) x
+        where rn = 1
+    </select>
+
+    <!-- 候选人在该岗位下的最新 AI 综合分：调整后总分优先，无分析记录返回 null -->
+    <select id="selectLatestAiScore" resultType="java.lang.Double">
+        select cast(coalesce(json_extract(x.asr_report, '$.adjustedTotalScore'),
+                             json_extract(x.asr_report, '$.totalScore')) as decimal(6,1))
+        from t_ai_candidate_analysis x
+        where x.asr_position_id = #{positionId}
+          and x.asr_candidate_id = #{candidateId}
+        order by x.asr_created_at desc, x.asr_updated_at desc, x.asr_id desc
+        limit 1
     </select>
 
     <select id="selectGreetingByCandidate" resultType="java.util.LinkedHashMap">

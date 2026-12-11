@@ -26,6 +26,9 @@ public interface InterviewReviewMapper
     /** 会话基础信息（级联/淘汰流程使用） */
     public Map<String, Object> selectSessionBase(@Param("sessionId") Long sessionId);
 
+    /** 面试预约对应的流程阶段，用于把终审节点归到正确的阶段上 */
+    public Map<String, Object> selectAppointmentStage(@Param("appointmentId") Long appointmentId);
+
     /** 更新 HR 审核状态与结论 */
     public int updateHrStatus(@Param("sessionId") Long sessionId, @Param("hrStatus") Integer hrStatus,
             @Param("hrRecommendation") Integer hrRecommendation, @Param("hrComment") String hrComment);

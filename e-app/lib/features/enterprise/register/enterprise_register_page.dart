@@ -3,9 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../config/app_config.dart';
 import '../../../../core/network/api_exception.dart';
-import '../../../../core/network/resource_url.dart';
 import '../../../../theme/app_theme.dart';
 import '../login/enterprise_login_visuals.dart';
 import '../profile/company_industry_picker_page.dart';
@@ -13,6 +11,11 @@ import '../profile/data/business_license.dart';
 import '../profile/data/company_logo.dart';
 import '../profile/widgets/avatar_preview_page.dart';
 import 'data/enterprise_register_api.dart';
+
+typedef RegisterSubmit = Future<void> Function(
+  Map<String, Object?> body,
+  CompanyLogo? license,
+);
 
 /// 企业端自助入驻：公告/协议 → 企业信息 → 资质材料 → 经办人账号。
 class EnterpriseRegisterPage extends StatefulWidget {
@@ -22,7 +25,6 @@ class EnterpriseRegisterPage extends StatefulWidget {
     this.loadCaptcha,
     this.pickLicense,
     this.captureLicense,
-    this.uploadLicense,
     this.submit,
   });
 
@@ -30,8 +32,7 @@ class EnterpriseRegisterPage extends StatefulWidget {
   final Future<RegisterCaptcha> Function()? loadCaptcha;
   final Future<CompanyLogo?> Function()? pickLicense;
   final Future<CompanyLogo?> Function()? captureLicense;
-  final Future<String> Function(CompanyLogo image)? uploadLicense;
-  final Future<void> Function(Map<String, Object?> body)? submit;
+  final RegisterSubmit? submit;
 
   @override
   State<EnterpriseRegisterPage> createState() => _EnterpriseRegisterPageState();
@@ -64,9 +65,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
   var _agreementLeft = _agreementSeconds;
   var _industry = '';
   var _companySize = '';
-  String? _licensePath;
-  Uint8List? _licenseBytes;
-  var _uploading = false;
+  CompanyLogo? _license;
   var _submitting = false;
   var _obscurePassword = true;
   var _obscureConfirm = true;
@@ -226,7 +225,6 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
   }
 
   Future<void> _chooseLicense() async {
-    if (_uploading) return;
     final source = await showModalBottomSheet<AvatarPickSource>(
       context: context,
       useSafeArea: false,
@@ -248,31 +246,16 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
           ? await (widget.captureLicense ?? captureBusinessLicense)()
           : await (widget.pickLicense ?? pickBusinessLicense)();
       if (image == null || !mounted) return;
-      setState(() {
-        _licenseBytes = image.bytes;
-        _uploading = true;
-        _licensePath = null;
-      });
-      final path = await (widget.uploadLicense ?? _api.uploadLicense)(image);
-      if (!mounted) return;
-      setState(() => _licensePath = path);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(compactSnackBar('营业执照已上传'));
+      setState(() => _license = image);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _licensePath = null);
-      showCompactError(context, _messageFor(error, fallback: '营业执照上传失败，请重试'));
-    } finally {
-      if (mounted) setState(() => _uploading = false);
+      showCompactError(context, _messageFor(error, fallback: '营业执照选择失败，请重试'));
     }
   }
 
   void _showLicensePreview() {
-    final bytes = _licenseBytes;
-    final path = _licensePath;
-    final url = resolveResourceUrl(path, apiBaseUrl: AppConfig.apiBaseUrl);
-    if (bytes == null && url == null) return;
+    final bytes = _license?.bytes;
+    if (bytes == null) return;
     showDialog<void>(
       context: context,
       barrierColor: Colors.black,
@@ -287,16 +270,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
                   minScale: 1,
                   maxScale: 4,
                   child: Center(
-                    child: bytes != null
-                        ? Image.memory(bytes, fit: BoxFit.contain)
-                        : Image.network(
-                            url!,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Text(
-                              '图片加载失败',
-                              style: TextStyle(color: Colors.white70),
-                            ),
-                          ),
+                    child: Image.memory(bytes, fit: BoxFit.contain),
                   ),
                 ),
               ),
@@ -350,6 +324,11 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
   Future<void> _submit() async {
     if (_submitting) return;
     if (!_accountForm.currentState!.validate()) return;
+    final license = _license;
+    if (license == null) {
+      showCompactError(context, '请上传营业执照');
+      return;
+    }
     if (_captchaLoading || _captchaError != null) {
       showCompactError(context, '请先完成图形验证码');
       return;
@@ -363,7 +342,6 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
         'city': _city.text.trim(),
         'companySize': _companySize,
         'address': _address.text.trim(),
-        'licenseUrl': _licensePath,
         'contactName': _contactName.text.trim(),
         'phone': _phone.text.trim(),
         'email': _email.text.trim(),
@@ -373,7 +351,12 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
         if (_captchaEnabled) 'code': _captcha.text.trim(),
         if (_captchaEnabled) 'uuid': _captchaUuid,
       };
-      await (widget.submit ?? _api.submit)(body);
+      final submit = widget.submit;
+      if (submit != null) {
+        await submit(body, license);
+      } else {
+        await _api.submit(body, license);
+      }
       if (!mounted) return;
       await _showSuccess();
     } catch (error) {
@@ -431,7 +414,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
     return switch (_step) {
       0 => _agreementLeft <= 0,
       1 => true,
-      2 => !_uploading && _licensePath != null,
+      2 => _license != null,
       3 => !_submitting && !_captchaLoading && _captchaError == null,
       _ => false,
     };
@@ -440,7 +423,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
   String get _buttonLabel => switch (_step) {
     0 => _agreementLeft > 0 ? '请阅读 $_agreementLeft s' : '同意并继续',
     1 => '下一步',
-    2 => _uploading ? '资质上传中…' : '下一步',
+    2 => '下一步',
     3 => _submitting ? '提交中…' : '提交入驻申请',
     _ => '下一步',
   };
@@ -454,7 +437,7 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
         _nextCompany();
         break;
       case 2:
-        if (_licensePath != null) _goToStep(3);
+        if (_license != null) _goToStep(3);
         break;
       case 3:
         unawaited(_submit());
@@ -693,18 +676,13 @@ class _EnterpriseRegisterPageState extends State<EnterpriseRegisterPage> {
       ),
       const SizedBox(height: 6),
       const Text(
-        '营业执照为必传材料，仅用于平台资质审核。',
+        '营业执照为必传材料，将在最后提交时统一上传，仅用于平台资质审核。',
         style: TextStyle(color: AppColors.homeMuted, fontSize: 13, height: 1.6),
       ),
       const SizedBox(height: 16),
       _LicenseCard(
-        uploading: _uploading,
-        hasImage: _licenseBytes != null || _licensePath != null,
-        imageBytes: _licenseBytes,
-        imageUrl: resolveResourceUrl(
-          _licensePath,
-          apiBaseUrl: AppConfig.apiBaseUrl,
-        ),
+        hasImage: _license != null,
+        imageBytes: _license?.bytes,
         onChoose: _chooseLicense,
         onPreview: _showLicensePreview,
       ),
@@ -1272,18 +1250,14 @@ class _TipCard extends StatelessWidget {
 
 class _LicenseCard extends StatelessWidget {
   const _LicenseCard({
-    required this.uploading,
     required this.hasImage,
     required this.imageBytes,
-    required this.imageUrl,
     required this.onChoose,
     required this.onPreview,
   });
 
-  final bool uploading;
   final bool hasImage;
   final Uint8List? imageBytes;
-  final String? imageUrl;
   final VoidCallback onChoose;
   final VoidCallback onPreview;
 
@@ -1307,63 +1281,33 @@ class _LicenseCard extends StatelessWidget {
             children: [
               GestureDetector(
                 key: const Key('register-license-preview'),
-                onTap: uploading ? null : onPreview,
+                onTap: onPreview,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
                     width: double.infinity,
                     height: 220,
                     color: AppColors.fieldBackground,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (imageBytes != null)
-                          Image.memory(imageBytes!, fit: BoxFit.contain)
-                        else if (imageUrl != null)
-                          Image.network(
-                            imageUrl!,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Center(
-                              child: Text(
-                                '图片加载失败，请重新上传',
-                                style: TextStyle(
-                                  color: AppColors.homeMuted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          const Center(
+                    child: imageBytes != null
+                        ? Image.memory(imageBytes!, fit: BoxFit.contain)
+                        : const Center(
                             child: Text(
-                              '图片加载失败，请重新上传',
+                              '图片加载失败，请重新选择',
                               style: TextStyle(
                                 color: AppColors.homeMuted,
                                 fontSize: 12,
                               ),
                             ),
                           ),
-                        if (uploading)
-                          Container(
-                            color: Colors.black.withValues(alpha: .35),
-                            child: const Center(
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
               TextButton.icon(
                 key: const Key('register-license-change'),
-                onPressed: uploading ? null : onChoose,
+                onPressed: onChoose,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(uploading ? '上传中…' : '重新上传营业执照'),
+                label: const Text('重新选择营业执照'),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.interactive,
                 ),
@@ -1405,12 +1349,12 @@ class _LicenseCard extends StatelessWidget {
                 height: 44,
                 child: FilledButton.icon(
                   key: const Key('register-license-upload'),
-                  onPressed: uploading ? null : onChoose,
+                  onPressed: onChoose,
                   icon: const Icon(
                     Icons.add_photo_alternate_outlined,
                     size: 19,
                   ),
-                  label: Text(uploading ? '上传中…' : '拍照或从相册选择'),
+                  label: const Text('拍照或从相册选择'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.interactive,
                     shape: RoundedRectangleBorder(

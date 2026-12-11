@@ -62,6 +62,12 @@ public interface IEnterpriseJobService
      */
     public Map<String, Object> workflow(Long userId, Long posId);
 
+    /** 岗位综合分阶段权重：AI初筛 + 当前流程可评分阶段。 */
+    public Map<String, Object> scoreWeights(Long userId, Long posId);
+
+    /** 保存岗位综合分阶段权重；必须覆盖当前全部评分阶段且合计100%。 */
+    public Map<String, Object> saveScoreWeights(Long userId, Long posId, Map<String, Object> body);
+
     /**
      * 保存岗位流程配置（无模板则创建，有则版本+1 重建阶段）
      */

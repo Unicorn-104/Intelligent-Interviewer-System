@@ -23,7 +23,7 @@ import 'widgets/job_workflow_timeline.dart';
 /// 岗位详情页蓝白背景底色。
 const jobDetailBackground = AppColors.publishBackground;
 
-enum _JobDetailAction { interviews, preview, delete, interested }
+enum _JobDetailAction { edit, interviews, preview, delete, interested }
 
 /// 岗位操作菜单的白色气泡形状：顶部右侧的小三角指向 AppBar 加号。
 class _JobActionMenuShape extends ShapeBorder {
@@ -448,12 +448,7 @@ class _JobDetailPageState extends State<JobDetailPage>
     if (raw is! List) return false;
     return raw.any((stage) {
       if (stage is! Map) return false;
-      final type = int.tryParse('${stage['type']}');
-      final skipped =
-          stage['skip'] == true ||
-          '${stage['skip']}' == '1' ||
-          '${stage['skip']}' == 'true';
-      return type == 1 && !skipped;
+      return int.tryParse('${stage['type']}') == 1;
     });
   }
 
@@ -487,7 +482,7 @@ class _JobDetailPageState extends State<JobDetailPage>
     return null;
   }
 
-  /// 在线笔试阶段配置的通过阈值百分比；旧流程未配置时按 70% 兼容。
+  /// 在线笔试阶段配置的通过比例；旧流程未配置时按 70% 兼容。
   int? get _examPassPercent {
     final data = _workflow.data;
     if (data == null) return null;
@@ -554,51 +549,22 @@ class _JobDetailPageState extends State<JobDetailPage>
                 .toList()
           : const <Map>[];
       if (examStages.isEmpty) return true;
-      final required = examStages.any(
-        (stage) =>
-            stage['required'] == true ||
-            '${stage['required']}' == '1' ||
-            '${stage['required']}' == 'true',
-      );
-      if (required) {
-        if (mounted) {
-          await showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('暂不能邀请面试'),
-              content: const Text('该岗位的笔试阶段为必选流程，请先发起笔试并等待求职者完成。'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('知道了'),
-                ),
-              ],
-            ),
-          );
-        }
-        return false;
-      }
-      if (!mounted) return false;
-      return await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('确认跳过笔试'),
-              content: Text(
-                '求职者“${candidate['name'] ?? '未填写姓名'}”尚未完成笔试，是否跳过笔试并继续邀请面试？',
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('暂不能邀请面试'),
+            content: const Text('该岗位设置了笔试阶段，请先发起笔试并等待求职者完成。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('知道了'),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('跳过并邀请'),
-                ),
-              ],
-            ),
-          ) ??
-          false;
+            ],
+          ),
+        );
+      }
+      return false;
     } on ApiException catch (error) {
       if (mounted) {
         showCompactError(context, _conciseErrorMessage(error));
@@ -763,6 +729,8 @@ class _JobDetailPageState extends State<JobDetailPage>
 
   void _handleAction(_JobDetailAction action) {
     switch (action) {
+      case _JobDetailAction.edit:
+        _editJob();
       case _JobDetailAction.interviews:
         _openInterviews();
       case _JobDetailAction.preview:
@@ -817,6 +785,13 @@ class _JobDetailPageState extends State<JobDetailPage>
             tooltip: '岗位操作',
             onSelected: _handleAction,
             itemBuilder: (context) => [
+              if (!_editingJob && !_savingWorkflow && !_editingWorkflow)
+                _actionMenuItem(
+                  key: const Key('job-edit-entry'),
+                  value: _JobDetailAction.edit,
+                  icon: Icons.edit_outlined,
+                  label: '编辑岗位信息',
+                ),
               _actionMenuItem(
                 key: const Key('job-interviews-entry'),
                 value: _JobDetailAction.interviews,
@@ -876,9 +851,6 @@ class _JobDetailPageState extends State<JobDetailPage>
               profile: _profile,
               onReload: _loadDetail,
               onReloadProfile: _loadProfile,
-              onEdit: _editingJob || _savingWorkflow || _editingWorkflow
-                  ? null
-                  : _editJob,
               workflowTimeline: JobWorkflowTimeline(
                 state: _workflow,
                 onReload: _loadWorkflow,
@@ -894,6 +866,7 @@ class _JobDetailPageState extends State<JobDetailPage>
             child: JobCandidatesTab(
               detail: _detail,
               scores: _scores,
+              scoreSource: widget.source,
               loadResume: widget.source.loadCandidateResume,
               actionsSource: widget.source.candidateActionsSource,
               workflowRevision: _workflow.request,

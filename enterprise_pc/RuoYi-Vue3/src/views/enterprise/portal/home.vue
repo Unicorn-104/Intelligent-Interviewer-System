@@ -63,7 +63,7 @@
     <section class="section workflow">
       <div class="section-head">
         <h2>企业入驻流程</h2>
-        <p>四步完成入驻，审核通过后即可进入企业招聘中心。</p>
+        <p>四步完成入驻，支持新建企业或加入已有企业，审核通过后进入企业招聘中心。</p>
       </div>
       <div class="steps">
         <div v-for="(step, i) in steps" :key="step.title" class="step">
@@ -103,8 +103,8 @@ const features = [
 ]
 
 const steps = [
-  { title: '提交企业注册', desc: '填写企业名称、联系人与登录账号，提交入驻申请。' },
-  { title: '平台审核', desc: '平台核验企业信息，审核通过后绑定企业账号。' },
+  { title: '提交入驻申请', desc: '新建企业填写企业资质；已有企业搜索并选择企业、加入角色。' },
+  { title: '资质或成员审核', desc: '新建企业由平台核验；加入申请由企业管理员或平台管理员审核。' },
   { title: '配置招聘流程', desc: '创建部门与成员，配置岗位流程、消息模板与面试集成。' },
   { title: '开始招聘', desc: '发布岗位、筛选简历、安排面试与笔试，推进候选人至 Offer。' }
 ]

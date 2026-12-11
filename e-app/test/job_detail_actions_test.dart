@@ -6,14 +6,24 @@ import 'package:enterprise_recruiter/theme/app_theme.dart';
 import 'support/job_detail_fixture.dart';
 
 /// 岗位详情动作区：预览打开求职者视角页面，删除经确认后调用接口并返回列表。
-Future<void> pumpDetail(WidgetTester tester, DetailFakeSource source) async {
-  tester.view.physicalSize = const Size(430, 1000);
+Future<void> pumpDetail(
+  WidgetTester tester,
+  DetailFakeSource source, {
+  Size size = const Size(430, 1000),
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: Center(
           child: Builder(
@@ -105,6 +115,43 @@ void main() {
     expect(find.byType(JobDetailPage), findsOneWidget);
     expect(find.textContaining('删除失败'), findsOneWidget);
     expect(source.deletedJobs, isEmpty);
+  });
+
+  testWidgets('360dp 手机资料卡统计项保持两列两行', (tester) async {
+    final source = DetailFakeSource();
+    await pumpDetail(
+      tester,
+      source,
+      size: const Size(360, 900),
+      textScale: 1.3,
+    );
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('job-basic-scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('job-basic-published')),
+      300,
+      scrollable: scrollable,
+      maxScrolls: 20,
+    );
+    await tester.pumpAndSettle();
+    final published = tester.getRect(
+      find.byKey(const Key('job-basic-published')),
+    );
+    final applicants = tester.getRect(
+      find.byKey(const Key('job-basic-applicants')),
+    );
+    final views = tester.getRect(find.byKey(const Key('job-basic-views')));
+    final interested = tester.getRect(
+      find.byKey(const Key('job-basic-interested')),
+    );
+    expect(applicants.top, closeTo(published.top, 0.5));
+    expect(views.top, greaterThan(published.bottom));
+    expect(interested.top, closeTo(views.top, 0.5));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('基础信息资料卡高亮发布日期与投递人数', (tester) async {

@@ -46,6 +46,12 @@ class JobDetailDataSource {
 
   Future<void> saveWorkflow(int id, Map<String, Object?> body) =>
       jobs.saveJobWorkflow(id, body);
+  Future<Map<String, dynamic>> loadScoreWeights(int id) =>
+      jobs.getJobScoreWeights(id);
+  Future<Map<String, dynamic>> saveScoreWeights(
+    int id,
+    List<Map<String, Object?>> items,
+  ) => jobs.saveJobScoreWeights(id, items);
   Future<void> deleteJob(int id) => jobs.deleteJob(id);
   Future<Map<String, dynamic>> loadCandidatePreview(int id) =>
       jobs.getCandidateJobPreview(id);

@@ -1,7 +1,11 @@
 package com.ruoyi.web.controller.system;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,6 +33,8 @@ import com.ruoyi.system.service.storage.PublicUploadStorage;
 @RestController
 public class SysRegisterController extends BaseController
 {
+    private static final Logger log = LoggerFactory.getLogger(SysRegisterController.class);
+
     @Autowired
     private SysRegisterService registerService;
 
@@ -56,7 +62,8 @@ public class SysRegisterController extends BaseController
     }
 
     /**
-     * 企业入驻资质上传：注册前匿名上传营业执照，仅允许 5MB 内图片。
+     * 企业入驻资质上传：仅兼容旧版 App；新 E-App 改为在最终提交接口一并上传，
+     * 避免中途取消或注册失败留下孤立图片。
      */
     @Anonymous
     @PostMapping("/register/enterprise/upload")
@@ -75,6 +82,7 @@ public class SysRegisterController extends BaseController
         }
         catch (Exception e)
         {
+            log.error("企业营业执照上传失败", e);
             return error(e instanceof ServiceException ? e.getMessage() : "营业执照上传失败，请稍后重试");
         }
     }
@@ -118,5 +126,36 @@ public class SysRegisterController extends BaseController
     public AjaxResult enterpriseJoinRoles(@PathVariable Long companyId)
     {
         return success(enterpriseRegisterService.listJoinRoles(companyId));
+    }
+
+    /**
+     * E-App 最终提交：表单与营业执照一次上传，图片在事务内落对象存储；
+     * 事务回滚时自动清理，避免中途取消或校验失败留下孤立图片。
+     */
+    @Anonymous
+    @PostMapping(value = "/register/enterprise/apply", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AjaxResult registerEnterpriseWithLicense(@RequestParam("file") MultipartFile file,
+            @RequestParam Map<String, String> form)
+    {
+        Map<String, Object> body = new LinkedHashMap<>(form);
+        validateCaptcha(body);
+        enterpriseRegisterService.register(body, file);
+        return success("注册成功，请等待平台审核");
+    }
+
+    private void validateCaptcha(Map<String, Object> body)
+    {
+        if (!configService.selectCaptchaEnabled())
+        {
+            return;
+        }
+        Object code = body.get("code");
+        Object uuid = body.get("uuid");
+        if (code == null || StringUtils.isEmpty(code.toString()))
+        {
+            throw new ServiceException("请输入验证码");
+        }
+        registerService.validateCaptcha(String.valueOf(body.getOrDefault("username", "")), code.toString(),
+                uuid == null ? null : uuid.toString());
     }
 }
