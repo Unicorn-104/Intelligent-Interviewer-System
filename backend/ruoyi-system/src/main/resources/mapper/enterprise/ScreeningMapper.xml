@@ -164,12 +164,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectStageExamScores" resultType="java.util.LinkedHashMap">
-        select candidateId, stageId, scoreRate, recordId
+        select candidateId, stageId, scoreRate, score, paperScore, recordId
         from (
             select er.erc_candidate_id as candidateId, es.esd_stage_id as stageId,
                    case when p.epa_total_score > 0
                         then round(er.erc_total_score / p.epa_total_score * 100, 1)
                         else null end as scoreRate,
+                   er.erc_total_score as score,
+                   p.epa_total_score as paperScore,
                    er.erc_id as recordId,
                    row_number() over (partition by er.erc_candidate_id, es.esd_stage_id
                                       order by er.erc_submit_at desc, er.erc_id desc) as rn

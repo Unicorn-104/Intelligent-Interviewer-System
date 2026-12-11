@@ -156,7 +156,7 @@ void main() {
     }
   });
 
-  test('通过阈值按试卷总分百分比折算', () {
+  test('通过比例按试卷总分折算', () {
     expect(examPassThresholdScore(100, 70), 70);
     expect(examPassThresholdScore(94, 70), closeTo(65.8, 0.001));
     expect(examPassThresholdScore(30, 100), 30);
@@ -164,7 +164,7 @@ void main() {
     expect(examPassThresholdScore(100, 0), 1);
   });
 
-  testWidgets('展示流程配置的通过阈值百分比及折算合格线', (tester) async {
+  testWidgets('展示流程配置的通过比例及折算合格线', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -200,7 +200,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('通过阈值 70%'), findsOneWidget);
+    expect(find.text('通过比例 70%'), findsOneWidget);
     expect(find.textContaining('合格线 ≥ 65.8 分'), findsOneWidget);
   });
 }

@@ -16,6 +16,8 @@ Map<String, dynamic> _stage({
   required String categoryLabel,
   required int? stageId,
   double? score,
+  double? rawScore,
+  double? scoreMax,
   required double passScore,
   required String status,
   bool completed = true,
@@ -31,15 +33,20 @@ Map<String, dynamic> _stage({
       ? 2
       : 0,
   'score': score,
+  'rawScore': rawScore,
+  'scoreMax': scoreMax,
   'passScore': passScore,
   'completed': completed,
   'passed': status == 'PASSED',
   'status': status,
 };
 
-Map<String, dynamic> _progressResult() => {
+Map<String, dynamic> _progressResult({bool eliminated = false}) => {
   'resultId': 11,
   'aiScore': 82,
+  'examRecordId': 88,
+  'examScore': 88,
+  'examPaperScore': 100,
   'scoreProgress': {
     'ai': _stage(
       key: 'ai',
@@ -69,6 +76,8 @@ Map<String, dynamic> _progressResult() => {
         categoryLabel: '笔试',
         stageId: 11,
         score: 88,
+        rawScore: 44,
+        scoreMax: 50,
         passScore: 60,
         status: 'PASSED',
       ),
@@ -111,6 +120,8 @@ Map<String, dynamic> _progressResult() => {
         categoryLabel: '笔试',
         stageId: 11,
         score: 88,
+        rawScore: 44,
+        scoreMax: 50,
         passScore: 60,
         status: 'PASSED',
       ),
@@ -194,8 +205,8 @@ Map<String, dynamic> _progressResult() => {
       status: 'PENDING',
       completed: false,
     ),
-    'eliminated': false,
-    'eliminatedStage': '',
+    'eliminated': eliminated,
+    'eliminatedStage': eliminated ? 'AI技术面试' : '',
     'passedCount': 4,
     'totalStages': 5,
     'currentScore': 89,
@@ -218,6 +229,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'ai',
         'categoryLabel': 'AI 评分',
         'passScore': 30,
+        'defaultPassScore': 30,
         'stageId': null,
       },
       {
@@ -226,6 +238,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'exam',
         'categoryLabel': '笔试',
         'passScore': 60,
+        'defaultPassScore': 70,
         'stageId': 11,
       },
       {
@@ -234,6 +247,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'exam',
         'categoryLabel': '笔试',
         'passScore': 60,
+        'defaultPassScore': 70,
         'stageId': 12,
       },
       {
@@ -242,6 +256,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'interview',
         'categoryLabel': '面试',
         'passScore': 60,
+        'defaultPassScore': 65,
         'stageId': 13,
       },
       {
@@ -250,6 +265,7 @@ class _PassScoreSource extends JobDetailDataSource {
         'category': 'interview',
         'categoryLabel': '面试',
         'passScore': 60,
+        'defaultPassScore': 65,
         'stageId': 14,
       },
     ],
@@ -263,6 +279,20 @@ class _PassScoreSource extends JobDetailDataSource {
     saves++;
     saved = items;
     return {'items': items};
+  }
+}
+
+class _LegacyPassScoreSource extends _PassScoreSource {
+  @override
+  Future<Map<String, dynamic>> loadScoreWeights(int id) async {
+    final data = await super.loadScoreWeights(id);
+    final items = (data['items'] as List)
+        .map(
+          (row) =>
+              Map<String, dynamic>.from(row as Map)..remove('defaultPassScore'),
+        )
+        .toList();
+    return {...data, 'items': items};
   }
 }
 
@@ -294,7 +324,26 @@ void main() {
     expect(progress.eliminated, isFalse);
   });
 
-  testWidgets('求职者卡片展示当前阶段得分、通过状态与阶段构成', (tester) async {
+  test('笔试阶段行保留卷面原始分与满分，节点优先展示原始分', () {
+    final row = JobStageScoreRow.fromJson({
+      'key': 'stage:11',
+      'name': '在线笔试（一）',
+      'category': 'exam',
+      'categoryLabel': '笔试',
+      'stageId': 11,
+      'score': 88,
+      'rawScore': 44,
+      'scoreMax': 50,
+      'passScore': 60,
+      'status': 'PASSED',
+    });
+    expect(row.score, 88);
+    expect(row.rawScore, 44);
+    expect(row.scoreMax, 50);
+    expect(row.displayScore, 44);
+  });
+
+  testWidgets('求职者卡片展示当前阶段得分、通过状态与阶段节点', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -315,33 +364,92 @@ void main() {
 
     final card = find.byKey(const ValueKey('job-candidate-11'));
     expect(
-      find.descendant(of: card, matching: find.text('89')),
-      findsWidgets,
+      find.descendant(of: card, matching: find.text('89.0')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('job-candidate-exam-score-11')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('查看评分报告')),
+      findsNothing,
     );
     expect(
       find.descendant(of: card, matching: find.text('4/5 阶段通过')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
-      find.descendant(of: card, matching: find.text('86')),
-      findsOneWidget,
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('job-score-panel-11')),
+      ),
+      findsNothing,
     );
     expect(
-      find.descendant(of: card, matching: find.text('2次')),
-      findsOneWidget,
+      find.descendant(of: card, matching: find.text('阶段通过情况')),
+      findsNothing,
     );
     expect(
-      find.descendant(of: card, matching: find.text('1/2次')),
-      findsOneWidget,
+      find.descendant(of: card, matching: find.text('各阶段独立判定，达到通过比例进入下一阶段')),
+      findsNothing,
     );
 
-    await tester.tap(find.byKey(const ValueKey('job-score-panel-11')));
+    await tester.tap(find.byKey(const ValueKey('job-composite-ring-11')));
     await tester.pumpAndSettle();
     expect(find.text('阶段通过情况'), findsWidgets);
-    expect(find.text('每个阶段满分 100 分，达到通过分进入下一阶段，未达到自动淘汰。'), findsOneWidget);
+    expect(
+      find.text('这里展示的是通过比例；笔试通过分按试卷总分 × 比例折算，达到后进入下一阶段，未达到自动淘汰。'),
+      findsOneWidget,
+    );
     expect(find.text('HR综合面试'), findsWidgets);
     await tester.tap(find.byKey(const Key('score-breakdown-ok')));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('已淘汰候选人主按钮置灰并显示已淘汰', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: JobDetailPage(
+          job: const {'posId': 1},
+          initialTab: 1,
+          source: DetailFakeSource(
+            scoreResult: [_progressResult(eliminated: true)],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('job-candidate-11-invite'));
+    expect(button, findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(
+      find.descendant(of: button, matching: find.text('已淘汰')),
+      findsOneWidget,
+    );
+    final card = find.byKey(const ValueKey('job-candidate-11'));
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('job-stage-status-11')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('已淘汰')),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets('阶段成绩卡在320dp双倍字号下不溢出', (tester) async {
@@ -368,10 +476,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('job-score-panel-11')), findsOneWidget);
+    expect(find.byKey(const ValueKey('job-score-panel-11')), findsNothing);
+    expect(find.byKey(const ValueKey('job-composite-ring-11')), findsOneWidget);
   });
 
-  testWidgets('通过分页按阶段分组，各项独立可保存', (tester) async {
+  testWidgets('通过分页按阶段分组，恢复企业默认比例后保存', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -385,11 +494,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('通过分设置'), findsOneWidget);
-    expect(find.text('各阶段独立通过分'), findsOneWidget);
-    expect(find.text('当前流程共 5 个判定项'), findsOneWidget);
+    expect(find.text('各阶段独立通过比例'), findsOneWidget);
+    expect(find.text('当前流程共 5 个判定项，均按百分比判定'), findsOneWidget);
     expect(find.text('AI 初筛'), findsOneWidget);
     expect(find.text('HR综合面试'), findsOneWidget);
-    expect(find.text('60 分'), findsWidgets);
+    expect(find.text('60%'), findsWidgets);
 
     tester
         .widget<Slider>(
@@ -397,7 +506,7 @@ void main() {
         )
         .onChanged!(80);
     await tester.pump();
-    expect(find.text('80 分'), findsOneWidget);
+    expect(find.text('80%'), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('score-weight-save')))
@@ -407,15 +516,40 @@ void main() {
 
     await tester.tap(find.byKey(const Key('score-weight-default')));
     await tester.pump();
-    expect(find.text('60 分'), findsWidgets);
+    expect(find.text('65%'), findsNWidgets(2));
+    expect(find.text('70%'), findsNWidgets(2));
+    expect(find.text('60%'), findsNothing);
     await tester.tap(find.byKey(const Key('score-weight-save')));
     await tester.pumpAndSettle();
     expect(source.saves, 1);
     expect(source.saved.length, 5);
     expect(
       source.saved.firstWhere((item) => item['key'] == 'stage:14')['passScore'],
-      60,
+      65,
     );
+  });
+
+  testWidgets('旧后端缺少默认字段时恢复默认保持当前比例', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: JobScoreWeightPage(
+          positionId: 1,
+          source: _LegacyPassScoreSource(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('60%'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('score-weight-default')));
+    await tester.pump();
+    expect(find.text('60%'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('旧后端缺少通过分接口时给出可执行的版本提示', (tester) async {

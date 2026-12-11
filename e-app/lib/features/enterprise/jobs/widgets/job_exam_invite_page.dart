@@ -44,7 +44,7 @@ class JobExamInvitePage extends StatefulWidget {
   final int examStageId;
   final int? initialCandidateId;
 
-  /// 招聘流程中在线笔试阶段配置的通过阈值百分比。
+  /// 招聘流程中在线笔试阶段配置的通过比例。
   final int examPassPercent;
 
   /// 测试或复用场景可注入试卷加载逻辑；为空时请求真实接口。
@@ -229,11 +229,14 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
           ? listExamSchedules(positionId: widget.positionId)
           : loader());
       if (!mounted) return;
-      final active = rows.where((row) {
-        final status = int.tryParse('${row['status']}');
-        final stageId = int.tryParse('${row['stageId']}');
-        return (status == 0 || status == 1) && stageId == widget.examStageId;
-      }).toList(growable: false);
+      final active = rows
+          .where((row) {
+            final status = int.tryParse('${row['status']}');
+            final stageId = int.tryParse('${row['stageId']}');
+            return (status == 0 || status == 1) &&
+                stageId == widget.examStageId;
+          })
+          .toList(growable: false);
       setState(() => _schedules = active);
     } catch (_) {
       // 场次列表加载失败不阻断新建场次，提交时仍由后端校验。
@@ -303,7 +306,9 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
     final passThreshold = _paperPassScore(paper);
     setState(() => _submitting = true);
     try {
-      final scheduleId = _scheduleId ?? await createExamSchedule(
+      final scheduleId =
+          _scheduleId ??
+          await createExamSchedule(
             positionId: widget.positionId,
             paperId: _paperId!,
             stageId: widget.examStageId,
@@ -491,7 +496,7 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
               _InfoPill(
                 key: const Key('job-exam-pass-percent'),
                 icon: Icons.verified_outlined,
-                text: '通过阈值 $_passPercent%',
+                text: '通过比例 $_passPercent%',
               ),
             ],
           ),
@@ -525,7 +530,10 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
             ),
           ],
           const SizedBox(height: 14),
-          if (_scheduleId == null) _startTimeField() else _selectedScheduleHint(),
+          if (_scheduleId == null)
+            _startTimeField()
+          else
+            _selectedScheduleHint(),
           const SizedBox(height: 8),
           const Text(
             '笔试链接在开始后 24 小时内有效',
@@ -650,7 +658,11 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
         Expanded(
           child: Text(
             '已选择进行中的笔试场次，新增候选人将沿用该场次的时间和规则。',
-            style: TextStyle(color: AppColors.bodySoft, fontSize: 12, height: 1.4),
+            style: TextStyle(
+              color: AppColors.bodySoft,
+              fontSize: 12,
+              height: 1.4,
+            ),
           ),
         ),
       ],
@@ -743,8 +755,7 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
         TextField(
           key: const Key('job-exam-search'),
           controller: _searchController,
-          onTapOutside: (_) =>
-              FocusManager.instance.primaryFocus?.unfocus(),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           textInputAction: TextInputAction.search,
           onChanged: (value) => setState(() => _query = value),
           decoration: InputDecoration(
@@ -1124,8 +1135,8 @@ class _JobExamInvitePageState extends State<JobExamInvitePage> {
                         color: Colors.white,
                       ),
                     )
-              : Text(
-                  _scheduleId == null ? '发送笔试链接' : '加入并发送',
+                  : Text(
+                      _scheduleId == null ? '发送笔试链接' : '加入并发送',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
             ),

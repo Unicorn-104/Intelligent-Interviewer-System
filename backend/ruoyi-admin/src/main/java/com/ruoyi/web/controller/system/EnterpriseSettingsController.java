@@ -218,6 +218,18 @@ public class EnterpriseSettingsController extends BaseController
         return success(settingsService.updateExamAnalysisSettings(companyId, force, mode));
     }
 
+    @GetMapping("/pass-defaults")
+    public AjaxResult passScoreDefaults()
+    {
+        return success(settingsService.passScoreDefaults(companyId()));
+    }
+
+    @PutMapping("/pass-defaults")
+    public AjaxResult savePassScoreDefaults(@RequestBody Map<String, Object> body)
+    {
+        return success(settingsService.updatePassScoreDefaults(companyId(), body));
+    }
+
     private String str(Map<String, Object> body, String key)
     {
         Object v = body.get(key);

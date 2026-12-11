@@ -8,7 +8,6 @@ import 'widgets/talent_candidate_actions.dart';
 import 'widgets/talent_interview_section.dart';
 import 'widgets/talent_manual_score_section.dart';
 import 'widgets/talent_match_analysis_section.dart';
-import 'widgets/talent_recommendation_section.dart';
 import 'widgets/talent_resume_section.dart';
 import 'widgets/talent_status_badge.dart';
 
@@ -292,7 +291,9 @@ class _TalentDetailPageState extends State<TalentDetailPage> {
                   fileName: displayName,
                   loader: applicationId == null
                       ? null
-                      : () => widget.source.loadApplicationPdfBytes(applicationId),
+                      : () => widget.source.loadApplicationPdfBytes(
+                          applicationId,
+                        ),
                 ),
               ),
             );
@@ -304,8 +305,7 @@ class _TalentDetailPageState extends State<TalentDetailPage> {
     }
 
     // 态 2/3：无可读取 PDF，统一置灰、不可点击；文案区分历史快照缺失与求职者未上传
-    final String unavailableLabel =
-        sourceHasFile ? '简历附件暂不可用' : '未提供简历附件';
+    final String unavailableLabel = sourceHasFile ? '简历附件暂不可用' : '未提供简历附件';
     return Padding(
       padding: const EdgeInsets.only(left: 8),
       child: OutlinedButton.icon(
@@ -366,44 +366,6 @@ class _TalentDetailPageState extends State<TalentDetailPage> {
         children: [
           _basic(context),
           TalentResumeSection(state: _resume, onRetry: _loadResume),
-          TalentSectionFrame(
-            key: const Key('talent-ai-analysis-card'),
-            title: 'AI分析结果',
-            ai: true,
-            onRetry: _loadAll,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TalentMatchAnalysisSection(
-                  detail: _detail,
-                  match: _match,
-                  fallbackReport: _report,
-                  job: widget.jobContext,
-                  onDetailRetry: widget.jobContext == null
-                      ? _loadReport
-                      : _loadDetail,
-                  onMatchRetry: _loadMatch,
-                  embedded: true,
-                ),
-                const Divider(
-                  height: 24,
-                  thickness: 1,
-                  color: AppColors.hairline,
-                ),
-                TalentRecommendationSection(
-                  state: widget.jobContext == null
-                      ? _report
-                      : TalentSectionState<Map<String, dynamic>>(
-                          data: _match.data?.result,
-                          error: _match.error,
-                          loading: _match.loading,
-                        ),
-                  onRetry: widget.jobContext == null ? _loadReport : _loadMatch,
-                  embedded: true,
-                ),
-              ],
-            ),
-          ),
           TalentManualScoreSection(
             result: widget.jobContext == null
                 ? _report.data

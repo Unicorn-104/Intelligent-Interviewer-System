@@ -215,20 +215,31 @@ public class JobStageDecisionService
     public Map<String, Object> buildProgress(List<JobPassScoreSupport.Item> items, Integer appStatus,
             Double aiScore, Map<Long, Double> examScores, Map<Long, Double> interviewScores)
     {
+        return buildProgress(items, appStatus, aiScore, examScores, interviewScores, Map.of(), Map.of());
+    }
+
+    public Map<String, Object> buildProgress(List<JobPassScoreSupport.Item> items, Integer appStatus,
+            Double aiScore, Map<Long, Double> examScores, Map<Long, Double> interviewScores,
+            Map<Long, Double> examRawScores, Map<Long, Double> examMaxScores)
+    {
         List<Map<String, Object>> rows = new ArrayList<>();
         JobPassScoreSupport.Item aiItem = items.stream()
                 .filter(item -> JobPassScoreSupport.AI_KEY.equals(item.key)).findFirst().orElse(null);
         int aiPass = aiItem == null ? JobPassScoreSupport.DEFAULT_AI_PASS : aiItem.passScore;
         Map<String, Object> aiRow = row(JobPassScoreSupport.AI_KEY, null, "AI初筛", "ai", "AI评分", 0,
-                aiScore, aiPass);
+                aiScore, aiPass, aiScore, aiScore == null ? null : 100.0);
         rows.add(aiRow);
         for (JobPassScoreSupport.Item item : items)
         {
             if (JobPassScoreSupport.AI_KEY.equals(item.key)) continue;
-            Double score = "exam".equals(item.category) || "practice".equals(item.category)
-                    ? examScores.get(item.stageId) : interviewScores.get(item.stageId);
+            boolean examLike = "exam".equals(item.category) || "practice".equals(item.category);
+            Double score = examLike ? examScores.get(item.stageId) : interviewScores.get(item.stageId);
+            Double rawScore = examLike ? examRawScores.get(item.stageId) : score;
+            Double scoreMax = examLike ? examMaxScores.get(item.stageId)
+                    : score == null ? null : 100.0;
             rows.add(row(item.key, item.stageId, item.name, item.category,
-                    JobPassScoreSupport.categoryLabel(item.category), item.type, score, item.passScore));
+                    JobPassScoreSupport.categoryLabel(item.category), item.type, score, item.passScore,
+                    rawScore, scoreMax));
         }
 
         Map<String, Object> latest = null;
@@ -317,7 +328,7 @@ public class JobStageDecisionService
     }
 
     private Map<String, Object> row(String key, Long stageId, String name, String category,
-            String categoryLabel, int type, Double score, int passScore)
+            String categoryLabel, int type, Double score, int passScore, Double rawScore, Double scoreMax)
     {
         String status = score == null ? STATUS_PENDING
                 : score >= passScore ? STATUS_PASSED : STATUS_FAILED;
@@ -329,6 +340,8 @@ public class JobStageDecisionService
         row.put("categoryLabel", categoryLabel);
         row.put("type", type);
         row.put("score", score);
+        row.put("rawScore", rawScore);
+        row.put("scoreMax", scoreMax);
         row.put("passScore", passScore);
         row.put("completed", score != null);
         row.put("passed", STATUS_PASSED.equals(status));

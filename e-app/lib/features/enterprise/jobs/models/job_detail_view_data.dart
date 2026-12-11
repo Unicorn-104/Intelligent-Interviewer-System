@@ -291,11 +291,14 @@ Map<String, Object?> jobWorkflowSaveBody(Map<String, dynamic> data) {
         'stageId': stage['stageId'] ?? stage['id'],
         'name': stage['name']?.toString() ?? '',
         'type': int.tryParse('${stage['type']}') ?? 3,
-        'required':
-            stage['required'] == true ||
-            '${stage['required']}' == '1' ||
-            '${stage['required']}' == 'true',
-        'threshold': int.tryParse('${stage['threshold']}') ?? 70,
+        // 所有阶段按顺序必做：不允许跳过，未通过即淘汰。
+        'required': true,
+        'skip': false,
+        'terminate': true,
+        'threshold': (int.tryParse('${stage['threshold']}') ?? 70).clamp(
+          1,
+          100,
+        ),
       };
     }).toList(),
   };

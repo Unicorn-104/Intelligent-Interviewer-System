@@ -10,6 +10,8 @@ class JobStageScoreRow {
     this.stageId,
     this.type = 0,
     this.score,
+    this.rawScore,
+    this.scoreMax,
     this.passScore = 0,
     this.completed = false,
     this.passed = false,
@@ -25,6 +27,8 @@ class JobStageScoreRow {
         stageId: jobPositiveId(json['stageId']),
         type: int.tryParse('${json['type'] ?? 0}') ?? 0,
         score: jobScore(json['score']),
+        rawScore: jobScore(json['rawScore']),
+        scoreMax: jobScore(json['scoreMax']),
         passScore: jobScore(json['passScore']) ?? 0,
         completed: json['completed'] == true || json['score'] != null,
         passed: json['passed'] == true,
@@ -37,11 +41,22 @@ class JobStageScoreRow {
   final String categoryLabel;
   final int? stageId;
   final int type;
+
+  /// 百分制得分，用于通过判定与阶段汇总。
   final num? score;
+
+  /// 笔试卷面原始分；AI/面试为原始评分。旧后端可能为空。
+  final num? rawScore;
+
+  /// 该阶段满分：笔试卷面总分，AI/面试固定 100。旧后端可能为空。
+  final num? scoreMax;
   final num passScore;
   final bool completed;
   final bool passed;
   final String status;
+
+  /// 节点展示分：优先原始分，缺失时回退百分制。
+  num? get displayScore => rawScore ?? score;
 
   bool get failed => status == 'FAILED';
   bool get pending => score == null;
@@ -52,8 +67,9 @@ class JobStageScoreRow {
     _ => '待进行',
   };
 
-  String get scoreLabel =>
-      score == null ? '待评分' : score!.toStringAsFixed(score == score!.roundToDouble() ? 0 : 1);
+  String get scoreLabel => score == null
+      ? '待评分'
+      : score!.toStringAsFixed(score == score!.roundToDouble() ? 0 : 1);
 }
 
 /// 同一类阶段（AI/笔试/面试/实操）的聚合，score 取最近一次已出分记录。
@@ -146,10 +162,7 @@ class JobStageProgress {
         currentScore: jobScore(json['currentScore']),
         currentPassScore: jobScore(json['currentPassScore']),
         currentStatus: '${json['currentStatus'] ?? 'PENDING'}',
-        currentStageName: jobValue(
-          json['currentStageName'],
-          fallback: 'AI初筛',
-        ),
+        currentStageName: jobValue(json['currentStageName'], fallback: 'AI初筛'),
       );
     }
     // 旧后端仅返回 AI 分时保留最基本的通过信息，避免卡片整块消失

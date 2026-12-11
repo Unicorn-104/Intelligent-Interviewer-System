@@ -107,13 +107,17 @@ class _StageProgressSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 3),
-                child: Text(
-                  '${progress.currentStageName} · 通过分 ${progress.currentPassScore?.toStringAsFixed(0) ?? '—'}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    '${progress.currentStageName} · 通过比例 ${progress.currentPassScore == null ? '—' : '${progress.currentPassScore!.toStringAsFixed(0)}%'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
               ),
@@ -160,7 +164,7 @@ class _StageProgressSheet extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: Text(
-                  '通过分',
+                  '通过比例',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -216,7 +220,7 @@ class _StageProgressSheet extends StatelessWidget {
                             Navigator.of(context).pop();
                             onAdjustPassScore!();
                           },
-                    child: const Text('调整通过分'),
+                    child: const Text('调整通过比例'),
                   ),
                 ),
               ),
@@ -298,7 +302,7 @@ class _StageProgressSheet extends StatelessWidget {
           Expanded(
             flex: 2,
             child: Text(
-              '${item.passScore.toStringAsFixed(0)} 分',
+              '${item.passScore.toStringAsFixed(0)}%',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
@@ -333,7 +337,7 @@ class _StageProgressSheet extends StatelessWidget {
     child: const Column(
       children: [
         Text(
-          '每个阶段满分 100 分，达到通过分进入下一阶段，未达到自动淘汰。',
+          '这里展示的是通过比例；笔试通过分按试卷总分 × 比例折算，达到后进入下一阶段，未达到自动淘汰。',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),

@@ -55,4 +55,9 @@ public interface IEnterpriseSettingsService
 
     public Map<String, Object> updateExamAnalysisSettings(Long companyId, boolean forceRegenerate,
             String screeningAnalysisMode);
+
+    /** 企业级通过分默认比例：AI、笔试、面试；岗位通过分设置「恢复默认」使用。 */
+    public Map<String, Object> passScoreDefaults(Long companyId);
+
+    public Map<String, Object> updatePassScoreDefaults(Long companyId, Map<String, Object> body);
 }

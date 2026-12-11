@@ -67,6 +67,9 @@ Future<void> mount(
   int revision = 0,
   int? examRecordId,
   TalentJobContext? context = job,
+  TalentStageScore? aiScore,
+  Map<int, TalentStageScore> stageScores = const {},
+  VoidCallback? onOpenAiReport,
 }) async {
   tester.view.physicalSize = Size(width, 700);
   tester.view.devicePixelRatio = 1;
@@ -90,6 +93,9 @@ Future<void> mount(
             source: source,
             examRecordId: examRecordId,
             revision: revision,
+            aiScore: aiScore,
+            stageScores: stageScores,
+            onOpenAiReport: onOpenAiReport,
           ),
         ),
       ),
@@ -408,6 +414,154 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(EvaluationReportPage), findsOneWidget);
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+  });
+
+  testWidgets('分数节点展示原始分与满分，失败后锁定后续阶段', (tester) async {
+    final source = ProgressSource()..count = 2;
+    await mount(
+      tester,
+      source,
+      aiScore: const TalentStageScore(
+        score: 34,
+        scoreMax: 100,
+        status: 'PASSED',
+      ),
+      stageScores: const {
+        1: TalentStageScore(score: 0, scoreMax: 51, status: 'FAILED'),
+        2: TalentStageScore(scoreMax: 100, status: 'PENDING'),
+      },
+    );
+    expect(find.text('34'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('/100'), findsOneWidget);
+    expect(find.text('/51'), findsOneWidget);
+    final scoreCenter = tester.getCenter(find.text('34'));
+    final maxCenter = tester.getCenter(find.text('/100'));
+    expect(maxCenter.dy, greaterThan(scoreCenter.dy));
+    expect((maxCenter.dx - scoreCenter.dx).abs(), lessThan(.5));
+    expect(
+      tester.widget<Text>(find.text('/100')).style?.color,
+      AppColors.textMuted,
+    );
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    expect(
+      ((tester
+                          .widget<Container>(
+                            find.byKey(const ValueKey('talent-flow-dot-ai')),
+                          )
+                          .decoration
+                      as BoxDecoration)
+                  .border
+              as Border)
+          .top
+          .color,
+      AppColors.success,
+    );
+    expect(
+      ((tester
+                          .widget<Container>(
+                            find.byKey(const ValueKey('talent-flow-dot-1')),
+                          )
+                          .decoration
+                      as BoxDecoration)
+                  .border
+              as Border)
+          .top
+          .color,
+      AppColors.error,
+    );
+    expect(
+      tester
+          .widget<InkWell>(find.byKey(const ValueKey('talent-flow-stage-2')))
+          .onTap,
+      isNull,
+    );
+    expect(find.byKey(const ValueKey('talent-flow-line-1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AI初筛节点有评分时可点击打开独立报告', (tester) async {
+    var opened = 0;
+    await mount(
+      tester,
+      ProgressSource()..count = 1,
+      aiScore: const TalentStageScore(
+        score: 34,
+        scoreMax: 100,
+        status: 'PASSED',
+      ),
+      stageScores: const {
+        1: TalentStageScore(scoreMax: 100, status: 'PENDING'),
+      },
+      onOpenAiReport: () => opened++,
+    );
+    await tester.tap(find.byKey(const ValueKey('talent-flow-stage-ai')));
+    await tester.pump();
+    expect(opened, 1);
+  });
+
+  testWidgets('当前待进行阶段为蓝色，后续阶段灰色锁定', (tester) async {
+    final source = ProgressSource()..count = 2;
+    await mount(
+      tester,
+      source,
+      aiScore: const TalentStageScore(
+        score: 76,
+        scoreMax: 100,
+        status: 'PASSED',
+      ),
+      stageScores: const {
+        1: TalentStageScore(scoreMax: 100, status: 'PENDING'),
+        2: TalentStageScore(scoreMax: 100, status: 'PENDING'),
+      },
+    );
+    Border nodeBorder(String id) =>
+        (tester
+                        .widget<Container>(
+                          find.byKey(ValueKey('talent-flow-dot-$id')),
+                        )
+                        .decoration
+                    as BoxDecoration)
+                .border
+            as Border;
+    expect(nodeBorder('1').top.color, AppColors.interactive);
+    expect(
+      nodeBorder('2').top.color,
+      AppColors.textMuted.withValues(alpha: .55),
+    );
+    expect(find.text('待'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320dp双倍字号分数节点无布局溢出且可横向滚动', (tester) async {
+    await mount(
+      tester,
+      ProgressSource()..count = 4,
+      width: 320,
+      scale: 2,
+      aiScore: const TalentStageScore(
+        score: 80,
+        scoreMax: 100,
+        status: 'PASSED',
+      ),
+      stageScores: {
+        for (var index = 1; index <= 4; index++)
+          index: const TalentStageScore(
+            score: 80,
+            scoreMax: 100,
+            status: 'PASSED',
+          ),
+      },
+    );
+    expect(tester.takeException(), isNull);
+    await tester.drag(
+      find.byKey(const Key('talent-flow-scroll')),
+      const Offset(-500, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   for (final scale in [1.0, 2.0]) {

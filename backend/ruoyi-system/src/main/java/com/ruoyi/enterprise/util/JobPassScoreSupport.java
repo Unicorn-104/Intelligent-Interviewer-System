@@ -182,7 +182,7 @@ public final class JobPassScoreSupport
             {
                 if (VERSION_KEY.equals(entry.getKey())) continue;
                 Integer pass = intValue(entry.getValue());
-                if (pass != null && pass >= 0 && pass <= MAX_SCORE)
+                if (pass != null && pass >= 1 && pass <= MAX_SCORE)
                 {
                     result.put(entry.getKey(), pass);
                 }
@@ -204,7 +204,7 @@ public final class JobPassScoreSupport
     }
 
     /**
-     * 校验前端提交的通过分：必须覆盖当前全部评分项，每项 0-100 整数，不要求合计 100。
+     * 校验前端提交的通过比例：必须覆盖当前全部评分项，每项 1-100 整数，不要求合计 100。
      */
     public static List<Item> applySubmittedPassScores(List<Item> current, List<?> submitted)
     {
@@ -219,21 +219,21 @@ public final class JobPassScoreSupport
         {
             if (!(raw instanceof Map<?, ?> row))
             {
-                throw new ServiceException("通过分项格式不正确");
+                throw new ServiceException("通过比例项格式不正确");
             }
             String key = row.get("key") == null ? "" : String.valueOf(row.get("key"));
             if (!expected.containsKey(key))
             {
-                throw new ServiceException("通过分项与当前招聘流程不一致，请刷新后重试");
+                throw new ServiceException("通过比例项与当前招聘流程不一致，请刷新后重试");
             }
             if (values.containsKey(key))
             {
-                throw new ServiceException("同一评分阶段不能重复配置通过分");
+                throw new ServiceException("同一评分阶段不能重复配置通过比例");
             }
             Integer pass = intValue(row.get("passScore") != null ? row.get("passScore") : row.get("weight"));
-            if (pass == null || pass < 0 || pass > MAX_SCORE)
+            if (pass == null || pass < 1 || pass > MAX_SCORE)
             {
-                throw new ServiceException("每项通过分须为0-100的整数");
+                throw new ServiceException("每项通过比例须为1-100的整数");
             }
             values.put(key, pass);
         }
@@ -270,7 +270,7 @@ public final class JobPassScoreSupport
     private static int defaultStagePass(Map<String, Object> stage)
     {
         Integer threshold = intValue(stage.get("passThreshold"));
-        return threshold != null && threshold >= 0 && threshold <= MAX_SCORE
+        return threshold != null && threshold >= 1 && threshold <= MAX_SCORE
                 ? threshold : DEFAULT_STAGE_PASS;
     }
 

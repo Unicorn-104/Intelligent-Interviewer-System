@@ -29,22 +29,29 @@ class _PassDraft {
     required this.categoryLabel,
     required this.type,
     required this.passScore,
+    required this.defaultPassScore,
     required this.stageId,
   });
 
-  factory _PassDraft.fromJson(Map<String, dynamic> json) => _PassDraft(
-    key: jobValue(json['key'], fallback: ''),
-    name: jobValue(json['name'], fallback: '评分阶段'),
-    category: jobValue(json['category'], fallback: 'stage'),
-    categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
-    type: int.tryParse('${json['type'] ?? 0}') ?? 0,
-    passScore: (jobScore(json['passScore']) ??
-            jobScore(json['weight']) ??
-            60)
+  factory _PassDraft.fromJson(Map<String, dynamic> json) {
+    final passScore =
+        (jobScore(json['passScore']) ?? jobScore(json['weight']) ?? 60)
+            .round()
+            .clamp(1, 100);
+    final defaultPassScore = (jobScore(json['defaultPassScore']) ?? passScore)
         .round()
-        .clamp(0, 100),
-    stageId: jobPositiveId(json['stageId']),
-  );
+        .clamp(1, 100);
+    return _PassDraft(
+      key: jobValue(json['key'], fallback: ''),
+      name: jobValue(json['name'], fallback: '评分阶段'),
+      category: jobValue(json['category'], fallback: 'stage'),
+      categoryLabel: jobValue(json['categoryLabel'], fallback: '阶段'),
+      type: int.tryParse('${json['type'] ?? 0}') ?? 0,
+      passScore: passScore,
+      defaultPassScore: defaultPassScore,
+      stageId: jobPositiveId(json['stageId']),
+    );
+  }
 
   final String key;
   final String name;
@@ -53,17 +60,18 @@ class _PassDraft {
   final int type;
   final int? stageId;
   int passScore;
+  final int defaultPassScore;
 }
 
 class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
   List<_PassDraft> _items = const [];
-  Map<String, int> _defaults = const {};
   bool _loading = true;
   bool _saving = false;
   String? _error;
 
   bool get _valid =>
-      _items.isNotEmpty && _items.every((item) => item.passScore >= 0 && item.passScore <= 100);
+      _items.isNotEmpty &&
+      _items.every((item) => item.passScore >= 1 && item.passScore <= 100);
 
   @override
   void initState() {
@@ -86,7 +94,6 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
       if (!mounted) return;
       setState(() {
         _items = items;
-        _defaults = {for (final item in items) item.key: item.passScore};
       });
     } catch (error) {
       if (!mounted) return;
@@ -108,7 +115,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
   void _restoreDefaults() {
     setState(() {
       for (final item in _items) {
-        item.passScore = _defaults[item.key] ?? item.passScore;
+        item.passScore = item.defaultPassScore;
       }
     });
   }
@@ -118,7 +125,8 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
     setState(() => _saving = true);
     try {
       await widget.source.saveScoreWeights(widget.positionId, [
-        for (final item in _items) {'key': item.key, 'passScore': item.passScore},
+        for (final item in _items)
+          {'key': item.key, 'passScore': item.passScore},
       ]);
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -222,12 +230,12 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '各阶段独立通过分',
+                '各阶段独立通过比例',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
-                '当前流程共 ${_items.length} 个判定项',
+                '当前流程共 ${_items.length} 个判定项，均按百分比判定',
                 style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13,
@@ -243,7 +251,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Text(
-            '满分 100',
+            '按百分比',
             style: TextStyle(
               color: AppColors.interactive,
               fontSize: 13,
@@ -321,7 +329,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
               ),
             ),
             Text(
-              '${item.passScore} 分',
+              '${item.passScore}%',
               key: ValueKey('score-weight-value-${item.key}'),
               style: const TextStyle(
                 fontSize: 19,
@@ -346,11 +354,12 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
           child: Slider(
             key: ValueKey('score-weight-slider-${item.key}'),
             value: item.passScore.toDouble(),
-            min: 0,
+            min: 1,
             max: 100,
-            divisions: 100,
-            label: '${item.passScore} 分',
-            onChanged: (value) => setState(() => item.passScore = value.round()),
+            divisions: 99,
+            label: '${item.passScore}%',
+            onChanged: (value) =>
+                setState(() => item.passScore = value.round()),
           ),
         ),
       ],
@@ -371,7 +380,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
         SizedBox(width: 8),
         Expanded(
           child: Text(
-            '每项满分 100 分，各项独立判定、互不加权。达到通过分进入下一阶段，未达到自动淘汰；面试以 AI 面试报告的总体分作为本轮得分。',
+            '这里配置的是通过比例（%），不是固定分数。笔试通过分 = 试卷总分 × 比例，AI 评分和面试按 100 分制折算；达到通过分进入下一阶段，未达到自动淘汰。',
             style: TextStyle(
               height: 1.45,
               fontSize: 12.5,
@@ -400,7 +409,7 @@ class _JobScoreWeightPageState extends State<JobScoreWeightPage> {
                   color: Colors.white,
                 ),
               )
-            : const Text('保存通过分'),
+            : const Text('保存通过比例'),
       ),
     ),
   );
