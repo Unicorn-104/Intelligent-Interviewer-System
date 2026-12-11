@@ -70,11 +70,30 @@ Future<void> mount(
   TalentStageScore? aiScore,
   Map<int, TalentStageScore> stageScores = const {},
   VoidCallback? onOpenAiReport,
+  VoidCallback? onCardTap,
 }) async {
   tester.view.physicalSize = Size(width, 700);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  Widget content = TalentWorkflowProgress(
+    candidateId: 11,
+    candidateName: '强子',
+    job: context,
+    source: source,
+    examRecordId: examRecordId,
+    revision: revision,
+    aiScore: aiScore,
+    stageScores: stageScores,
+    onOpenAiReport: onOpenAiReport,
+  );
+  if (onCardTap != null) {
+    content = InkWell(
+      key: const Key('parent-candidate-card'),
+      onTap: onCardTap,
+      child: content,
+    );
+  }
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
@@ -84,20 +103,7 @@ Future<void> mount(
         child: child!,
       ),
       home: Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.all(20),
-          child: TalentWorkflowProgress(
-            candidateId: 11,
-            candidateName: '强子',
-            job: context,
-            source: source,
-            examRecordId: examRecordId,
-            revision: revision,
-            aiScore: aiScore,
-            stageScores: stageScores,
-            onOpenAiReport: onOpenAiReport,
-          ),
-        ),
+        body: Padding(padding: const EdgeInsets.all(20), child: content),
       ),
     ),
   );
@@ -349,7 +355,9 @@ void main() {
     final late = Completer<Map<String, dynamic>>();
     source.gate = late;
     await mount(tester, source, revision: 2);
-    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const SizedBox()),
+    );
     late.complete({'stages': []});
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -475,10 +483,38 @@ void main() {
       tester
           .widget<InkWell>(find.byKey(const ValueKey('talent-flow-stage-2')))
           .onTap,
-      isNull,
+      isNotNull,
     );
     expect(find.byKey(const ValueKey('talent-flow-line-1')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点击未开始节点弹窗提示，不冒泡进入候选人详情', (tester) async {
+    var opened = 0;
+    await mount(
+      tester,
+      ProgressSource()..count = 2,
+      aiScore: const TalentStageScore(
+        score: 34,
+        scoreMax: 100,
+        status: 'PASSED',
+      ),
+      stageScores: const {
+        1: TalentStageScore(score: 0, scoreMax: 51, status: 'FAILED'),
+        2: TalentStageScore(scoreMax: 100, status: 'PENDING'),
+      },
+      onCardTap: () => opened++,
+    );
+    await tester.tap(find.byKey(const ValueKey('talent-flow-stage-2')));
+    await tester.pumpAndSettle();
+    expect(opened, 0);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('阶段尚未开始'), findsOneWidget);
+    expect(find.textContaining('尚未进入「合成阶段2」阶段'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('talent-flow-locked-ok')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byKey(const Key('parent-candidate-card')), findsOneWidget);
   });
 
   testWidgets('AI初筛节点有评分时可点击打开独立报告', (tester) async {

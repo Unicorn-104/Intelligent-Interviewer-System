@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../../config/app_config.dart';
+import '../../../../core/network/resource_url.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../../widgets/page_states.dart';
 import '../../../../widgets/skeleton_list.dart';
+import '../../profile/widgets/profile_avatar_view.dart';
 import '../../talent/talent_ai_report_page.dart';
 import '../../talent/widgets/talent_status_badge.dart';
 import '../../talent/widgets/talent_candidate_actions.dart';
@@ -667,22 +670,15 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
 
   Widget _avatar() {
     final name = jobValue(widget.candidate['name'], fallback: '?');
-    return Container(
-      width: 42,
-      height: 42,
-      alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: AppColors.primarySoft,
-        shape: BoxShape.circle,
-      ),
-      child: Text(
-        name.characters.first,
-        style: const TextStyle(
-          color: AppColors.interactive,
-          fontSize: 17,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+    final url = resolveResourceUrl(
+      widget.candidate['avatar']?.toString(),
+      apiBaseUrl: AppConfig.apiBaseUrl,
+    );
+    return ProfileAvatarView(
+      key: ValueKey('job-candidate-avatar-$_id'),
+      name: name,
+      url: url,
+      size: 42,
     );
   }
 
@@ -849,7 +845,10 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                _scoring(),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: _scoring(),
+                ),
               ],
             ),
             const SizedBox(height: 6),
@@ -873,6 +872,7 @@ class _JobCandidateCardState extends State<JobCandidateCard> {
                 JobStageProgress.fromCandidate(widget.candidate),
               ),
               onOpenAiReport: _openAiReport,
+              showMoreMenu: false,
               job: TalentJobContext(
                 positionId: widget.job.positionId,
                 title: widget.job.title,
@@ -917,25 +917,25 @@ class _CompositeRing extends StatelessWidget {
       excludeSemantics: true,
       child: InkResponse(
         onTap: onTap,
-        radius: 36,
+        radius: 30,
         containedInkWell: true,
         customBorder: const CircleBorder(),
         child: SizedBox.square(
-          dimension: 64,
+          dimension: 54,
           child: Stack(
             alignment: Alignment.center,
             children: [
               SizedBox.expand(
                 child: CircularProgressIndicator(
                   value: score == null ? 0 : score!.clamp(0, 100) / 100,
-                  strokeWidth: 4.5,
+                  strokeWidth: 4,
                   strokeCap: StrokeCap.round,
                   backgroundColor: AppColors.hairline,
                   color: color,
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(7),
+                padding: const EdgeInsets.all(6),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Column(
@@ -945,7 +945,7 @@ class _CompositeRing extends StatelessWidget {
                         score?.toStringAsFixed(1) ?? '—',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 14.5,
                           height: 1.1,
                           color: AppColors.ink,
                           fontWeight: FontWeight.w700,
@@ -956,7 +956,7 @@ class _CompositeRing extends StatelessWidget {
                         label,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontSize: 8.5,
+                          fontSize: 7.8,
                           height: 1,
                           color: AppColors.textSecondary,
                         ),

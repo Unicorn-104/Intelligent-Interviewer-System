@@ -40,6 +40,7 @@ class TalentCandidateActions extends StatefulWidget {
     this.aiScore,
     this.stageScores = const <int, TalentStageScore>{},
     this.onOpenAiReport,
+    this.showMoreMenu = true,
   });
 
   final int? candidateId;
@@ -72,6 +73,9 @@ class TalentCandidateActions extends StatefulWidget {
   /// AI 初筛节点的独立评分报告入口。
   final VoidCallback? onOpenAiReport;
 
+  /// 候选人卡片不再展示右侧下拉菜单；资料页保留更多操作。
+  final bool showMoreMenu;
+
   @override
   State<TalentCandidateActions> createState() => _TalentCandidateActionsState();
 }
@@ -80,6 +84,14 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
   bool _busy = false;
   int _workflowRevision = 0;
   bool get _enabled => !_busy && widget.candidateId != null;
+
+  /// 所有真实阶段和 AI 初筛均已通过；用于卡片主按钮切换为绿色「录用」。
+  bool get _allStagesPassed {
+    final ai = widget.aiScore;
+    return widget.stageScores.isNotEmpty &&
+        widget.stageScores.values.every((score) => score.status == 'PASSED') &&
+        (ai == null || ai.status == 'PASSED');
+  }
 
   /// 打招呼：跳过招呼语预览弹窗，直接进入与该求职者的聊天页。
   Future<void> _openChat() async {
@@ -259,6 +271,28 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
     }
   }
 
+  /// 终态按钮不可继续推进，但点击时给出明确提示，避免冒泡到整卡进入简历页。
+  Future<void> _showTerminalHint() async {
+    final rejected =
+        ApplicationStatus.byCode(widget.appStatusCode) ==
+        ApplicationStatus.notHired;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: ValueKey('${widget.keyPrefix}-terminal-dialog'),
+        title: Text(rejected ? '求职者已淘汰' : '求职者已录用'),
+        content: Text(rejected ? '该求职者已被淘汰，无法继续推进招聘流程。' : '该求职者已被录用，无需重复操作。'),
+        actions: [
+          TextButton(
+            key: ValueKey('${widget.keyPrefix}-terminal-ok'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _more(String action) {
     // HR 淘汰走二次确认 + 原因选择；其余动作待后端接口接入。
     if (action == '淘汰') {
@@ -360,8 +394,8 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
         stageScores: widget.stageScores,
         onOpenAiReport: widget.onOpenAiReport,
       ),
-      // 紧凑化：时间轴与按钮间距 8→6
-      const SizedBox(height: 6),
+      // 时间轴与按钮之间留出呼吸空间
+      const SizedBox(height: 10),
       _buttons(context),
     ],
   );
@@ -373,113 +407,145 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
       final status = ApplicationStatus.byCode(widget.appStatusCode);
       final rejected = status == ApplicationStatus.notHired;
       final hired = status == ApplicationStatus.hired;
+      final allPassed = _allStagesPassed;
       final greeting = OutlinedButton.icon(
         key: ValueKey('${widget.keyPrefix}-greeting'),
         onPressed: _openChat,
         style: OutlinedButton.styleFrom(
-          // 紧凑化：按钮高度 46→40
-          minimumSize: const Size(0, 40),
+          minimumSize: const Size(0, 46),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           foregroundColor: AppColors.interactive,
-          // 次按钮：描边由浅灰 hairline 改为蓝色，与蓝白风格统一
-          side: const BorderSide(color: AppColors.interactive),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          backgroundColor: AppColors.canvas,
+          side: const BorderSide(color: AppColors.interactive, width: 1.4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
-        icon: const Icon(Icons.chat_bubble_outline, size: 18),
-        label: const FittedBox(fit: BoxFit.scaleDown, child: Text('打招呼')),
+        icon: const Icon(Icons.chat_bubble_outline, size: 19),
+        label: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '打招呼',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+        ),
       );
+      Widget mainButton = FilledButton.icon(
+        key: ValueKey(
+          '${widget.keyPrefix}-${widget.examStage ? 'send-exam' : 'invite'}',
+        ),
+        onPressed: _enabled && !terminal
+            ? (allPassed
+                  ? () => _more('录用')
+                  : widget.examStage
+                  ? _openExam
+                  : _openInvite)
+            : null,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 46),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          backgroundColor: AppColors.canvas.withValues(alpha: 0),
+          disabledBackgroundColor: AppColors.canvas.withValues(alpha: 0),
+          foregroundColor: AppColors.canvas,
+          disabledForegroundColor: terminal
+              ? const Color(0xFF9DAABE)
+              : AppColors.canvas.withValues(alpha: .72),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        icon: Icon(
+          hired
+              ? Icons.check_circle_outline
+              : rejected
+              ? Icons.block
+              : allPassed
+              ? Icons.check_circle_outline
+              : widget.examStage
+              ? Icons.assignment_outlined
+              : Icons.event_available_outlined,
+          size: 19,
+        ),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            hired
+                ? '已录用'
+                : rejected
+                ? '已淘汰'
+                : allPassed
+                ? '录用'
+                : widget.examStage
+                ? '发送笔试'
+                : '邀请面试',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+      if (terminal) {
+        // 禁用按钮自身不接收点击，用外层手势承接并拦截整卡的打开详情。
+        mainButton = GestureDetector(
+          key: ValueKey('${widget.keyPrefix}-terminal-hint'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _showTerminalHint,
+          child: AbsorbPointer(child: mainButton),
+        );
+      }
+      final groupColor = _enabled && !terminal
+          ? (allPassed ? AppColors.success : AppColors.interactive)
+          : const Color(0xFFF1F5FB);
       final invitation = DecoratedBox(
         key: ValueKey('${widget.keyPrefix}-invite-group'),
         decoration: BoxDecoration(
-          color: _enabled && !terminal
-              ? AppColors.interactive
-              : AppColors.interactive.withValues(alpha: .4),
-          // 圆角与次按钮统一为 6
-          borderRadius: BorderRadius.circular(6),
+          color: groupColor,
+          borderRadius: BorderRadius.circular(10),
+          border: terminal ? Border.all(color: const Color(0xFFE3EAF4)) : null,
+          boxShadow: _enabled && !terminal
+              ? [
+                  BoxShadow(
+                    color: groupColor.withValues(alpha: .24),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: ValueKey(
-                  '${widget.keyPrefix}-${widget.examStage ? 'send-exam' : 'invite'}',
+            Expanded(child: mainButton),
+            if (widget.showMoreMenu) ...[
+              Container(
+                width: 1,
+                height: 24,
+                color: AppColors.canvas.withValues(alpha: .3),
+              ),
+              PopupMenuButton<String>(
+                key: ValueKey('${widget.keyPrefix}-more'),
+                enabled: _enabled,
+                tooltip: '更多候选人操作',
+                onSelected: _more,
+                position: PopupMenuPosition.under,
+                color: AppColors.canvas,
+                // 下拉菜单：圆角 4→8，3 级柔和阴影，白底轻投影
+                elevation: 3,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                onPressed: (_enabled && !terminal)
-                    ? (widget.examStage ? _openExam : _openInvite)
-                    : null,
-                style: FilledButton.styleFrom(
-                  // 紧凑化：按钮高度 46→40
-                  minimumSize: const Size(0, 40),
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+                iconColor: AppColors.canvas,
+                icon: const Icon(Icons.keyboard_arrow_down),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(46, 46),
+                  maximumSize: const Size(46, 46),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  backgroundColor: AppColors.canvas.withValues(alpha: 0),
-                  disabledBackgroundColor: AppColors.canvas.withValues(
-                    alpha: 0,
-                  ),
-                  foregroundColor: AppColors.canvas,
-                  disabledForegroundColor: AppColors.canvas.withValues(
-                    alpha: .7,
-                  ),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.horizontal(
-                      left: Radius.circular(6),
-                    ),
-                  ),
                 ),
-                icon: Icon(
-                  hired
-                      ? Icons.check_circle_outline
-                      : rejected
-                      ? Icons.block
-                      : widget.examStage
-                      ? Icons.assignment_outlined
-                      : Icons.event_available_outlined,
-                  size: 18,
-                ),
-                label: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    hired
-                        ? '已录用'
-                        : rejected
-                        ? '已淘汰'
-                        : widget.examStage
-                        ? '发送笔试'
-                        : '邀请面试',
-                  ),
-                ),
+                constraints: const BoxConstraints(minWidth: 150),
+                itemBuilder: (_) => _menuItems(),
               ),
-            ),
-            Container(
-              width: 1,
-              height: 24,
-              color: AppColors.canvas.withValues(alpha: .3),
-            ),
-            PopupMenuButton<String>(
-              key: ValueKey('${widget.keyPrefix}-more'),
-              enabled: _enabled,
-              tooltip: '更多候选人操作',
-              onSelected: _more,
-              position: PopupMenuPosition.under,
-              color: AppColors.canvas,
-              // 下拉菜单：圆角 4→8，3 级柔和阴影，白底轻投影
-              elevation: 3,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              padding: EdgeInsets.zero,
-              iconSize: 20,
-              iconColor: AppColors.canvas,
-              icon: const Icon(Icons.keyboard_arrow_down),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(40, 40),
-                maximumSize: const Size(40, 40),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              constraints: const BoxConstraints(minWidth: 150),
-              itemBuilder: (_) => _menuItems(),
-            ),
+            ],
           ],
         ),
       );
@@ -489,14 +555,14 @@ class _TalentCandidateActionsState extends State<TalentCandidateActions> {
           MediaQuery.textScalerOf(context).scale(1) > 1.3) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [greeting, const SizedBox(height: 8), invitation],
+          children: [greeting, const SizedBox(height: 10), invitation],
         );
       }
       return Row(
         children: [
-          Expanded(flex: 3, child: greeting),
-          const SizedBox(width: 8),
-          Expanded(flex: 5, child: invitation),
+          Expanded(flex: 5, child: greeting),
+          const SizedBox(width: 10),
+          Expanded(flex: 6, child: invitation),
         ],
       );
     },
