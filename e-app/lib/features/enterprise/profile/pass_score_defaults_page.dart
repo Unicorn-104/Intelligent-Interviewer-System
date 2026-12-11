@@ -79,13 +79,27 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const ModulePageAppBar(title: '通过分默认比例'),
-      body: Column(
-        children: [
-          Expanded(child: _body()),
-          _saveBar(),
+      appBar: ModulePageAppBar(
+        title: '通过分默认比例',
+        actions: [
+          TextButton(
+            key: const Key('pass-default-save'),
+            onPressed: _loading || _error != null || _saving ? null : _save,
+            child: Text(
+              _saving ? '保存中…' : '完成',
+              style: TextStyle(
+                color: _loading || _error != null || _saving
+                    ? AppColors.textMuted.withValues(alpha: .55)
+                    : AppColors.interactive,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
+      body: _body(),
     );
   }
 
@@ -101,7 +115,12 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        20 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -286,39 +305,6 @@ class _PassScoreDefaultsPageState extends State<PassScoreDefaultsPage> {
             ],
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _saveBar() {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        10,
-        16,
-        10 + MediaQuery.paddingOf(context).bottom,
-      ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.hairline)),
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 46,
-        child: FilledButton(
-          key: const Key('pass-default-save'),
-          onPressed: _loading || _error != null || _saving ? null : _save,
-          child: _saving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : const Text('保存默认比例'),
-        ),
       ),
     );
   }

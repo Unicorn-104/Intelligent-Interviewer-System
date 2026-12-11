@@ -42,6 +42,8 @@ void main() {
     );
 
     expect(find.text('通过分默认比例'), findsOneWidget);
+    expect(find.text('完成'), findsOneWidget);
+    expect(find.text('保存默认比例'), findsNothing);
     expect(find.byKey(const Key('pass-default-ai')), findsOneWidget);
     expect(find.byKey(const Key('pass-default-exam')), findsOneWidget);
     expect(find.byKey(const Key('pass-default-interview')), findsOneWidget);
