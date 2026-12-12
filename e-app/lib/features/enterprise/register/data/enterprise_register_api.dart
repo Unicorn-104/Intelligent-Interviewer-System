@@ -40,6 +40,13 @@ class EnterpriseRegisterApi {
     return RegisterCaptcha(enabled: true, uuid: uuid, bytes: bytes);
   }
 
+  Future<void> sendEmailCode(String email) async {
+    await _client.post(
+      '/register/enterprise/email/code',
+      body: {'email': email},
+    );
+  }
+
   Future<void> submit(Map<String, Object?> body, CompanyLogo license) async {
     final fields = <String, String>{};
     for (final entry in body.entries) {

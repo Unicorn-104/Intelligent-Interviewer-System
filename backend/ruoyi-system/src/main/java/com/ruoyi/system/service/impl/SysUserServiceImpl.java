@@ -130,6 +130,18 @@ public class SysUserServiceImpl implements ISysUserService
     }
 
     /**
+     * 通过邮箱查询用户。
+     *
+     * @param email 邮箱
+     * @return 用户对象信息
+     */
+    @Override
+    public SysUser selectUserByEmail(String email)
+    {
+        return userMapper.selectUserByEmail(email);
+    }
+
+    /**
      * 通过用户ID查询用户
      * 
      * @param userId 用户ID

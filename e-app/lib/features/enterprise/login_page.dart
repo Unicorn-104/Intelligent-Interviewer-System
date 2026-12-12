@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/session_expiry_controller.dart';
@@ -20,10 +21,14 @@ class LoginPage extends StatefulWidget {
     required this.authenticatedBuilder,
     this.client,
     this.storage,
+    this.captchaTimeout = const Duration(seconds: 10),
   });
 
   final ApiClient? client;
   final FlutterSecureStorage? storage;
+
+  /// 单独限制验证码请求，避免手机网络不可达时一直停在“正在加载”。
+  final Duration captchaTimeout;
 
   final Widget Function(BuildContext context, VoidCallback onLogout)
   authenticatedBuilder;
@@ -42,6 +47,8 @@ class _LoginPageState extends State<LoginPage> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _captcha = TextEditingController();
+  final _email = TextEditingController();
+  final _emailCode = TextEditingController();
 
   bool _checking = true;
   bool _busy = false;
@@ -53,12 +60,17 @@ class _LoginPageState extends State<LoginPage> {
   bool _emailMode = false;
   bool _agreed = false;
   bool _agreementRequired = false;
-  bool _captchaLoading = true;
+  bool _captchaLoading = false;
   bool _captchaEnabled = false;
   int _captchaRequest = 0;
   String? _captchaUuid;
   Uint8List? _captchaBytes;
   String? _captchaError;
+  bool _emailCodeSending = false;
+  int _emailResendSeconds = 0;
+  String? _emailCodeSentTo;
+  Timer? _emailResendTimer;
+  static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
   @override
   void initState() {
@@ -74,6 +86,9 @@ class _LoginPageState extends State<LoginPage> {
     _username.dispose();
     _password.dispose();
     _captcha.dispose();
+    _email.dispose();
+    _emailCode.dispose();
+    _emailResendTimer?.cancel();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -153,7 +168,9 @@ class _LoginPageState extends State<LoginPage> {
       _captcha.clear();
     });
     try {
-      final response = await _client.get('/captchaImage');
+      final response = await _client
+          .get('/captchaImage')
+          .timeout(widget.captchaTimeout);
       if (!mounted || request != _captchaRequest) return;
       final enabled = response['captchaEnabled'];
       if (enabled is! bool) throw const FormatException('验证码配置无效');
@@ -176,9 +193,17 @@ class _LoginPageState extends State<LoginPage> {
         _captchaUuid = uuid;
         _captchaBytes = bytes;
       });
+    } on TimeoutException {
+      if (!mounted || request != _captchaRequest) return;
+      // 让超时后迟到的响应失效，避免覆盖已经展示的错误态。
+      _captchaRequest++;
+      setState(() {
+        _captchaLoading = false;
+        _captchaError = _captchaConnectionMessage;
+      });
     } on ApiException catch (error) {
       if (mounted && request == _captchaRequest) {
-        setState(() => _captchaError = error.message);
+        setState(() => _captchaError = _captchaFailureMessage(error));
       }
     } catch (_) {
       if (mounted && request == _captchaRequest) {
@@ -191,16 +216,155 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  String get _captchaConnectionMessage => _captchaNetworkMessage('连接登录服务超时');
+
+  String _captchaNetworkMessage(String reason) {
+    final authority = Uri.tryParse(AppConfig.apiBaseUrl)?.authority;
+    if (authority == null || authority.isEmpty) {
+      return '$reason，请检查手机网络后重试';
+    }
+    return '$reason，请确认手机与 $authority 在同一 Wi-Fi 后重试';
+  }
+
+  String _captchaFailureMessage(ApiException error) {
+    final message = error.message.trim();
+    if (message.contains('网络异常') ||
+        message.contains('无法连接') ||
+        message.contains('连接后端超时')) {
+      return _captchaNetworkMessage('无法连接登录服务');
+    }
+    return error.message;
+  }
+
+  String get _normalizedEmail => _email.text.trim().toLowerCase();
+  bool get _emailLooksValid => _emailPattern.hasMatch(_normalizedEmail);
+  int get _emailResendRemaining =>
+      _emailCodeSentTo == _normalizedEmail ? _emailResendSeconds : 0;
+
+  void _onEmailChanged(String value) {
+    final normalized = value.trim().toLowerCase();
+    if (_emailCodeSentTo != null && _emailCodeSentTo != normalized) {
+      _emailResendTimer?.cancel();
+      _emailCode.clear();
+      _emailCodeSentTo = null;
+      _emailResendSeconds = 0;
+    }
+    if (_error != null) setState(() => _error = null);
+    setState(() {});
+  }
+
+  void _startEmailResendTimer() {
+    _emailResendTimer?.cancel();
+    _emailResendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_emailResendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _emailResendSeconds = 0);
+      } else {
+        setState(() => _emailResendSeconds--);
+      }
+    });
+  }
+
+  Future<void> _sendEmailCode() async {
+    if (_busy || _emailCodeSending) return;
+    if (!_emailLooksValid) {
+      setState(() => _error = '请输入有效邮箱地址');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _emailCodeSending = true;
+      _error = null;
+    });
+    try {
+      await _client.post(
+        '/enterprise/auth/email/code',
+        body: {'email': _normalizedEmail},
+      );
+      if (!mounted) return;
+      setState(() {
+        _emailCodeSentTo = _normalizedEmail;
+        _emailResendSeconds = 60;
+      });
+      _startEmailResendTimer();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(milliseconds: 1800),
+          content: Text('验证码已发送，请查收邮箱'),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = '验证码发送失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _emailCodeSending = false);
+    }
+  }
+
+  bool _ensureAgreement() {
+    if (_agreed) return true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _agreementRequired = true);
+    return false;
+  }
+
+  Future<void> _loginWithEmailCode() async {
+    if (_busy) return;
+    final email = _normalizedEmail;
+    final code = _emailCode.text.trim();
+    if (!_emailPattern.hasMatch(email)) {
+      setState(() => _error = '请输入有效邮箱地址');
+      return;
+    }
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() => _error = '请输入 6 位邮箱验证码');
+      return;
+    }
+    if (!_ensureAgreement()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var authenticated = false;
+    try {
+      final response = await _client.post(
+        '/enterprise/auth/email/login',
+        body: {'email': email, 'emailCode': code},
+      );
+      final token = response['token']?.toString();
+      if (token == null || token.isEmpty) {
+        throw const ApiException('登录响应未包含令牌');
+      }
+      await _client.get('/getInfo', token: token);
+      await _storage.write(key: _tokenKey, value: token);
+      authenticated = true;
+      if (mounted) setState(() => _authenticated = true);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = '保存登录状态失败，请重试');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!authenticated && mounted) {
+      setState(() => _emailCode.clear());
+    }
+  }
+
   Future<void> _login() async {
-    if (_busy || _emailMode || _captchaLoading || _captchaError != null) {
+    if (_busy) return;
+    if (_emailMode) {
+      await _loginWithEmailCode();
       return;
     }
+    if (_captchaLoading || _captchaError != null) return;
     if (!_formKey.currentState!.validate()) return;
-    if (!_agreed) {
-      FocusManager.instance.primaryFocus?.unfocus();
-      setState(() => _agreementRequired = true);
-      return;
-    }
+    if (!_ensureAgreement()) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -236,6 +400,85 @@ class _LoginPageState extends State<LoginPage> {
     if (mounted && !authenticated && _captchaEnabled) {
       await _loadCaptcha();
     }
+  }
+
+  Widget _emailLoginForm() {
+    final resendSeconds = _emailResendRemaining;
+    final canSend =
+        !_busy && !_emailCodeSending && _emailLooksValid && resendSeconds == 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('enterprise-login-email'),
+          controller: _email,
+          enabled: !_busy,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          textInputAction: TextInputAction.next,
+          onChanged: _onEmailChanged,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          decoration: _loginInputDecoration(
+            label: '邮箱',
+            icon: Icons.mail_outline_rounded,
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: const ValueKey('enterprise-login-email-code'),
+          controller: _emailCode,
+          enabled: !_busy,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          maxLength: 6,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onSubmitted: (_) => _login(),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          decoration:
+              _loginInputDecoration(
+                label: '邮箱验证码',
+                icon: Icons.pin_outlined,
+              ).copyWith(
+                counterText: '',
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 108,
+                  maxWidth: 108,
+                  minHeight: 48,
+                ),
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: TextButton(
+                    key: const ValueKey('enterprise-login-email-send'),
+                    onPressed: canSend ? _sendEmailCode : null,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      textStyle: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontSize: 13),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _emailCodeSending
+                            ? '发送中…'
+                            : resendSeconds > 0
+                            ? '${resendSeconds}s 后重发'
+                            : '获取验证码',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        ),
+        if (_emailCodeSentTo != null) ...[
+          const SizedBox(height: 8),
+          const Text(
+            '验证码已发送，5 分钟内有效；未收到可检查垃圾邮件后重新获取。',
+            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+          ),
+        ],
+      ],
+    );
   }
 
   Future<void> _logout() async {
@@ -388,7 +631,7 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(height: 24),
                 if (_emailMode)
-                  const _EmailLoginPreview()
+                  _emailLoginForm()
                 else
                   Form(
                     key: _formKey,
@@ -459,7 +702,7 @@ class _LoginPageState extends State<LoginPage> {
                           LayoutBuilder(
                             builder: (context, constraints) {
                               final compact =
-                                  constraints.maxWidth < 260 ||
+                                  constraints.maxWidth < 320 ||
                                   MediaQuery.textScalerOf(context).scale(1) >
                                       1.3;
                               final input = TextFormField(
@@ -589,11 +832,13 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(height: 8),
                 EnterpriseLoginButton(
                   buttonKey: const ValueKey('enterprise-login-submit'),
-                  onPressed: _emailMode
+                  onPressed: _busy
                       ? null
-                      : (_busy || _captchaLoading || _captchaError != null
-                            ? null
-                            : _login),
+                      : (_emailMode
+                            ? _login
+                            : (_captchaLoading || _captchaError != null
+                                  ? null
+                                  : _login)),
                   child: _busy
                       ? const SizedBox.square(
                           dimension: 20,
@@ -816,61 +1061,6 @@ class _LoginAgreement extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    ],
-  );
-}
-
-class _EmailLoginPreview extends StatelessWidget {
-  const _EmailLoginPreview();
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        key: const ValueKey('enterprise-login-email'),
-        keyboardType: TextInputType.emailAddress,
-        autofillHints: const [AutofillHints.email],
-        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-        textInputAction: TextInputAction.next,
-        decoration: _loginInputDecoration(
-          label: '邮箱',
-          icon: Icons.mail_outline_rounded,
-        ),
-      ),
-      const SizedBox(height: 16),
-      TextField(
-        key: const ValueKey('enterprise-login-email-code'),
-        keyboardType: TextInputType.number,
-        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-        decoration:
-            _loginInputDecoration(
-              label: '邮箱验证码',
-              icon: Icons.pin_outlined,
-            ).copyWith(
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 100,
-                maxWidth: 100,
-                minHeight: 48,
-              ),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: TextButton(
-                  key: const ValueKey('enterprise-login-email-send'),
-                  onPressed: null,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    textStyle: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(fontSize: 13),
-                  ),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('获取验证码'),
-                  ),
-                ),
-              ),
-            ),
       ),
     ],
   );

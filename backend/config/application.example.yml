@@ -1,6 +1,22 @@
 # 复制为同目录 application.yml 后填写实际密钥。
 # application.yml 已被 Git 忽略；不要在此示例文件中填写真实密钥。
 # 从 backend/ 目录启动后端时，Spring Boot 自动加载 config/application.yml。
+spring:
+  # 企业邮箱登录、绑定邮箱和企业入驻邮箱验证码共用的 SMTP 配置。
+  mail:
+    host: ${SPRING_MAIL_HOST:localhost}
+    port: ${SPRING_MAIL_PORT:25}
+    username: ${SPRING_MAIL_USERNAME:noreply@localhost}
+    password: ${SPRING_MAIL_PASSWORD:dummy}
+    test-connection: false
+    properties:
+      mail:
+        smtp:
+          auth: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE:false}
+          ssl:
+            enable: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE:false}
 app:
   ai:
     memory:

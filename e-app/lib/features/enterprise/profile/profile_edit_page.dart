@@ -5,6 +5,7 @@ import '../../../core/media/gallery_saver.dart';
 import '../../../theme/app_theme.dart';
 import 'data/profile_data_source.dart';
 import 'models/profile_view_data.dart';
+import 'settings/settings_pages.dart';
 import 'widgets/avatar_preview_page.dart';
 import 'widgets/profile_avatar_view.dart';
 
@@ -122,17 +123,20 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               : null,
         );
       case 'email':
-        await _editText(
-          field: 'email',
-          title: '设置邮箱',
-          maxLength: 50,
-          keyboard: TextInputType.emailAddress,
-          validate: (value) =>
-              value.isNotEmpty &&
-                  !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)
-              ? '请输入有效邮箱地址'
-              : null,
+        final bound = await Navigator.of(context).push<String>(
+          MaterialPageRoute(
+            builder: (_) => BindEmailPage(
+              source: widget.source,
+              initialEmail: _text('email'),
+            ),
+          ),
         );
+        if (bound != null && mounted) {
+          setState(() {
+            _values = {..._values, 'email': bound};
+            _changed = true;
+          });
+        }
       case 'sex':
         await _editSex();
     }

@@ -32,6 +32,7 @@ import com.ruoyi.framework.manager.factory.AsyncFactory;
 import com.ruoyi.framework.security.context.AuthenticationContextHolder;
 import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.EmailCodeService;
 
 /**
  * 登录校验方法
@@ -61,6 +62,9 @@ public class SysLoginService
 
     @Autowired
     private RegistrationEmailCodeService emailCodeService;
+
+    @Autowired
+    private EmailCodeService enterpriseEmailCodeService;
 
     @Autowired
     private com.ruoyi.framework.web.service.SysPermissionService permissionService;
@@ -179,6 +183,66 @@ public class SysLoginService
                 MessageUtils.message("user.login.success")));
         recordLoginInfo(loginUser.getUserId());
         return tokenService.createToken(loginUser);
+    }
+
+    /**
+     * 企业端邮箱验证码登录：发送验证码。
+     *
+     * <p>为避免暴露账号是否存在，邮箱未绑定企业账号时仍返回成功但不发送邮件。</p>
+     */
+    public void sendEnterpriseLoginEmailCode(String email)
+    {
+        String address = EmailCodeService.normalizeAddress(email);
+        checkLoginIp(address);
+        SysUser user = findEnterpriseEmailUser(address);
+        if (user != null && !UserStatus.DELETED.getCode().equals(user.getDelFlag())
+                && !UserStatus.DISABLE.getCode().equals(user.getStatus()))
+        {
+            enterpriseEmailCodeService.sendLoginCode(address);
+        }
+    }
+
+    /**
+     * 企业端邮箱验证码登录。
+     */
+    public String loginByEnterpriseEmailCode(String email, String code)
+    {
+        String address = EmailCodeService.normalizeAddress(email);
+        checkLoginIp(address);
+        SysUser user = findEnterpriseEmailUser(address);
+        if (user == null)
+        {
+            throw new ServiceException("该邮箱未绑定企业账号");
+        }
+        if (UserStatus.DELETED.getCode().equals(user.getDelFlag()))
+        {
+            throw new ServiceException(MessageUtils.message("user.password.delete"));
+        }
+        if (UserStatus.DISABLE.getCode().equals(user.getStatus()))
+        {
+            throw new ServiceException(MessageUtils.message("user.blocked"));
+        }
+        enterpriseEmailCodeService.verifyLoginCode(address, code);
+        return completeCodeLogin(user, address);
+    }
+
+    /**
+     * 仅允许企业身份且具备企业角色的账号通过邮箱登录，候选人邮箱不能进入企业端。
+     */
+    private SysUser findEnterpriseEmailUser(String address)
+    {
+        SysUser user = userService.selectUserByEmail(address);
+        if (user == null || !Integer.valueOf(2).equals(user.getUserIdentityType()))
+        {
+            return null;
+        }
+        if (user.getRoles() == null || user.getRoles().stream().noneMatch(role ->
+                role.getRoleKey() != null && role.getRoleKey().startsWith("biz_")
+                        && !"biz_4".equals(role.getRoleKey())))
+        {
+            return null;
+        }
+        return user;
     }
 
     private String authenticateWithPassword(String username, String password)

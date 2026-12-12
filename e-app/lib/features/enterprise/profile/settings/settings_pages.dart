@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../../core/network/api_exception.dart';
 import '../../../../theme/app_theme.dart';
 import '../data/profile_data_source.dart';
 import '../models/profile_view_data.dart';
@@ -48,18 +52,33 @@ class _SettingsFrame extends StatelessWidget {
   }
 }
 
-/// 账号与安全：仅保留修改密码、登录设备、微信绑定与登录验证。
-class AccountSecurityPage extends StatelessWidget {
-  const AccountSecurityPage({super.key, required this.source});
+/// 账号与安全：修改密码、登录设备、绑定邮箱与登录验证。
+class AccountSecurityPage extends StatefulWidget {
+  const AccountSecurityPage({
+    super.key,
+    required this.source,
+    this.initialEmail = '',
+    this.onEmailChanged,
+  });
   final ProfileDataSource source;
+  final String initialEmail;
+  final ValueChanged<String>? onEmailChanged;
 
-  Future<void> _password(BuildContext context) async {
+  @override
+  State<AccountSecurityPage> createState() => _AccountSecurityPageState();
+}
+
+class _AccountSecurityPageState extends State<AccountSecurityPage> {
+  late String _email = widget.initialEmail.trim();
+
+  Future<void> _password() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => ChangePasswordPage(onSave: source.changePassword),
+        builder: (_) =>
+            ChangePasswordPage(onSave: widget.source.changePassword),
       ),
     );
-    if (saved == true && context.mounted) {
+    if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           duration: Duration(milliseconds: 1500),
@@ -67,6 +86,24 @@ class AccountSecurityPage extends StatelessWidget {
         ),
       );
     }
+  }
+
+  Future<void> _bindEmail() async {
+    final bound = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) =>
+            BindEmailPage(source: widget.source, initialEmail: _email),
+      ),
+    );
+    if (!mounted || bound == null) return;
+    setState(() => _email = bound);
+    widget.onEmailChanged?.call(bound);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        duration: Duration(milliseconds: 1500),
+        content: Text('邮箱绑定成功，可使用邮箱验证码登录'),
+      ),
+    );
   }
 
   void _placeholder(BuildContext context, String title, String message) {
@@ -90,7 +127,7 @@ class AccountSecurityPage extends StatelessWidget {
           icon: Icons.key_outlined,
           title: '修改密码',
           detail: '修改登录密码',
-          onTap: () => _password(context),
+          onTap: _password,
         ),
         _SecurityRow(
           key: const Key('profile-security-devices'),
@@ -100,11 +137,11 @@ class AccountSecurityPage extends StatelessWidget {
           onTap: () => _placeholder(context, '登录过的设备', '登录设备管理功能开发中'),
         ),
         _SecurityRow(
-          key: const Key('profile-security-wechat'),
-          icon: Icons.chat_outlined,
-          title: '绑定微信',
-          detail: '功能开发中',
-          onTap: () => _placeholder(context, '绑定微信', '微信绑定功能开发中'),
+          key: const Key('profile-security-email'),
+          icon: Icons.mail_outline_rounded,
+          title: '绑定邮箱',
+          detail: _email.isEmpty ? '未绑定，支持邮箱验证码登录' : _maskEmail(_email),
+          onTap: _bindEmail,
         ),
         _SecurityRow(
           key: const Key('profile-security-login-verify'),
@@ -112,6 +149,237 @@ class AccountSecurityPage extends StatelessWidget {
           title: '登录验证',
           detail: '功能开发中',
           onTap: () => _placeholder(context, '登录验证', '登录验证功能开发中'),
+        ),
+      ],
+    ),
+  );
+}
+
+String _maskEmail(String email) {
+  final at = email.indexOf('@');
+  if (at <= 0) return email;
+  final name = email.substring(0, at);
+  final visible = name.length <= 2
+      ? name.substring(0, 1)
+      : name.substring(0, 2);
+  return '$visible***${email.substring(at)}';
+}
+
+/// 绑定/更换邮箱：邮箱验证码校验成功后才写入账号。
+class BindEmailPage extends StatefulWidget {
+  const BindEmailPage({
+    super.key,
+    required this.source,
+    this.initialEmail = '',
+  });
+  final ProfileDataSource source;
+  final String initialEmail;
+
+  @override
+  State<BindEmailPage> createState() => _BindEmailPageState();
+}
+
+class _BindEmailPageState extends State<BindEmailPage> {
+  final _email = TextEditingController();
+  final _code = TextEditingController();
+  Timer? _timer;
+  bool _sending = false;
+  bool _submitting = false;
+  int _resendSeconds = 0;
+  String? _sentTo;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _email.text = widget.initialEmail;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _email.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  String get _normalizedEmail => _email.text.trim().toLowerCase();
+  bool get _validEmail =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_normalizedEmail);
+  int get _resendRemaining => _sentTo == _normalizedEmail ? _resendSeconds : 0;
+
+  void _onEmailChanged(String value) {
+    final normalized = value.trim().toLowerCase();
+    if (_sentTo != null && _sentTo != normalized) {
+      _timer?.cancel();
+      _code.clear();
+      _sentTo = null;
+      _resendSeconds = 0;
+    }
+    setState(() {
+      _error = null;
+    });
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  Future<void> _sendCode() async {
+    if (_sending || _submitting) return;
+    if (!_validEmail) {
+      setState(() => _error = '请输入有效邮箱地址');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.source.sendBindEmailCode(_normalizedEmail);
+      if (!mounted) return;
+      setState(() {
+        _sentTo = _normalizedEmail;
+        _resendSeconds = 60;
+      });
+      _startTimer();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('验证码已发送，请查收邮箱')));
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = '验证码发送失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_submitting || _sending) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (!_validEmail) {
+      setState(() => _error = '请输入有效邮箱地址');
+      return;
+    }
+    if (!RegExp(r'^\d{6}$').hasMatch(_code.text.trim())) {
+      setState(() => _error = '请输入 6 位邮箱验证码');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.source.bindEmail(_normalizedEmail, _code.text.trim());
+      if (mounted) Navigator.pop(context, _normalizedEmail);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = '邮箱绑定失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _SettingsFrame(
+    title: '绑定邮箱',
+    backKey: const Key('bind-email-back'),
+    child: ListView(
+      key: const Key('bind-email-scroll'),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      children: [
+        const Text(
+          '绑定后可使用邮箱验证码登录企业端；更换邮箱需要重新完成验证码验证。',
+          style: TextStyle(
+            color: AppColors.bodySoft,
+            fontSize: 13,
+            height: 1.6,
+          ),
+        ),
+        const SizedBox(height: 20),
+        TextField(
+          key: const Key('bind-email-input'),
+          controller: _email,
+          enabled: !_submitting,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          onChanged: _onEmailChanged,
+          decoration: const InputDecoration(
+            labelText: '邮箱',
+            hintText: '请输入常用邮箱',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: const Key('bind-email-code'),
+          controller: _code,
+          enabled: !_submitting,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          maxLength: 6,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(
+            labelText: '邮箱验证码',
+            hintText: '6 位验证码',
+            counterText: '',
+            border: const OutlineInputBorder(),
+            suffixIcon: TextButton(
+              key: const Key('bind-email-send'),
+              onPressed:
+                  _sending ||
+                      _submitting ||
+                      _resendRemaining > 0 ||
+                      !_validEmail
+                  ? null
+                  : _sendCode,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _sending
+                      ? '发送中…'
+                      : _resendRemaining > 0
+                      ? '${_resendRemaining}s 后重发'
+                      : '获取验证码',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _error!,
+            key: const Key('bind-email-error'),
+            style: const TextStyle(color: AppColors.error, fontSize: 13),
+          ),
+        ],
+        const SizedBox(height: 24),
+        FilledButton(
+          key: const Key('bind-email-submit'),
+          onPressed: _submitting ? null : _submit,
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+          child: _submitting
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('绑定邮箱'),
         ),
       ],
     ),

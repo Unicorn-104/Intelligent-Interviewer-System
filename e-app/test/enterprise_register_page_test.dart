@@ -38,6 +38,7 @@ Future<void> _openRegister(
   Future<RegisterCaptcha> Function()? loadCaptcha,
   Future<CompanyLogo?> Function()? pickLicense,
   RegisterSubmit? submit,
+  Future<void> Function(String email)? sendEmailCode,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -55,6 +56,7 @@ Future<void> _openRegister(
                 () async => const RegisterCaptcha(enabled: false),
             pickLicense: pickLicense,
             submit: submit,
+            sendEmailCode: sendEmailCode,
           ),
         ),
       ),
@@ -145,6 +147,7 @@ void main() {
   testWidgets('资质仅本地预览，最后一步才提交图片与完整注册参数', (tester) async {
     var captchaLoads = 0;
     var pickCount = 0;
+    String? codeSentTo;
     Map<String, Object?>? submitted;
     CompanyLogo? submittedLicense;
 
@@ -162,6 +165,7 @@ void main() {
         submitted = body;
         submittedLicense = license;
       },
+      sendEmailCode: (email) async => codeSentTo = email,
     );
     await _advanceAgreement(tester);
     await _tapPrimary(tester);
@@ -200,6 +204,15 @@ void main() {
     await _enter(tester, const Key('register-contact-name'), '张合成');
     await _enter(tester, const Key('register-phone'), '13800000000');
     await _enter(tester, const Key('register-email'), 'hr@example.com');
+    await tester.pump();
+    expect(find.byKey(const Key('register-email-code')), findsOneWidget);
+    await _tapPrimary(tester);
+    expect(find.text('请输入 6 位邮箱验证码'), findsOneWidget);
+    expect(submitted, isNull);
+    await tester.tap(find.byKey(const Key('register-email-code-send')));
+    await tester.pump();
+    expect(codeSentTo, 'hr@example.com');
+    await _enter(tester, const Key('register-email-code'), '123456');
     await _enter(tester, const Key('register-username'), 'synthetic-hr');
     await _enter(tester, const Key('register-password'), 'abcde');
     await _enter(tester, const Key('register-confirm-password'), 'abcdef');
@@ -221,6 +234,7 @@ void main() {
       'contactName': '张合成',
       'phone': '13800000000',
       'email': 'hr@example.com',
+      'emailCode': '123456',
       'username': 'synthetic-hr',
       'password': 'abcde',
       'clientType': 'eapp',
@@ -267,6 +281,34 @@ void main() {
     expect(loads, 2);
     expect(find.text('验证码加载失败，请重试'), findsNothing);
     expect(_primary(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('账号页填写邮箱后在小屏大字号下显示验证码且不溢出', (tester) async {
+    await _openRegister(
+      tester,
+      size: const Size(320, 640),
+      scale: 2,
+      pickLicense: () async => _license(),
+      sendEmailCode: (_) async {},
+    );
+    await _advanceAgreement(tester);
+    await _tapPrimary(tester);
+    await _enter(tester, const Key('register-company-name'), '合成企业');
+    await _tapPrimary(tester);
+    await tester.tap(find.byKey(const Key('register-license-upload')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('register-license-gallery')));
+    await tester.pumpAndSettle();
+    await _tapPrimary(tester);
+
+    await _enter(tester, const Key('register-email'), 'hr@example.com');
+    await tester.ensureVisible(find.byKey(const Key('register-email-code')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const Key('register-email-code-send')).hitTestable(),
+      findsOneWidget,
+    );
   });
 
   for (final sample in [

@@ -41,10 +41,10 @@ class EnterpriseLoginLayout extends StatelessWidget {
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.fromLTRB(
-                  constraints.maxWidth < 360 ? 20 : 24,
-                  constraints.maxHeight < 500 ? 20 : 34,
-                  constraints.maxWidth < 360 ? 20 : 24,
-                  36,
+                  constraints.maxWidth < 380 ? 16 : 24,
+                  constraints.maxHeight < 720 ? 20 : 30,
+                  constraints.maxWidth < 380 ? 16 : 24,
+                  32,
                 ),
                 child: Center(
                   child: ConstrainedBox(
@@ -166,7 +166,7 @@ class _LoginHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final compact = constraints.maxWidth < 320;
+      final compact = constraints.maxWidth < 380;
       final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
       return Stack(
         clipBehavior: Clip.none,

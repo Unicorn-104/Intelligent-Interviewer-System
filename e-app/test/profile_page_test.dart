@@ -41,6 +41,8 @@ class FakeProfileSource extends ProfileDataSource {
   Completer<void>? preferencesGate;
   bool preferencesSaveFails = false;
   final saved = <Map<String, Object?>>[], passwords = <(String, String)>[];
+  final bindCodes = <String>[], binds = <(String, String)>[];
+  bool bindFails = false;
   ProfilePreferences prefs = const ProfilePreferences();
   final prefSaves = <ProfilePreferences>[];
   ProfileAvatar? picked;
@@ -68,6 +70,19 @@ class FakeProfileSource extends ProfileDataSource {
     passwords.add((oldPassword, newPassword));
     if (passwordFails) throw const ApiException('旧密码错误');
     await passwordGate?.future;
+  }
+
+  @override
+  Future<void> sendBindEmailCode(String email) async {
+    bindCodes.add(email);
+  }
+
+  @override
+  Future<String> bindEmail(String email, String emailCode) async {
+    binds.add((email, emailCode));
+    if (bindFails) throw const ApiException('该邮箱已被其他账号绑定');
+    user['email'] = email;
+    return '邮箱绑定成功';
   }
 
   @override
@@ -212,23 +227,32 @@ void main() {
     expect(find.text('账号与安全'), findsNothing);
   });
 
-  testWidgets('账号与安全仅保留四项，未实现项进入占位页', (tester) async {
+  testWidgets('账号与安全仅保留四项，绑定邮箱需验证码，未实现项进入占位页', (tester) async {
     final source = FakeProfileSource();
     await mountProfile(tester, source);
     await profileTap(tester, find.byKey(const Key('profile-tab-0')));
     expect(find.byType(AccountSecurityPage), findsOneWidget);
-    for (final label in ['修改密码', '登录过的设备', '绑定微信', '登录验证']) {
+    for (final label in ['修改密码', '登录过的设备', '绑定邮箱', '登录验证']) {
       expect(find.text(label), findsOneWidget);
     }
-    for (final label in ['联系手机号', '联系邮箱', '双重验证']) {
+    for (final label in ['联系手机号', '联系邮箱', '双重验证', '绑定微信']) {
       expect(find.text(label), findsNothing);
     }
+    expect(find.text('sy***@example.com'), findsOneWidget);
     await profileTap(tester, find.text('登录过的设备'));
     expect(find.text('登录设备管理功能开发中'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await profileTap(tester, find.text('绑定微信'));
-    expect(find.text('微信绑定功能开发中'), findsOneWidget);
+    await profileTap(tester, find.text('绑定邮箱'));
+    expect(find.byKey(const Key('bind-email-input')), findsOneWidget);
+    expect(find.byKey(const Key('bind-email-send')), findsOneWidget);
+    await profileTap(tester, find.byKey(const Key('bind-email-send')));
+    expect(source.bindCodes, ['synthetic@example.com']);
+    await tester.enterText(find.byKey(const Key('bind-email-code')), '123456');
+    source.bindFails = true;
+    await profileTap(tester, find.byKey(const Key('bind-email-submit')));
+    expect(source.binds, [('synthetic@example.com', '123456')]);
+    expect(find.byKey(const Key('bind-email-error')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await profileTap(tester, find.text('登录验证'));
@@ -380,12 +404,11 @@ void main() {
     expect(find.text('合成邮箱已存在'), findsOneWidget);
     expect(find.byKey(const Key('profile-field-input')), findsOneWidget);
     await profileTap(tester, find.byKey(const Key('profile-field-back')));
-    await openField(tester, 'profile-edit-email');
-    await fieldEnter(tester, 'not-email');
-    await fieldDone(tester);
-    expect(find.text('请输入有效邮箱地址'), findsOneWidget);
+    await profileTap(tester, find.byKey(const Key('profile-edit-email')));
+    expect(find.byKey(const Key('bind-email-input')), findsOneWidget);
+    expect(find.text('绑定邮箱'), findsWidgets);
     expect(source.saved, hasLength(1));
-    expect(find.text('设置邮箱'), findsOneWidget);
+    await profileTap(tester, find.byKey(const Key('bind-email-back')));
     expect(source.loads, 1);
   });
   testWidgets('性别页参考微信设置性别，勾选后点完成才保存', (tester) async {
