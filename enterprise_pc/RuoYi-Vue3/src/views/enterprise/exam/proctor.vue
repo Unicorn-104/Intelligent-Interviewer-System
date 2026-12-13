@@ -30,7 +30,6 @@ const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const hasOngoing = computed(() => rows.value.some(r => r.examState === 'ongoing'))
 
 const stateText = { pending: '未开始', ongoing: '进行中', finished: '已结束', cancelled: '已取消' }
-const recordingText = { 0: '录制中', 1: '已完成', 2: '录制异常' }
 
 function cardState(row) {
   if (row.examState === 'finished' && Number(row.recordStatus) === 3) return '缺考'
@@ -187,7 +186,6 @@ onBeforeUnmount(() => {
           <span v-if="Number(row.forceDualCamera) === 1" class="chip warn">强制双机位</span>
           <span v-if="row.subOnline" class="chip on">副机位在线</span>
           <span v-if="row.screenShareOnline" class="chip on">共享中</span>
-          <span v-if="row.recordingStatus != null" class="chip">{{ recordingText[row.recordingStatus] || '录制' }}</span>
           <span v-if="Number(row.violationCount) > 0" class="chip danger"><AlertTriangle :size="12" />违规 {{ row.violationCount }}</span>
         </div>
 

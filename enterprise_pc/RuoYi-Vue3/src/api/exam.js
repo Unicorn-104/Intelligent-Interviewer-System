@@ -304,11 +304,3 @@ export function generateExamAiReport(recordId) {
     method: 'post'
   })
 }
-
-// 笔试录制状态与签名回放地址（每次打开详情重新签发）
-export function getExamRecording(recordId) {
-  return request({
-    url: `/enterprise/exam/records/${recordId}/recording`,
-    method: 'get'
-  })
-}

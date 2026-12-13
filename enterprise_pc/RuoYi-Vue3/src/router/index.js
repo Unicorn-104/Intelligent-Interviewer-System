@@ -252,7 +252,7 @@ export const constantRoutes = [
         path: 'exam/proctor/review',
         component: () => import('@/views/enterprise/exam/proctor-review.vue'),
         name: 'EnterpriseExamProctorReview',
-        meta: { title: '笔试回放' }
+        meta: { title: '笔试详情' }
       },
       {
         path: 'interviews',

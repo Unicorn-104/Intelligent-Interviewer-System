@@ -162,7 +162,7 @@
           <button type="button" class="solid" :disabled="sharing || !screenSupported" @click="shareScreen">
             {{ screenShared ? '重新选择共享屏幕' : sharing ? '请在弹窗中选择屏幕…' : '共享屏幕' }}
           </button>
-          <span class="precheck-hint">共享整个屏幕，考试全过程将被录制</span>
+          <span class="precheck-hint">共享整个屏幕，便于监考老师同步查看作答过程</span>
         </div>
         <p v-if="beginError" class="warn precheck-tip">{{ beginError }}</p>
         <div class="precheck-actions">
