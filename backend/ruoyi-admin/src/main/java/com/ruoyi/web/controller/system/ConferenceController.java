@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
-import com.ruoyi.enterprise.service.IExamRecordingService;
+import com.ruoyi.enterprise.service.IExamMonitorService;
 import com.ruoyi.system.service.IConferenceService;
 import com.ruoyi.system.service.IInterviewEntryService;
 
@@ -48,7 +48,7 @@ public class ConferenceController extends BaseController
     private IInterviewEntryService interviewEntryService;
 
     @Autowired
-    private IExamRecordingService examRecordingService;
+    private IExamMonitorService examMonitorService;
 
     /** LiveKit 事件回调共享密钥；未配置时拒绝匿名回调，防止伪造录制元数据 */
     @Value("${livekit.webhook-token:}")
@@ -611,6 +611,11 @@ public class ConferenceController extends BaseController
     public AjaxResult livekitWebhook(@RequestBody Map<String, Object> payload, HttpServletRequest request)
     {
         String provided = request.getHeader("X-Webhook-Token");
+        // LiveKit 自身不支持自定义请求头，未经过反向代理时可从 URL 查询参数携带同一令牌
+        if (provided == null || provided.isBlank())
+        {
+            provided = request.getParameter("token");
+        }
         // 常量时间比较，避免通过响应耗时逐字节猜测令牌
         if (livekitWebhookToken == null || livekitWebhookToken.isBlank() || provided == null
                 || !MessageDigest.isEqual(livekitWebhookToken.getBytes(StandardCharsets.UTF_8),
@@ -618,8 +623,8 @@ public class ConferenceController extends BaseController
         {
             return AjaxResult.error(401, "webhook 校验失败");
         }
-        // 笔试房间（EXAM-*）的屏幕共享与录制事件由笔试录制服务处理，其余走面试逻辑
-        if (examRecordingService.handleLiveKitWebhook(payload))
+        // 笔试房间（EXAM-*）仅同步屏幕共享监考状态，其余走面试录制回填
+        if (examMonitorService.handleScreenShareWebhook(payload))
         {
             return success();
         }

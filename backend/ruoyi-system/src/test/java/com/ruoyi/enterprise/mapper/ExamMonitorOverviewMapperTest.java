@@ -38,7 +38,7 @@ class ExamMonitorOverviewMapperTest
         jdbc.execute("create table sys_user(user_id bigint primary key, nick_name varchar(100))");
         jdbc.execute("create table t_exam_record(erc_id bigint primary key, erc_schedule_id bigint, "
                 + "erc_candidate_id bigint, erc_status int, erc_start_at timestamp, erc_total_score decimal(5,2), "
-                + "erc_screen_share_status int, erc_recording_status int)");
+                + "erc_screen_share_status int)");
         jdbc.execute("create table t_exam_monitor(emt_record_id bigint, emt_sub_status int, emt_last_heartbeat_at timestamp)");
         jdbc.execute("create table t_exam_violation(evl_record_id bigint)");
 

@@ -9,7 +9,7 @@ import { listSessions, listMessages, sendMessage, readSession, readAll, uploadAt
 import { candidateAppBase } from '@/utils/appLink'
 import { createRoomLink, listCandidatePositions, listInterviewers, listInterviewerNotices, respondInterviewNotice, notifyPrimaryConflict, verifyRoomToken } from '@/api/system/conference'
 import { listSurveyTemplates, sendSurvey } from '@/api/survey'
-import { listPapers, listSchedules, createSchedule, getScheduleExamStatus } from '@/api/exam'
+import { listPapers, listSchedules, createSchedule, getScheduleExamStatus, assignExamCandidates } from '@/api/exam'
 import { refreshUnread, totalUnread } from '@/views/enterprise/store/unread'
 import { match as pinyinMatch } from 'pinyin-pro'
 import BaseModal from '@/views/enterprise/components/BaseModal.vue'
@@ -298,6 +298,36 @@ function fmtSalary(min, max) {
   return valid(a) ? `${val(a)} 元/月起` : `最高 ${val(b)} 元/月`
 }
 
+// 通话记录消息：后端以 type=6 保存，内容为 kind=im_call 的 JSON，与岗位卡片同类型，需按 kind 区分
+const CALL_STATUS_LABEL = { ended: '已结束', cancelled: '已取消', rejected: '已拒绝', missed: '未接听', busy: '对方忙线', ringing: '待接听', active: '通话中' }
+function parseCallCard(content) {
+  if (!content || content.charAt(0) !== '{') return null
+  try {
+    const raw = JSON.parse(content)
+    if (!raw || raw.kind !== 'im_call') return null
+    const video = Number(raw.mediaType) === 2 || raw.video === true
+    const status = String(raw.status || '')
+    const seconds = Number(raw.duration) || 0
+    const durationText = seconds > 0
+      ? `${Math.floor(seconds / 60)} 分 ${String(seconds % 60).padStart(2, '0')} 秒`
+      : ''
+    const connected = !!raw.connectedAt || seconds > 0 || status === 'ended'
+    return {
+      video,
+      mediaText: video ? '视频通话' : '语音通话',
+      status,
+      statusText: CALL_STATUS_LABEL[status] || '未完成',
+      statusKey: status === 'ended' ? 'done' : (['cancelled', 'rejected', 'missed', 'busy'].includes(status) ? 'rejected' : 'ongoing'),
+      durationText,
+      connected,
+      startedAt: String(raw.startedAt || ''),
+      endedAt: String(raw.endedAt || '')
+    }
+  } catch (e) {
+    return null
+  }
+}
+
 function parseJobCard(content) {
   if (!content || content.charAt(0) !== '{') return null
   try {
@@ -487,6 +517,7 @@ async function loadMessages(sessionId) {
     text: m.content,
     // 岗位卡片解析失败时保留原文气泡，避免消息丢失
     job: m.type === 6 ? parseJobCard(m.content) : null,
+    call: m.type === 6 ? parseCallCard(m.content) : null,
     card: parseInterviewCard(m.content),
     invite: m.type === 1 ? parseInvite(m.content) : null,
     exam: parseExam(m.content),
@@ -626,13 +657,13 @@ function openRecordings() {
   })
 }
 
-// ---------- 发送笔试：选择岗位与试卷，设置考试开放时间与双机位要求 ----------
+// ---------- 发送笔试：选择笔试阶段与试卷，设置考试开放时间与双机位要求 ----------
 const examOpen = ref(false)
 const examLoading = ref(false)
 const examSending = ref(false)
 const examPapers = ref([])
 const examMinStart = ref('')
-const examForm = ref({ positionId: null, paperKey: null, startAt: '', endAt: '', maxAttempts: 1, passThreshold: 60, forceDualCamera: 0, dualAngle: '侧后方 45°，须拍到桌面与双手', dualNote: '' })
+const examForm = ref({ positionId: null, stageId: null, paperKey: null, startAt: '', endAt: '', maxAttempts: 1, passThreshold: 60, forceDualCamera: 0, dualAngle: '侧后方 45°，须拍到桌面与双手', dualNote: '' })
 // 可发送笔试的岗位（只保留有启用试卷的投递岗位）
 const examPositions = computed(() => {
   const map = new Map()
@@ -644,6 +675,13 @@ const examPositions = computed(() => {
 })
 const examPositionPapers = computed(() => examPapers.value.filter(p => p.positionId === examForm.value.positionId))
 const selectedExamPaper = computed(() => examPapers.value.find(p => p.key === examForm.value.paperKey) || null)
+// 当前笔试卷所属投递在流程中的笔试阶段（已通过的轮次已由后端剔除）
+const examPosition = computed(() => (peerPositions.value || [])
+  .find(p => Number(p.positionId) === Number(examForm.value.positionId)) || null)
+const examStages = computed(() => ((examPosition.value || {}).stages || [])
+  .filter(s => Number(s.type) === 1))
+const currentExamStage = computed(() => examStages.value
+  .find(s => Number(s.stageId) === Number(examForm.value.stageId)) || null)
 
 function pad2(n) { return String(n).padStart(2, '0') }
 function addDays(time, days) {
@@ -660,6 +698,16 @@ function toTs(v) {
 function onExamPositionChange() {
   const first = examPositionPapers.value[0]
   examForm.value.paperKey = first ? first.key : null
+  applyExamStageDefault()
+}
+
+// 与「笔试面试安排中心」一致：定位到候选人当前所在的笔试阶段，只有一个笔试阶段时自动选中
+function applyExamStageDefault() {
+  const stages = examStages.value
+  if (!stages.length) { examForm.value.stageId = null; return }
+  const cur = examPosition.value?.currentStageId
+  const matched = stages.find(s => Number(s.stageId) === Number(cur))
+  examForm.value.stageId = (stages.length === 1 ? stages[0] : matched || null)?.stageId ?? null
 }
 
 async function openExamModal() {
@@ -668,7 +716,7 @@ async function openExamModal() {
   examPapers.value = []
   const start = defaultStartTime()
   examMinStart.value = start
-  examForm.value = { positionId: null, paperKey: null, startAt: start, endAt: addDays(start, 7), maxAttempts: 1, passThreshold: 60, forceDualCamera: 0, dualAngle: '侧后方 45°，须拍到桌面与双手', dualNote: '' }
+  examForm.value = { positionId: null, stageId: null, paperKey: null, startAt: start, endAt: addDays(start, 7), maxAttempts: 1, passThreshold: 60, forceDualCamera: 0, dualAngle: '侧后方 45°，须拍到桌面与双手', dualNote: '' }
   examOpen.value = true
   examLoading.value = true
   try {
@@ -690,6 +738,7 @@ async function openExamModal() {
     if (papers.length) {
       examForm.value.positionId = papers[0].positionId
       examForm.value.paperKey = papers[0].key
+      applyExamStageDefault()
     }
   } finally {
     examLoading.value = false
@@ -701,17 +750,31 @@ async function sendExamToChat() {
   const paper = selectedExamPaper.value
   if (peer == null || !paper) { ElMessage.warning('请选择要发送的试卷'); return }
   if (!candidateBase) { ElMessage.error('未配置候选人端地址，无法生成完整链接'); return }
+  if (!examStages.value.length) { ElMessage.warning('该岗位当前没有待考的笔试阶段（可能已通过笔试或流程未配置）'); return }
+  if (!examForm.value.stageId) { ElMessage.warning('请选择该岗位流程中的具体笔试阶段'); return }
+  const candidateId = Number(examPosition.value?.candidateId)
+  if (!candidateId) { ElMessage.warning('未取到候选人的投递信息，请刷新会话后重试'); return }
   if (!examForm.value.startAt || !examForm.value.endAt) { ElMessage.warning('请设置考试开始和结束时间'); return }
   const startAt = String(examForm.value.startAt).replace('T', ' ')
   const endAt = String(examForm.value.endAt).replace('T', ' ')
   if (toTs(endAt) <= toTs(startAt)) { ElMessage.warning('考试结束时间必须晚于开始时间'); return }
+  const windowMin = (toTs(endAt) - toTs(startAt)) / 60000
+  if (Number(paper.durationMin) && windowMin < Number(paper.durationMin)) {
+    ElMessage.warning(`考试开放时间需覆盖试卷时长（${paper.durationMin} 分钟）`); return
+  }
+  // 与安排中心一致：从现在到结束必须还能完整考完一份试卷
+  if (Number(paper.durationMin) && (toTs(endAt) - Date.now()) / 60000 < Number(paper.durationMin)) {
+    ElMessage.warning(`距考试结束不足一份试卷时长（${paper.durationMin} 分钟），请延长结束时间`); return
+  }
+  const stageId = Number(examForm.value.stageId)
   examSending.value = true
   try {
     let scheduleId = null
     const dual = Number(examForm.value.forceDualCamera) ? 1 : 0
     const sres = await listSchedules({ positionId: paper.positionId, pageNum: 1, pageSize: 50 }).catch(() => null)
-    // 仅复用试卷、开放时间与双机位设置完全一致的进行中安排；设置不同则新建
+    // 仅复用笔试阶段、试卷、开放时间与双机位设置完全一致的进行中安排；设置不同则新建
     const hit = (sres?.rows || []).find(s => {
+      if (Number(s.stageId) !== stageId) return false
       if (Number(s.paperId) !== Number(paper.paperId)) return false
       if (Number(s.status) >= 2) return false
       return toTs(s.startAt) === toTs(startAt) && toTs(s.endAt) === toTs(endAt)
@@ -724,25 +787,33 @@ async function sendExamToChat() {
         ...examForm.value,
         paperId: paper.paperId,
         maxAttempts: 1,
-        passThreshold: Math.min(60, Number(paper.totalScore) || 60),
+        passThreshold: Math.min(Number(examForm.value.passThreshold) || 60, Number(paper.totalScore) || 60),
         autoInterviewerId: ''
-      }, { positionId: paper.positionId })
+      }, { positionId: paper.positionId, stageId })
       const res = await createSchedule(payload)
       scheduleId = res?.data
     }
     if (!scheduleId) throw new Error('创建考试安排失败')
+    // 与安排中心一致：把候选人加入该场次的参考名单，否则候选人端链接打不开
+    const assignRes = await assignExamCandidates(scheduleId, { candidateIds: [candidateId], source: 'message_center' })
+    const rejected = assignRes?.data?.rejected || []
+    if (rejected.length) {
+      ElMessage.warning(rejected[0].reason || '候选人无法加入该笔试场次，请确认其流程阶段')
+      return
+    }
     const url = `${candidateBase}/agent/exam?scheduleId=${scheduleId}`
     const dualText = dual ? '本次考试强制开启双机位监考。' : ''
+    const stageText = currentExamStage.value?.name ? `阶段「${currentExamStage.value.name}」，` : ''
     const body = {
       type: 1,
-      content: `【在线笔试】${paper.positionTitle || '应聘岗位'}《${paper.name}》，考试开放时间 ${startAt} 至 ${endAt}（试卷时长 ${paper.durationMin} 分钟）。${dualText}请点击链接进入笔试作答：${url}`
+      content: `【在线笔试】${paper.positionTitle || '应聘岗位'}《${paper.name}》，${stageText}考试开放时间 ${startAt} 至 ${endAt}（试卷时长 ${paper.durationMin} 分钟）。${dualText}请点击链接进入笔试作答：${url}`
     }
     if (activeId.value != null) body.sessionId = activeId.value
     else body.peerId = newChat.value.peerId
     await sendMessage(body)
     examOpen.value = false
     await afterSend()
-    ElMessage.success('笔试链接已发送')
+    ElMessage.success('笔试链接已发送，候选人已加入考试名单')
   } catch (e) {
     ElMessage.error(e?.message || '发送笔试失败')
   } finally {
@@ -1122,7 +1193,7 @@ onBeforeUnmount(() => {
           </article>
         </div>
         <div v-else ref="scroller" class="message-stream">
-          <div v-for="msg in messages" :key="msg.id" :class="['message-row', (msg.card || msg.exam) ? (msg.mine ? 'me' : 'other') : (msg.type===5?'system':(msg.mine?'me':'other'))]">
+          <div v-for="msg in messages" :key="msg.id" :class="['message-row', (msg.card || msg.exam || msg.call) ? (msg.mine ? 'me' : 'other') : (msg.type===5?'system':(msg.mine?'me':'other'))]">
             <template v-if="msg.card">
               <article class="reschedule-bubble">
                 <div class="ib-head">
@@ -1169,6 +1240,20 @@ onBeforeUnmount(() => {
                 <p v-if="examView(msg).timeRange" class="rb-line"><span>开放时间</span><b>{{ examView(msg).timeRange }}</b></p>
                 <p v-if="examView(msg).duration" class="rb-line"><span>试卷时长</span><b>{{ examView(msg).duration }} 分钟</b></p>
                 <button v-if="examStatusOf(msg).key === 'ongoing'" class="ex-enter" @click="enterExamMonitor(msg)"><ShieldCheck :size="13"/>进入监考</button>
+              </article>
+              <time v-if="msg.time">{{msg.time}}</time>
+            </template>
+            <template v-else-if="msg.call">
+              <article class="reschedule-bubble call-bubble">
+                <div class="ib-head">
+                  <Video v-if="msg.call.video" :size="16"/><Play v-else :size="16"/>
+                  <span>{{ msg.call.mediaText }}</span>
+                  <em :class="['rb-status', msg.call.statusKey]">{{ msg.call.statusText }}</em>
+                </div>
+                <p class="rb-line"><span>通话时长</span><b>{{ msg.call.durationText || '未接通' }}</b></p>
+                <p v-if="msg.call.startedAt" class="rb-line"><span>开始时间</span><b>{{ msg.call.startedAt }}</b></p>
+                <p v-if="msg.call.endedAt" class="rb-line"><span>结束时间</span><b>{{ msg.call.endedAt }}</b></p>
+                <p v-if="!msg.call.connected" class="rb-memo">本次通话未接通，没有建立音视频连接。</p>
               </article>
               <time v-if="msg.time">{{msg.time}}</time>
             </template>
@@ -1329,6 +1414,16 @@ onBeforeUnmount(() => {
               <option v-for="p in examPositions" :key="p.positionId" :value="p.positionId">{{ p.positionTitle }}（{{ p.count }} 份试卷）</option>
             </select>
           </label>
+          <label class="lf-row">
+            <span>笔试阶段</span>
+            <select v-model="examForm.stageId" :disabled="!examStages.length">
+              <option v-if="!examStages.length" :value="null">该岗位流程未配置笔试阶段</option>
+              <option v-for="s in examStages" :key="s.stageId" :value="s.stageId">{{ stageLabel(s) }}</option>
+            </select>
+          </label>
+          <p v-if="!examStages.length" class="lf-link-warn">该岗位当前没有待考的笔试阶段：可能笔试已通过，或岗位流程未配置在线笔试。</p>
+          <p v-else-if="examStages.length > 1" class="lf-stage-hint">该岗位有多个笔试阶段，请选择候选人当前所在的阶段；候选人未进入该阶段时无法加入考试名单。</p>
+          <p v-else class="lf-stage-hint">已自动选中该岗位唯一的笔试阶段「{{ currentExamStage?.name }}」。</p>
           <div class="sf-list exam-paper-list">
             <label v-for="p in examPositionPapers" :key="p.key" class="sf-item" :class="{ on: examForm.paperKey === p.key }">
               <input type="radio" :value="p.key" v-model="examForm.paperKey" />
@@ -1339,7 +1434,7 @@ onBeforeUnmount(() => {
         </template>
         <div class="sf-foot">
           <button class="btn" @click="examOpen=false">取消</button>
-          <button class="btn primary" :disabled="examSending || !selectedExamPaper" @click="sendExamToChat"><Send :size="14"/>{{ examSending ? '发送中…' : '发送' }}</button>
+          <button class="btn primary" :disabled="examSending || !selectedExamPaper || !examForm.stageId" @click="sendExamToChat"><Send :size="14"/>{{ examSending ? '发送中…' : '发送' }}</button>
         </div>
       </div>
     </BaseModal>
@@ -1451,4 +1546,6 @@ onBeforeUnmount(() => {
 .rb-line span{flex:none;width:64px;color:#7d8ca1}
 .rb-line b{flex:1;min-width:0;color:#40516a;font-weight:500;word-break:break-word}
 .rb-memo{margin-top:9px;padding-top:9px;border-top:1px solid #eef2f7;font-size:11px;color:#7d8ca1;line-height:1.55;word-break:break-word}
+.call-bubble{width:280px}
+.call-bubble .rb-line span{width:56px}
 </style>

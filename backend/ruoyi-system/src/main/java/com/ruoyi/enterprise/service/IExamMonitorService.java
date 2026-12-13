@@ -45,4 +45,12 @@ public interface IExamMonitorService
 
     /** 企业端：指定考试安排下某候选人的最新考试记录状态（无记录返回 null，即待开始） */
     public Map<String, Object> scheduleStatus(Long userId, Long scheduleId, Long candidateUserId);
+
+    /**
+     * 处理 LiveKit Webhook 中属于笔试房间（EXAM-*）的事件：仅同步主机位屏幕共享状态。
+     *
+     * @param payload 原始 Webhook 负载
+     * @return 是否为笔试事件（true 表示已处理，不再走面试逻辑）
+     */
+    public boolean handleScreenShareWebhook(Map<String, Object> payload);
 }

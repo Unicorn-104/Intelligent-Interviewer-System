@@ -46,6 +46,9 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
     /** 副机位心跳超过该秒数视为掉线（副机位每 15 秒上报一次，容忍一次漏报） */
     private static final long SUB_ONLINE_WINDOW_SEC = 30;
 
+    /** 笔试房间名前缀 */
+    private static final String ROOM_PREFIX = "EXAM-";
+
     @Value("${livekit.api-key:}")
     private String apiKey;
 
@@ -184,13 +187,89 @@ public class ExamMonitorServiceImpl implements IExamMonitorService
             row.putIfAbsent("score", null);
             row.put("subOnline", isSubOnline(asInt(row.get("subStatus")), heartbeat));
             row.put("overdue", asInt(row.get("overdue")) == 1);
-            // 屏幕共享：仅进行中且共享中为 true；录制状态保留 null（未录制）/0/1/2
+            // 屏幕共享：仅进行中且共享中为 true
             row.put("screenShareOnline", "ongoing".equals(String.valueOf(row.get("examState")))
                     && asInt(row.get("screenShareStatus")) == 1);
-            Object recRaw = row.get("recordingStatus");
-            row.put("recordingStatus", recRaw == null ? null : asInt(recRaw));
         }
         return list;
+    }
+
+    @Override
+    public boolean handleScreenShareWebhook(Map<String, Object> payload)
+    {
+        if (payload == null)
+        {
+            return false;
+        }
+        String event = payload.get("event") == null ? null : String.valueOf(payload.get("event"));
+        String roomName = resolveRoomName(payload);
+        if (StringUtils.isEmpty(roomName) || !roomName.startsWith(ROOM_PREFIX))
+        {
+            return false;
+        }
+        // 笔试房间的其它事件（含历史遗留的 egress_*）不再需要处理，直接消费掉
+        if (!"track_published".equals(event) && !"track_unpublished".equals(event))
+        {
+            return true;
+        }
+        Long recordId = parseRecordId(roomName);
+        if (recordId == null || !isScreenShare(payload))
+        {
+            return true;
+        }
+        examMonitorMapper.updateScreenShareStatus(recordId, "track_published".equals(event) ? 1 : 2);
+        return true;
+    }
+
+    private static String resolveRoomName(Map<String, Object> payload)
+    {
+        Object room = payload.get("room");
+        if (room instanceof Map)
+        {
+            Object name = ((Map<?, ?>) room).get("name");
+            if (name != null && StringUtils.isNotEmpty(String.valueOf(name)))
+            {
+                return String.valueOf(name);
+            }
+        }
+        return null;
+    }
+
+    private static Long parseRecordId(String roomName)
+    {
+        try
+        {
+            return Long.valueOf(roomName.substring(ROOM_PREFIX.length()));
+        }
+        catch (NumberFormatException ex)
+        {
+            return null;
+        }
+    }
+
+    private static boolean isScreenShare(Map<String, Object> payload)
+    {
+        Object trackRaw = payload.get("track");
+        if (!(trackRaw instanceof Map))
+        {
+            return false;
+        }
+        Object source = ((Map<?, ?>) trackRaw).get("source");
+        if (source == null || !String.valueOf(source).toUpperCase().contains("SCREEN_SHARE"))
+        {
+            return false;
+        }
+        // 仅接受主机位（候选人电脑）的屏幕共享轨道
+        Object participantRaw = payload.get("participant");
+        if (participantRaw instanceof Map)
+        {
+            Object identity = ((Map<?, ?>) participantRaw).get("identity");
+            if (identity != null && !String.valueOf(identity).startsWith("exam-main"))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

@@ -34,11 +34,6 @@ let room = null
 let pollTimer = null
 
 function fmt(t) { return t ? String(t).replace('T', ' ').slice(5, 16) : '--' }
-const recordingText = computed(() => {
-  const s = exam.value?.recordingStatus
-  if (s == null) return '未录制'
-  return { 0: '录制中', 1: '已完成', 2: '录制异常' }[s] || '未录制'
-})
 
 async function loadExam() {
   try {
@@ -177,7 +172,7 @@ onBeforeUnmount(() => {
     <div class="page-heading">
       <div>
         <h1><ShieldCheck :size="20" /> 监考 room · {{ exam?.candidateName || talent?.name || (notFound ? '考试不存在' : '加载中') }}</h1>
-        <p>屏幕共享为主画面，主机位与副机位为辅助画面；录制由服务端自动完成</p>
+        <p>屏幕共享为主画面，主机位与副机位为辅助画面</p>
       </div>
       <div class="head-ops">
         <button class="btn" @click="loadExam"><RotateCw :size="15" />刷新</button>
@@ -255,7 +250,6 @@ onBeforeUnmount(() => {
           <section class="side-block">
             <div class="side-title">监考状态</div>
             <div class="kv"><label>屏幕共享</label><span :class="screenOnline ? 'ok' : 'warn'">{{ screenOnline ? '共享中' : '未共享' }}</span></div>
-            <div class="kv"><label>录制</label><span :class="exam.recordingStatus === 0 ? 'ok' : ''">{{ recordingText }}</span></div>
             <div class="kv"><label>违规次数</label><span :class="Number(exam.violationCount) > 0 ? 'warn' : ''"><AlertTriangle v-if="Number(exam.violationCount) > 0" :size="12" />{{ exam.violationCount || 0 }} 次</span></div>
           </section>
         </aside>
