@@ -1,15 +1,21 @@
 # 合并到服务器后端的外部 application.yml；不要覆盖现有数据库、Redis 等配置。
-# 宿主机 JAR：endpoint 使用 RustFS 发布到宿主机的 API 地址。
-# 同 Docker 网络：改为实际 RustFS 服务名，例如 http://rustfs:9000。
+# 宿主机 JAR：endpoint 使用 MinIO/RustFS 发布到宿主机的 API 地址。
+# 同 Docker 网络：改为实际 MinIO/RustFS 服务名，例如 http://minio:9000。
 # 凭据从服务管理器/容器秘密配置注入，示例不包含实际凭据。
+# APP_STORAGE_* 与旧 FILE_STORAGE_* 同时支持，前者优先。
 app:
   storage:
-    provider: ${FILE_STORAGE_PROVIDER:s3}
+    provider: ${APP_STORAGE_PROVIDER:${FILE_STORAGE_PROVIDER:s3}}
     s3:
-      endpoint: ${FILE_STORAGE_S3_ENDPOINT:}
-      region: ${FILE_STORAGE_S3_REGION:us-east-1}
-      bucket: ${FILE_STORAGE_S3_BUCKET:recruit-files}
-      access-key: ${FILE_STORAGE_S3_ACCESS_KEY:}
-      secret-key: ${FILE_STORAGE_S3_SECRET_KEY:}
-      path-style: true
-      timeout-seconds: 60
+      endpoint: ${APP_STORAGE_S3_ENDPOINT:${FILE_STORAGE_S3_ENDPOINT:}}
+      region: ${APP_STORAGE_S3_REGION:${FILE_STORAGE_S3_REGION:us-east-1}}
+      bucket: ${APP_STORAGE_S3_BUCKET:${FILE_STORAGE_S3_BUCKET:recruit-files}}
+      access-key: ${APP_STORAGE_S3_ACCESS_KEY:${FILE_STORAGE_S3_ACCESS_KEY:}}
+      secret-key: ${APP_STORAGE_S3_SECRET_KEY:${FILE_STORAGE_S3_SECRET_KEY:}}
+      path-style: ${APP_STORAGE_S3_PATH_STYLE:${FILE_STORAGE_S3_PATH_STYLE:true}}
+      timeout-seconds: ${APP_STORAGE_S3_TIMEOUT_SECONDS:${FILE_STORAGE_S3_TIMEOUT_SECONDS:300}}
+  # 录像默认 S3：Egress 直传 MinIO，服务器重启不会丢录像。
+  # 只有 Egress 不支持 S3 或本地调试时，才显式改成 local。
+  recording:
+    storage:
+      provider: ${APP_RECORDING_STORAGE_PROVIDER:s3}

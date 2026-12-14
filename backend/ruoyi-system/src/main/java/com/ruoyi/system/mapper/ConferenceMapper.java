@@ -304,6 +304,11 @@ public interface ConferenceMapper
     public Long selectCompanyIdByEgressId(@Param("egressId") String egressId);
 
     /**
+     * 按 Egress ID 反查录制记录（Webhook 回填对象存储大小）
+     */
+    public Map<String, Object> selectRecordingByEgressId(@Param("egressId") String egressId);
+
+    /**
      * 回放详情（按录制记录ID）
      */
     public Map<String, Object> selectRecordingDetail(@Param("recordingId") Long recordingId);

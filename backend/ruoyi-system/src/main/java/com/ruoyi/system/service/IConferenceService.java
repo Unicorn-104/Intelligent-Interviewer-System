@@ -1,8 +1,8 @@
 package com.ruoyi.system.service;
 
-import java.io.File;
 import java.util.List;
 import java.util.Map;
+import com.ruoyi.system.service.storage.RecordingSource;
 
 /**
  * 视频会议（面试链路）服务层
@@ -269,7 +269,7 @@ public interface IConferenceService
     /**
      * 校验签名与权限上下文后定位录制文件，供流式（支持 Range）接口使用
      */
-    public File resolveRecordingFile(Long recordingId, long exp, Long uid, String sig);
+    public RecordingSource resolveRecordingSource(Long recordingId, long exp, Long uid, String sig);
 
     /**
      * 查询录制存储策略

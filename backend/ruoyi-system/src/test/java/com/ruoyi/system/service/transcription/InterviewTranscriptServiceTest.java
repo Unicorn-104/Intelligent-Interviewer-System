@@ -8,17 +8,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.ruoyi.common.config.RuoYiConfig;
+import com.ruoyi.system.config.FileStorageProperties;
 import com.ruoyi.system.config.InterviewTranscriptionProperties;
+import com.ruoyi.system.config.RecordingStorageProperties;
 import com.ruoyi.system.mapper.ConferenceMapper;
 import com.ruoyi.system.mapper.InterviewReportMapper;
+import com.ruoyi.system.service.storage.RecordingStorageService;
 import com.ruoyi.system.service.transcription.SenseVoiceAsrClient.AsrResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -52,7 +57,13 @@ class InterviewTranscriptServiceTest
         properties.setMinTextChars(1);
         TransactionStatus status = mock(TransactionStatus.class);
         when(transactionManager.getTransaction(any(TransactionDefinition.class))).thenReturn(status);
-        service = new InterviewTranscriptService(reportMapper, conferenceMapper, asrClient, properties, transactionManager);
+        RecordingStorageProperties recordingProperties = new RecordingStorageProperties();
+        recordingProperties.setProvider(RecordingStorageProperties.Provider.LOCAL);
+        RecordingStorageService storage = new RecordingStorageService(new FileStorageProperties(),
+                recordingProperties,
+                new StaticListableBeanFactory().getBeanProvider(S3Client.class));
+        service = new InterviewTranscriptService(reportMapper, conferenceMapper, asrClient, properties,
+                storage, transactionManager);
 
         Map<String, Object> record = new LinkedHashMap<>();
         record.put("status", 1);

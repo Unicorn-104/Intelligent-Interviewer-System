@@ -622,6 +622,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                r.rcd_status as status,
                s.ses_mode as mode,
                r.rcd_url as recUrl,
+               r.rcd_storage as storage,
+               r.rcd_object_key as objectKey,
                r.rcd_access_level as recAccessLevel,
                date_format(r.rcd_expires_at, '%Y-%m-%d') as recExpiresAt
         from t_int_recording r
@@ -684,9 +686,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertRecording" parameterType="java.util.Map" useGeneratedKeys="true" keyProperty="recordingId">
         insert into t_int_recording
-            (rcd_session_id, rcd_code, rcd_seq, rcd_start_at, rcd_status, rcd_url, rcd_access_level)
+            (rcd_session_id, rcd_code, rcd_seq, rcd_start_at, rcd_status, rcd_url,
+             rcd_storage, rcd_object_key, rcd_access_level)
         values
-            (#{sessionId}, #{code}, #{seq}, sysdate(), 0, #{url}, #{accessLevel})
+            (#{sessionId}, #{code}, #{seq}, sysdate(), 0, #{url},
+             #{storage}, #{objectKey,jdbcType=VARCHAR}, #{accessLevel})
     </insert>
 
     <update id="updateRecordingEgressId">
@@ -732,6 +736,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                r.rcd_session_id   as sessionId,
                r.rcd_code         as code,
                r.rcd_url          as recUrl,
+               r.rcd_storage      as storage,
+               r.rcd_object_key   as objectKey,
                r.rcd_access_level as accessLevel,
                r.rcd_status       as status,
                r.rcd_expires_at   as expiresAt,
@@ -750,6 +756,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                r.rcd_code   as code,
                r.rcd_session_id as sessionId,
                r.rcd_url    as recUrl,
+               r.rcd_storage as storage,
+               r.rcd_object_key as objectKey,
                ifnull(r.rcd_duration_sec, 0) as durationSec,
                r.rcd_size_bytes as recSizeBytes,
                r.rcd_status as status,
@@ -805,6 +813,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         join t_int_session s on s.ses_id = r.rcd_session_id
         join t_pos p on p.pos_id = s.ses_position_id
         where r.rcd_egress_id = #{egressId}
+        limit 1
+    </select>
+
+    <select id="selectRecordingByEgressId" parameterType="String" resultType="java.util.LinkedHashMap">
+        select rcd_id         as recordingId,
+               rcd_url        as recUrl,
+               rcd_storage    as storage,
+               rcd_object_key as objectKey
+        from t_int_recording
+        where rcd_egress_id = #{egressId}
         limit 1
     </select>
 

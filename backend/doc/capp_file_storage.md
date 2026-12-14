@@ -40,7 +40,7 @@
 通用上传的新路径为 `/profile/storage/uploads/{userId}/{year}/{month}/{day}/{fileName}`，保持旧 `/profile/upload/` 的公开资源语义。
 公开代理只允许 `uploads`、`avatars` 各自的命名空间，不能读取 `private-resume` 或 `private-resume-attachment`。
 含个人资料的简历继续通过专用上传和归属鉴权接口处理，不走通用公开上传。
-会议录制、系统导出/备份不在本轮迁移范围，未修改管理员 PC 源码。
+会议录制默认由 Egress 直传 MinIO；只有显式设置 `APP_RECORDING_STORAGE_PROVIDER=local` 才回退本地 `/out`，详见 `backend/doc/interview_recording_s3.md`。系统导出/备份仍不在本轮迁移范围。
 
 ## 配置
 
@@ -48,16 +48,17 @@
 
 | 环境变量 | 说明 |
 | --- | --- |
-| `FILE_STORAGE_PROVIDER` | `s3` 启用，默认 `local` |
+| `FILE_STORAGE_PROVIDER` | `s3` 启用，默认 `local`；同义 `APP_STORAGE_PROVIDER` 优先 |
 | `FILE_STORAGE_S3_ENDPOINT` | 后端能访问的 S3 API 根地址，不是控制台地址、不带桶名或 `/prod-api` |
 | `FILE_STORAGE_S3_BUCKET` | 已创建的私有桶，默认 `recruit-files` |
 | `FILE_STORAGE_S3_ACCESS_KEY`、`FILE_STORAGE_S3_SECRET_KEY` | 服务器秘密配置中的应用服务账号凭据 |
 | `FILE_STORAGE_S3_REGION` | 与部署匹配的签名区域，默认 `us-east-1` |
 | `FILE_STORAGE_S3_PATH_STYLE` | RustFS 保持 `true` |
-| `FILE_STORAGE_S3_TIMEOUT_SECONDS` | 单次调用总超时，默认 60 秒，允许 1–300 秒 |
+| `FILE_STORAGE_S3_TIMEOUT_SECONDS` | 单次调用总超时，默认 300 秒，允许 1–300 秒 |
 
 对应 Spring 属性为 `app.storage.provider` 和 `app.storage.s3.*`，可以放入服务器外部
 `application.yml`；参考 [配置模板](../../deploy/backend/file-storage.example.yml)。
+所有 `FILE_STORAGE_*` 变量均有 `APP_STORAGE_*` 同义变量，后者优先，便于按标准 Spring 环境变量部署。
 不要改或提交现有私有配置，不把凭据放进 Flutter 的 `dart-define`。
 
 ### 服务器：RustFS 在容器内，后端在宿主机运行
