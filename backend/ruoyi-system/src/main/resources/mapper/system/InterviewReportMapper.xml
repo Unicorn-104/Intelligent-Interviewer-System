@@ -81,6 +81,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectLatestRecording" resultType="java.util.LinkedHashMap">
         select rcd_id           as recordingId,
                rcd_url          as recUrl,
+               rcd_storage      as storage,
+               rcd_object_key   as objectKey,
                rcd_status       as status,
                ifnull(rcd_duration_sec, 0) as durationSec,
                ifnull(rcd_size_bytes, 0)   as sizeBytes

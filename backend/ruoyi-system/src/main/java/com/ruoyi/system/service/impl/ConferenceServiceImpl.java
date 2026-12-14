@@ -1,7 +1,5 @@
 package com.ruoyi.system.service.impl;
 
-import java.io.File;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
@@ -32,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.alibaba.fastjson2.JSON;
-import com.ruoyi.common.config.RuoYiConfig;
 import com.ruoyi.common.constant.Constants;
 import com.ruoyi.common.core.redis.RedisCache;
 import com.ruoyi.common.exception.ServiceException;
@@ -50,6 +47,8 @@ import com.ruoyi.system.mapper.ConferenceMapper;
 import com.ruoyi.system.mapper.InterviewReportMapper;
 import com.ruoyi.system.service.IConferenceService;
 import com.ruoyi.system.service.ILiveKitEgressService;
+import com.ruoyi.system.service.storage.RecordingSource;
+import com.ruoyi.system.service.storage.RecordingStorageService;
 
 /**
  * 视频会议（面试链路）服务层实现
@@ -88,8 +87,6 @@ public class ConferenceServiceImpl implements IConferenceService
     private static final int RECORDING_URL_TTL_SECONDS = 600;
     /** 录制签名域分隔串，避免与其它业务复用同一 token 密钥时签名可互相替换 */
     private static final String RECORDING_SIGN_DOMAIN = "recording-playback";
-    /** 录制文件相对 profile 根目录的前缀 */
-    private static final String RECORDING_RELATIVE_ROOT = "upload/recording/";
     /** 面试问题参考提示：无提纲时按岗位技能生成的提示条数上限 */
     private static final int MAX_QUESTION_HINTS = 6;
     /** 单场面试面试官人数上限，避免一次请求写入过多面试官关联 */
@@ -125,6 +122,9 @@ public class ConferenceServiceImpl implements IConferenceService
 
     @Autowired
     private ILiveKitEgressService liveKitEgressService;
+
+    @Autowired
+    private RecordingStorageService recordingStorage;
 
     @Autowired
     private AsrConfigResolver asrConfig;
@@ -1881,7 +1881,7 @@ public class ConferenceServiceImpl implements IConferenceService
     }
 
     @Override
-    public File resolveRecordingFile(Long recordingId, long exp, Long uid, String sig)
+    public RecordingSource resolveRecordingSource(Long recordingId, long exp, Long uid, String sig)
     {
         if (recordingId == null || uid == null || StringUtils.isEmpty(sig))
         {
@@ -1906,28 +1906,12 @@ public class ConferenceServiceImpl implements IConferenceService
             throw new ServiceException("录制文件尚未就绪");
         }
         assertRecordingNotExpired(ctx);
-        String url = str(ctx.get("recUrl"));
-        String prefix = Constants.RESOURCE_PREFIX + "/" + RECORDING_RELATIVE_ROOT;
-        if (StringUtils.isEmpty(url) || !url.startsWith(prefix))
+        String reference = str(ctx.get("recUrl"));
+        if (StringUtils.isEmpty(reference))
         {
             throw new ServiceException("该录制暂无文件，无法播放");
         }
-        File file = new File(RuoYiConfig.getProfile(),
-                url.substring((Constants.RESOURCE_PREFIX + "/").length()));
-        try
-        {
-            File root = new File(RuoYiConfig.getProfile(), RECORDING_RELATIVE_ROOT);
-            // 规范化后必须仍位于录制根目录内，防止 rcd_url 被篡改为目录穿越路径
-            if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator) || !file.isFile())
-            {
-                throw new ServiceException("录制文件不存在或不可访问");
-            }
-            return file;
-        }
-        catch (java.io.IOException ex)
-        {
-            throw new ServiceException("录制文件读取失败");
-        }
+        return recordingStorage.open(reference);
     }
 
     private String signRecording(Long recordingId, Long userId, long exp)
@@ -2007,12 +1991,16 @@ public class ConferenceServiceImpl implements IConferenceService
                 + "-" + String.format("%02d", seq);
         String fileName = code + ".mp4";
         String datePath = DateUtils.datePath();
+        RecordingStorageService.Target target = recordingStorage.createTarget(
+                toLong(ctx.get("companyId")), datePath, fileName);
 
         Map<String, Object> params = new HashMap<>();
         params.put("sessionId", sessionId);
         params.put("code", code);
         params.put("seq", seq);
-        params.put("url", Constants.RESOURCE_PREFIX + "/upload/recording/" + datePath + "/" + fileName);
+        params.put("url", target.reference());
+        params.put("storage", target.storage());
+        params.put("objectKey", target.objectKey());
         params.put("accessLevel", 1);
         conferenceMapper.insertRecording(params);
         Long recordingId = toLong(params.get("recordingId"));
@@ -2021,8 +2009,8 @@ public class ConferenceServiceImpl implements IConferenceService
         String egressId = null;
         try
         {
-            egressId = liveKitEgressService.startRoomRecording(room,
-                    EGRESS_OUTPUT_ROOT + "/" + datePath + "/" + fileName);
+            // S3 模式让 Egress 直接上传 MinIO；本地模式继续写 /out 共享目录
+            egressId = liveKitEgressService.startRoomRecording(room, target.egressPath(), target.egressS3());
             Map<String, Object> egressParams = new HashMap<>();
             egressParams.put("recordingId", recordingId);
             egressParams.put("egressId", egressId);
@@ -2118,6 +2106,8 @@ public class ConferenceServiceImpl implements IConferenceService
         Map<String, Object> params = new HashMap<>();
         params.put("egressId", egressId);
         params.put("status", "EGRESS_FAILED".equals(status) || "EGRESS_ABORTED".equals(status) ? 2 : 1);
+        Map<String, Object> recording = conferenceMapper.selectRecordingByEgressId(egressId);
+        boolean objectStorage = recording != null && "s3".equals(str(recording.get("storage")));
         Map<String, Object> file = resolveEgressFile(info);
         if (file != null)
         {
@@ -2126,7 +2116,27 @@ public class ConferenceServiceImpl implements IConferenceService
             params.put("sizeBytes", sizeBytes != null && sizeBytes > 0 ? sizeBytes : null);
             params.put("durationSec", durationNanos != null && durationNanos > 0
                     ? Integer.valueOf((int) (durationNanos / 1_000_000_000L)) : null);
-            params.put("recUrl", resolveEgressUrl(str(file.get("filename"))));
+            // S3 录制的 rcd_url 已在启动录制时写入，不能被 Egress 的容器内 filename 覆盖
+            if (!objectStorage)
+            {
+                params.put("recUrl", resolveEgressUrl(str(file.get("filename"))));
+            }
+        }
+        // Egress 的 S3 Webhook 偶尔不带 size；对象已上传时用 HEAD 回填，保证存储用量准确
+        if (params.get("sizeBytes") == null && objectStorage)
+        {
+            try
+            {
+                long size = recordingStorage.length(str(recording.get("recUrl")));
+                if (size > 0)
+                {
+                    params.put("sizeBytes", size);
+                }
+            }
+            catch (ServiceException ignored)
+            {
+                // 上传尚未完成时保持为空，后续报告/播放会继续确认对象
+            }
         }
         // 保留天数跟随企业存储策略，缺少企业信息时回落到全局默认
         Long companyId = conferenceMapper.selectCompanyIdByEgressId(egressId);

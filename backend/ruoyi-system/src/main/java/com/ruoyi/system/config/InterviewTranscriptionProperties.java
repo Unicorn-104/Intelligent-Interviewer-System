@@ -31,8 +31,8 @@ public class InterviewTranscriptionProperties
     /** 单次识别读取超时（秒），长面试录像可能处理数分钟 */
     private int readTimeoutSeconds = 600;
 
-    /** 等待录制文件落盘的最长时间（秒） */
-    private int waitRecordingSeconds = 90;
+    /** 等待录制文件落盘的最长时间（秒）；MinIO 上传长录像可能慢于本地落盘 */
+    private int waitRecordingSeconds = 300;
 
     /** 轮询录制状态的间隔（秒） */
     private int pollSeconds = 3;

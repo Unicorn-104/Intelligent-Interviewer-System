@@ -52,6 +52,12 @@ public class LiveKitEgressServiceImpl implements ILiveKitEgressService
     @Override
     public String startRoomRecording(String roomName, String filepath)
     {
+        return startRoomRecording(roomName, filepath, null);
+    }
+
+    @Override
+    public String startRoomRecording(String roomName, String filepath, Map<String, Object> s3)
+    {
         if (StringUtils.isEmpty(roomName) || StringUtils.isEmpty(filepath))
         {
             throw new ServiceException("录制参数不完整");
@@ -59,6 +65,11 @@ public class LiveKitEgressServiceImpl implements ILiveKitEgressService
         Map<String, Object> fileOutput = new LinkedHashMap<>();
         fileOutput.put("file_type", "MP4");
         fileOutput.put("filepath", filepath);
+        if (s3 != null && !s3.isEmpty())
+        {
+            // Egress 直接上传对象存储；filepath 此时是对象 key，不再写容器本地 /out
+            fileOutput.put("s3", s3);
+        }
         List<Map<String, Object>> fileOutputs = new ArrayList<>();
         fileOutputs.add(fileOutput);
 

@@ -57,6 +57,11 @@ app:
       api-url: https://api.deepseek.com/chat/completions
       model: deepseek-chat
       api-key: ""
+  # 面试录制存储：默认 s3，Egress 直接上传 MinIO，服务器重启不会丢录像。
+  # 只有 Egress 不支持 S3 或本地调试时，才显式改成 local。
+  recording:
+    storage:
+      provider: ${APP_RECORDING_STORAGE_PROVIDER:s3}
   # 面试报告：面试结束后用 LiveKit 录像调用 SenseVoice 批量转写，再交给模型评分。
   # 识别服务与实时字幕 app.asr 相互独立；base-url 指向 SenseVoice /asr 所在根地址。
   report:
@@ -67,7 +72,7 @@ app:
       language: ${INTERVIEW_ASR_LANGUAGE:auto}
       connect-timeout-seconds: 5
       read-timeout-seconds: 600
-      wait-recording-seconds: 90
+      wait-recording-seconds: 300
       poll-seconds: 3
       max-file-mb: 1024
       min-text-chars: 20
@@ -105,6 +110,9 @@ livekit:
   url: ws://localhost:7880
   token-ttl-seconds: 7200
   egress-url: http://localhost:8089
+  # S3 模式录制时 Egress 容器访问 MinIO 的地址；留空复用 app.storage.s3.endpoint。
+  # 若 Egress 与 MinIO 不在同一 Docker 网络，可配置为宿主机映射地址，例如 http://192.168.100.3:1262。
+  egress-s3-endpoint: ${LIVEKIT_EGRESS_S3_ENDPOINT:}
 
 # 避免 MyBatis DEBUG 日志输出个人记忆、证据和对话原文。
 logging:

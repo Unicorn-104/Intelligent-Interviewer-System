@@ -1,16 +1,16 @@
 package com.ruoyi.system.service.transcription;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import com.ruoyi.common.config.RuoYiConfig;
-import com.ruoyi.common.constant.Constants;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.config.InterviewTranscriptionProperties;
 import com.ruoyi.system.mapper.ConferenceMapper;
 import com.ruoyi.system.mapper.InterviewReportMapper;
+import com.ruoyi.system.service.storage.RecordingStorageService;
 import com.ruoyi.system.service.transcription.SenseVoiceAsrClient.AsrException;
 import com.ruoyi.system.service.transcription.SenseVoiceAsrClient.AsrResult;
 import org.slf4j.Logger;
@@ -32,9 +32,6 @@ public class InterviewTranscriptService
 {
     private static final Logger log = LoggerFactory.getLogger(InterviewTranscriptService.class);
 
-    /** 录像文件必须位于录制目录内，避免 recUrl 被篡改后读取任意文件。 */
-    private static final String RECORDING_RELATIVE_ROOT = "upload/recording";
-
     /**
      * 单场逐字稿最大行数。45 分钟面试的 VAD 分段通常在 300-600 条，
      * 留到 2000 条避免长面试被截断；真正的上限由报告分段与模型上下文控制。
@@ -51,16 +48,19 @@ public class InterviewTranscriptService
 
     private final InterviewTranscriptionProperties properties;
 
+    private final RecordingStorageService recordingStorage;
+
     private final TransactionTemplate transaction;
 
     public InterviewTranscriptService(InterviewReportMapper reportMapper, ConferenceMapper conferenceMapper,
             SenseVoiceAsrClient asrClient, InterviewTranscriptionProperties properties,
-            PlatformTransactionManager transactionManager)
+            RecordingStorageService recordingStorage, PlatformTransactionManager transactionManager)
     {
         this.reportMapper = reportMapper;
         this.conferenceMapper = conferenceMapper;
         this.asrClient = asrClient;
         this.properties = properties;
+        this.recordingStorage = recordingStorage;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -82,34 +82,51 @@ public class InterviewTranscriptService
             throw new AsrException("ASR_DISABLED");
         }
         RecordingFile recording = waitForRecording(sessionId);
-        AsrResult result = asrClient.transcribe(recording.file);
-        List<String> rows = buildRows(result);
-        int chars = rows.stream().mapToInt(String::length).sum();
-        if (chars < Math.max(1, properties.getMinTextChars()))
+        try
         {
-            throw new AsrException("AUDIO_EMPTY");
-        }
-
-        transaction.executeWithoutResult(status -> {
-            // 与实时字幕写入共用场次锁，避免序号冲突
-            conferenceMapper.lockSessionForUpdate(sessionId);
-            reportMapper.deleteAsrTranscript(sessionId);
-            int order = conferenceMapper.selectNextDialogueOrder(sessionId);
-            for (String content : rows)
+            AsrResult result = asrClient.transcribe(recording.file);
+            List<String> rows = buildRows(result);
+            int chars = rows.stream().mapToInt(String::length).sum();
+            if (chars < Math.max(1, properties.getMinTextChars()))
             {
-                Map<String, Object> params = new HashMap<>();
-                params.put("sessionId", sessionId);
-                params.put("order", order++);
-                params.put("role", 3);
-                params.put("type", 1);
-                params.put("content", content);
-                params.put("intent", "asr_recording");
-                params.put("audioUrl", recording.recUrl);
-                conferenceMapper.insertDialogue(params);
+                throw new AsrException("AUDIO_EMPTY");
             }
-        });
-        log.info("面试录像转写写入完成，sessionId={}，rows={}，chars={}", sessionId, rows.size(), chars);
-        return chars;
+
+            transaction.executeWithoutResult(status -> {
+                // 与实时字幕写入共用场次锁，避免序号冲突
+                conferenceMapper.lockSessionForUpdate(sessionId);
+                reportMapper.deleteAsrTranscript(sessionId);
+                int order = conferenceMapper.selectNextDialogueOrder(sessionId);
+                for (String content : rows)
+                {
+                    Map<String, Object> params = new HashMap<>();
+                    params.put("sessionId", sessionId);
+                    params.put("order", order++);
+                    params.put("role", 3);
+                    params.put("type", 1);
+                    params.put("content", content);
+                    params.put("intent", "asr_recording");
+                    params.put("audioUrl", recording.recUrl);
+                    conferenceMapper.insertDialogue(params);
+                }
+            });
+            log.info("面试录像转写写入完成，sessionId={}，rows={}，chars={}", sessionId, rows.size(), chars);
+            return chars;
+        }
+        finally
+        {
+            if (recording.temporary)
+            {
+                try
+                {
+                    Files.deleteIfExists(recording.file.toPath());
+                }
+                catch (Exception error)
+                {
+                    log.warn("面试录像临时文件清理失败，sessionId={}，file={}", sessionId, recording.file, error);
+                }
+            }
+        }
     }
 
     /**
@@ -135,15 +152,16 @@ public class InterviewTranscriptService
                     String recUrl = String.valueOf(recording.get("recUrl"));
                     try
                     {
-                        // rcd_status=1 可能先于 Egress 写完文件落库，文件不存在时继续等待
-                        File file = resolveRecordingFile(recUrl);
-                        return new RecordingFile(file, recUrl);
+                        // rcd_status=1 可能先于 Egress 上传完成落库；对象不存在时继续等待
+                        File file = recordingStorage.materialize(recUrl);
+                        return new RecordingFile(file, recUrl, recordingStorage.isS3Reference(recUrl));
                     }
-                    catch (AsrException error)
+                    catch (ServiceException error)
                     {
-                        if (!"RECORDING_MISSING".equals(error.getCode()))
+                        // 404 表示对象尚未生成，其他错误（鉴权/网络）直接失败，避免无意义等待
+                        if (!Integer.valueOf(RecordingStorageService.NOT_FOUND_CODE).equals(error.getCode()))
                         {
-                            throw error;
+                            throw new AsrException("RECORDING_INVALID");
                         }
                     }
                 }
@@ -161,34 +179,6 @@ public class InterviewTranscriptService
                 Thread.currentThread().interrupt();
                 throw new AsrException("ASR_INTERRUPTED");
             }
-        }
-    }
-
-    private File resolveRecordingFile(String recUrl) throws AsrException
-    {
-        String prefix = Constants.RESOURCE_PREFIX + "/";
-        if (recUrl == null || !recUrl.startsWith(prefix + RECORDING_RELATIVE_ROOT + "/"))
-        {
-            throw new AsrException("RECORDING_INVALID");
-        }
-        File profile = new File(RuoYiConfig.getProfile());
-        File file = new File(profile, recUrl.substring(prefix.length()));
-        try
-        {
-            File root = new File(profile, RECORDING_RELATIVE_ROOT);
-            if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator))
-            {
-                throw new AsrException("RECORDING_INVALID");
-            }
-            if (!file.isFile() || file.length() <= 0)
-            {
-                throw new AsrException("RECORDING_MISSING");
-            }
-            return file;
-        }
-        catch (java.io.IOException error)
-        {
-            throw new AsrException("RECORDING_MISSING");
         }
     }
 
@@ -273,7 +263,7 @@ public class InterviewTranscriptService
         }
     }
 
-    private record RecordingFile(File file, String recUrl)
+    private record RecordingFile(File file, String recUrl, boolean temporary)
     {
     }
 }

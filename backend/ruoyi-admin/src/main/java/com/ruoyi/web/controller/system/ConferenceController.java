@@ -1,9 +1,8 @@
 package com.ruoyi.web.controller.system;
 
-import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashMap;
@@ -31,6 +30,7 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.enterprise.service.IExamRecordingService;
 import com.ruoyi.system.service.IConferenceService;
 import com.ruoyi.system.service.IInterviewEntryService;
+import com.ruoyi.system.service.storage.RecordingSource;
 
 /**
  * 视频会议（面试链路：会议准备 / 进行中 / 结束 / 录制回放）
@@ -506,8 +506,8 @@ public class ConferenceController extends BaseController
             @RequestHeader(value = "Range", required = false) String rangeHeader,
             HttpServletResponse response) throws IOException
     {
-        File file = conferenceService.resolveRecordingFile(recordingId, exp, uid, sig);
-        long length = file.length();
+        RecordingSource source = conferenceService.resolveRecordingSource(recordingId, exp, uid, sig);
+        long length = source.length();
         long start = 0L;
         long end = length - 1;
         boolean partial = false;
@@ -542,14 +542,13 @@ public class ConferenceController extends BaseController
         }
         response.setContentLengthLong(contentLength);
         OutputStream out = response.getOutputStream();
-        try (RandomAccessFile raf = new RandomAccessFile(file, "r"))
+        try (InputStream input = source.open(start, end))
         {
-            raf.seek(start);
             byte[] buffer = new byte[8192];
             long remaining = contentLength;
             while (remaining > 0)
             {
-                int read = raf.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
                 if (read == -1)
                 {
                     break;
