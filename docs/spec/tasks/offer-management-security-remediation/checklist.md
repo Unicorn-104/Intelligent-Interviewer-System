@@ -1,6 +1,6 @@
 # Offer 管理安全整改验收清单
 
-配套方案：[spec.md](file:///d:/java/JavaProgram/Intelligent-Interviewer-System/docs/spec/offer-management-security-remediation/spec.md)
+配套方案：[spec.md](spec.md)
 
 勾选规则：只有“已验证且留痕”的项才能勾选；环境阻塞项保持未勾选并注明原因，不得写成通过。
 

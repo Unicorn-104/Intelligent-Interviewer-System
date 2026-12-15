@@ -94,7 +94,7 @@
 
 ### 3.4 P2 剩余功能计划文档状态刷新
 
-- 更新 `docs/spec/enterprise-remaining-work-plan.md`：A/B/C2/C3/C4/D1/D2/D4/D5 标记为已完成并注明实现位置；D3（简历批量导入）本期不做，保持未开始并注明原因。
+- 更新 `docs/spec/plans/enterprise-remaining-work-plan.md`：A/B/C2/C3/C4/D1/D2/D4/D5 标记为已完成并注明实现位置；D3（简历批量导入）本期不做，保持未开始并注明原因。
 
 ## 4. 范围边界（本计划不做）
 

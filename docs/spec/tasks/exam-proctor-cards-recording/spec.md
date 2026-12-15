@@ -56,7 +56,7 @@ enterprise_pc/RuoYi-Vue3/src/
 user-PC/src/
   views/agent/pages/exam-room.vue
   api/agent/exam.js（仅在确有必要时）
-docs/spec/exam-proctor-cards-recording/
+docs/spec/tasks/exam-proctor-cards-recording/
   spec.md
 ```
 
