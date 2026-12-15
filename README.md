@@ -138,7 +138,7 @@ cd Intelligent-Interviewer-System
 CREATE DATABASE recruit_agent DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 ```
 
-按 `sql/01_用户体系.sql` → `14_视图.sql` 顺序执行，再按 `backend/doc/migration_*.sql` 增量迁移。
+全量初始化执行 `sql/MySQL建表及数据/00_建表.sql` → `sql/MySQL建表及数据/01_数据.sql`；只要结构不要数据时执行 `00_建表.sql`。需要按模块补数据时用 `sql/data/01_用户体系_数据.sql` ~ `13_框架表_数据.sql`，再按 `backend/doc/migration_*.sql` 增量迁移。
 
 ### 3. 配置后端
 
@@ -147,7 +147,7 @@ CREATE DATABASE recruit_agent DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_gene
 - `backend/ruoyi-admin/src/main/resources/application.yml`（端口、Redis、JWT secret）
 - `backend/ruoyi-admin/src/main/resources/application-druid.yml`（MySQL、Druid 监控台）
 
-参考 `deploy/application-druid.example.yml` 与 `log/项目使用说明.md`。
+参考 `deploy/backend/application-druid.example.yml` 与 `docs/guides/项目使用说明.md`。
 
 ### 4. 启动后端
 
@@ -187,7 +187,7 @@ cd e-app && flutter pub get && flutter run
 ### 7. 部署视频会议与存储
 
 ```bash
-cd deploy
+cd deploy/livekit
 docker compose up -d   # LiveKit Server / Egress
 ```
 
@@ -216,9 +216,9 @@ docker compose up -d   # LiveKit Server / Egress
 |------|------|
 | 产品需求文档 | `docs/prd/项目PRD.md` |
 | 开发规范 | `docs/spec/development.md`、`git.md`、`coding-style.md` |
-| 数据库设计 | `log/数据库设计（精简版v4）.md` |
-| 全量表结构 | `log/数据库表结构全量.md` |
-| 项目使用说明 | `log/项目使用说明.md` |
+| 数据库设计 | `docs/db/数据库设计-精简版v4.md` |
+| 全量表结构 | `docs/db/数据库表结构全量.md` |
+| 项目使用说明 | `docs/guides/项目使用说明.md` |
 | 完整部署指南 | `deploy/full-deployment-guide.md` |
 | 后端文档 | `backend/doc/*.md`（迁移、回滚、功能说明） |
 | 各端文档 | `c-app/README.md`、`backend/README.md` |
