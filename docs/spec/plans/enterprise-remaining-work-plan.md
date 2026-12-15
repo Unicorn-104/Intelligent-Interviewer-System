@@ -38,7 +38,7 @@
 | D4 | 已完成 | `InterviewerSlotController` + `interviews/index.vue` 空闲时段持久化 |
 | D5 | 已完成 | 全局已无 `reserveApi` 引用；批量标签走 `POST /enterprise/talent/tags/batch` |
 
-后续变更计划见 `docs/spec/enterprise-pc-change-plan.md`。
+后续变更计划见 `docs/spec/plans/enterprise-pc-change-plan.md`。
 
 ### 已确认可复用的接口与数据表
 

@@ -1,6 +1,6 @@
 # Offer 管理安全整改任务清单
 
-配套方案：[spec.md](file:///d:/java/JavaProgram/Intelligent-Interviewer-System/docs/spec/offer-management-security-remediation/spec.md)
+配套方案：[spec.md](spec.md)
 
 执行原则：一次只做一个问题；每个问题完成后先编译/测试，再做运行时验证；验证后恢复邮箱与验证码、清理测试数据并复检为 0；未验证不勾选。
 

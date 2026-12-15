@@ -1,7 +1,7 @@
 # 笔试面试安排中心安全整改验收清单
 
-配套方案：[spec.md](file:///d:/java/JavaProgram/Intelligent-Interviewer-System/docs/spec/scheduling-center-security-remediation/spec.md)
-执行清单：[tasks.md](file:///d:/java/JavaProgram/Intelligent-Interviewer-System/docs/spec/scheduling-center-security-remediation/tasks.md)
+配套方案：[spec.md](spec.md)
+执行清单：[tasks.md](tasks.md)
 
 勾选规则：只有“已验证且留痕”的项才能勾选；环境阻塞项保持未勾选并注明原因，不得写成通过。
 

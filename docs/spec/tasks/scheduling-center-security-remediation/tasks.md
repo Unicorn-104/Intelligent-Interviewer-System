@@ -1,6 +1,6 @@
 # 笔试面试安排中心安全整改任务清单
 
-配套方案：[spec.md](file:///d:/java/JavaProgram/Intelligent-Interviewer-System/docs/spec/scheduling-center-security-remediation/spec.md)
+配套方案：[spec.md](spec.md)
 
 执行原则：一次只做一个问题；每个问题完成后先编译/测试，再做运行时验证；验证后清理测试数据并复检为 0；未验证不勾选。
 
