@@ -150,3 +150,6 @@ __pycache__/
 *.p12
 /c-app/命令
 /backend/doc/capp_mock_data_increment_20261016.sql
+
+# LiveKit 本地联调配置含 api-secret 与 webhook token，只保留本机。
+/deploy/livekit/livekit.local.yaml
