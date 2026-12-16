@@ -25,6 +25,8 @@
         <pagehelper.boot.version>4.1.1</pagehelper.boot.version>
         <fastjson.version>2.0.64</fastjson.version>
         <oshi.version>7.4.4</oshi.version>
+        <!-- 与 oshi 的 jna-jpms 版本一致，避免 fat jar 里出现两份 com.sun.jna（影响 OCR） -->
+        <jna.version>5.19.1</jna.version>
         <commons.io.version>2.22.0</commons.io.version>
         <poi.version>5.5.1</poi.version>
         <!-- Windows native initialization regression in 5.20.0: tess4j issue #286. -->
@@ -54,6 +56,24 @@
                 <groupId>com.alibaba</groupId>
                 <artifactId>druid-spring-boot-4-starter</artifactId>
                 <version>${druid.version}</version>
+            </dependency>
+
+            <!--
+              JNA 版本统一：oshi（系统监控）用 jna-jpms，tess4j（OCR）用 jna，
+              两者都提供 com.sun.jna.* 同名类。若不统一，fat jar 里会同时存在两份
+              Native.class，JNA 原生绑定错乱，OCR 一律抛 TesseractException。
+              这里把 tess4j 需要的 jna / jna-platform 对齐到 oshi 使用的 5.19.1，
+              使 Maven 只解析出一份 JNA（jna-jpms 5.19.1 已含 com.sun.jna 全部类）。
+            -->
+            <dependency>
+                <groupId>net.java.dev.jna</groupId>
+                <artifactId>jna</artifactId>
+                <version>${jna.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.java.dev.jna</groupId>
+                <artifactId>jna-platform</artifactId>
+                <version>${jna.version}</version>
             </dependency>
 
             <!-- 解析客户端操作系统、浏览器等 -->

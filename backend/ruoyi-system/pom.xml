@@ -60,6 +60,22 @@
         <dependency>
             <groupId>net.sourceforge.tess4j</groupId>
             <artifactId>tess4j</artifactId>
+            <!--
+              tess4j 传递依赖 jna:5.19.1；oshi 传递依赖 jna-jpms:5.19.1。
+              两个 artifact 都含 com.sun.jna.Native 等同名类，fat jar 里同时出现时
+              JNA 原生绑定会解析到错误实现，OCR 一律抛 TesseractException（tesseract 命令行正常）。
+              这里排除 tess4j 的 jna，改由 jna-jpms 提供 JNA（两版 API 在 5.19 一致）。
+            -->
+            <exclusions>
+                <exclusion>
+                    <groupId>net.java.dev.jna</groupId>
+                    <artifactId>jna</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>net.java.dev.jna</groupId>
+                    <artifactId>jna-platform</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- 邮件发送 -->

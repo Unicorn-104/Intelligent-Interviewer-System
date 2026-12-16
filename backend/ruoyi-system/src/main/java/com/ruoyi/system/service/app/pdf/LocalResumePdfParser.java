@@ -27,6 +27,7 @@ import com.ruoyi.system.config.ResumePdfProperties;
 @Component
 public class LocalResumePdfParser implements ResumePdfParser
 {
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(LocalResumePdfParser.class);
     private final ResumePdfProperties properties;
     private final Semaphore permits;
     private Path modelDirectory;
@@ -87,6 +88,16 @@ public class LocalResumePdfParser implements ResumePdfParser
         catch (ServiceException error) { throw error; }
         catch (TesseractException | LinkageError error)
         {
+            // 诊断日志：OCR 失败的真实根因（Tess4J/JNA/语言包问题）此前被静默吞掉，导致无法定位。
+            StringBuilder chain = new StringBuilder(error.toString());
+            Throwable cause = error.getCause();
+            for (int depth = 0; cause != null && depth < 5; depth++)
+            {
+                chain.append(" <- ").append(cause.getClass().getName()).append(": ").append(cause.getMessage());
+                cause = cause.getCause();
+            }
+            logger.error("OCR failed. tessdata={}, language={}, dpi={}, cause={}",
+                    properties.getTessdataDirectory(), properties.getLanguage(), properties.getDpi(), chain);
             throw new ServiceException("OCR 识别失败，请检查模型及本机 OCR 运行环境");
         }
         catch (Error error)
@@ -135,10 +146,12 @@ public class LocalResumePdfParser implements ResumePdfParser
     protected ITesseract createOcr() throws IOException
     {
         ITesseract ocr = new Tesseract();
-        ocr.setDatapath(models().toString());
+        Path datapath = models();
+        ocr.setDatapath(datapath.toString());
         ocr.setLanguage(properties.getLanguage());
         ocr.setPageSegMode(properties.getPageSegMode());
         ocr.setVariable("user_defined_dpi", String.valueOf(properties.getDpi()));
+        logger.info("OCR engine prepared. datapath={}, language={}", datapath, properties.getLanguage());
         return ocr;
     }
 

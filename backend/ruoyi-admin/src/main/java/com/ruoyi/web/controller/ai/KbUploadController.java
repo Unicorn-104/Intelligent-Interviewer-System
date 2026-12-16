@@ -183,7 +183,8 @@ public class KbUploadController extends BaseController {
             }
         }
         if ("pdf".equals(ext)) {
-            try (InputStream is = file.getInputStream(); PDDocument doc = PDDocument.load(is)) {
+            // PDFBox 3.x：2.x 的 PDDocument.load(InputStream) 已移除，统一走 Loader.loadPDF(byte[])
+            try (PDDocument doc = org.apache.pdfbox.Loader.loadPDF(file.getBytes())) {
                 if (doc.getNumberOfPages() > MAX_PDF_PAGES) {
                     throw new IllegalArgumentException("PDF 页数超过 " + MAX_PDF_PAGES + " 页限制");
                 }

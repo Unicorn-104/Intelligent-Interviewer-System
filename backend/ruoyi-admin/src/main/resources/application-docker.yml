@@ -1,0 +1,12 @@
+spring:
+  data:
+    redis:
+      host: 172.17.0.1
+  datasource:
+    druid:
+      master:
+        url: jdbc:mysql://172.17.0.1:3306/recruit_agent?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=GMT%2B8&allowPublicKeyRetrieval=true
+app:
+  storage:
+    s3:
+      endpoint: http://172.17.0.1:9000

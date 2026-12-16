@@ -100,7 +100,7 @@ public class SecurityConfig
             .authorizeHttpRequests((requests) -> {
                 permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
                 // 对于登录、注册、图形验证码、短信验证码和刷新令牌允许匿名访问
-                requests.requestMatchers("/login", "/register", "/captchaImage", "/sms/code", "/auth/refresh").permitAll()
+                requests.requestMatchers("/login", "/register", "/register/**", "/captchaImage", "/sms/code", "/auth/refresh").permitAll()
                     .requestMatchers(HttpMethod.GET, "/app/jobs", "/app/jobs/search", "/app/jobs/filter-options", "/app/jobs/public/{positionId}").permitAll()
                     // 导出文件涉及业务数据，需登录后访问
                     .requestMatchers("/profile/export/**").authenticated()

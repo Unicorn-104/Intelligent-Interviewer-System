@@ -79,11 +79,14 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- 题库文件导入：PDF 文本抽取 -->
+        <!-- 题库文件导入 / 简历 PDF 解析：PDF 文本抽取
+             LocalResumePdfParser 使用 PDFBox 3.x API（org.apache.pdfbox.Loader#loadPDF），
+             锁在 2.0.30 会在运行时抛 NoClassDefFoundError: org/apache/pdfbox/Loader，
+             被 OCR 分支捕获后误报为“OCR 识别失败”。此处保持与代码一致的 3.0.7。 -->
         <dependency>
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
-            <version>2.0.30</version>
+            <version>3.0.7</version>
         </dependency>
 
     </dependencies>

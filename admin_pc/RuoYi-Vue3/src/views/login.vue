@@ -2,7 +2,7 @@
   <div class="login">
     <el-form ref="loginRef" :model="loginForm" :rules="loginRules" class="login-form">
       <img class="login-brand" :src="logoUrl" :alt="title" />
-      <div class="sub-title">面向超级管理员的平台级数据管理与功能配置平台</div>
+      <div class="sub-title">123面向超级管理员的平台级数据管理与功能配置平台</div>
       <el-form-item prop="username">
         <el-input v-model="loginForm.username" type="text" size="large" auto-complete="off" placeholder="账号">
           <template #prefix><svg-icon icon-class="user" class="el-input__icon input-icon" /></template>

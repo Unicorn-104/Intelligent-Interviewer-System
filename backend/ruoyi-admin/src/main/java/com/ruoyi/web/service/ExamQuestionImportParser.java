@@ -260,7 +260,8 @@ public class ExamQuestionImportParser
     private List<Map<String, Object>> parsePdf(MultipartFile f) throws Exception
     {
         StringBuilder sb = new StringBuilder();
-        try (InputStream in = f.getInputStream(); PDDocument doc = PDDocument.load(in))
+        // PDFBox 3.x：2.x 的 PDDocument.load(InputStream) 已移除，统一走 Loader.loadPDF(byte[])
+        try (PDDocument doc = org.apache.pdfbox.Loader.loadPDF(f.getBytes()))
         {
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
